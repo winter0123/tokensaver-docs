@@ -119,12 +119,19 @@ assert.deepEqual(result.args,['prepare','a.html','--output','converted','--image
 
     def test_v2_session_request_state_is_bounded_without_losing_recent_sessions(self):
         self.run_v2_plugin("""
-for (let index = 0; index < 129; index++) {
+for (let index = 0; index < 128; index++) {
   await userPrompt('session-' + index, 'message-' + index, 'report.pdf를 Markdown으로 변환해줘.');
 }
-const stale={sessionID:'session-0',system:[],messages:[]};
-await contextHook(stale);
-assert.doesNotMatch(stale.system.map(item=>item.text).join(' '),/call tokensaver_docs_prepare immediately/);
+const touched={sessionID:'session-0',system:[],messages:[]};
+await contextHook(touched);
+assert.match(touched.system.map(item=>item.text).join(' '),/call tokensaver_docs_prepare immediately/);
+await userPrompt('session-128', 'message-128', 'report.pdf를 Markdown으로 변환해줘.');
+const evicted={sessionID:'session-1',system:[],messages:[]};
+await contextHook(evicted);
+assert.doesNotMatch(evicted.system.map(item=>item.text).join(' '),/call tokensaver_docs_prepare immediately/);
+const retained={sessionID:'session-0',system:[],messages:[]};
+await contextHook(retained);
+assert.match(retained.system.map(item=>item.text).join(' '),/call tokensaver_docs_prepare immediately/);
 const recent={sessionID:'session-128',system:[],messages:[]};
 await contextHook(recent);
 assert.match(recent.system.map(item=>item.text).join(' '),/call tokensaver_docs_prepare immediately/);
