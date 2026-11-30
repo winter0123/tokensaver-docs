@@ -80,9 +80,17 @@ class KnowledgeTests(unittest.TestCase):
             'Please correct the wording in README.md.',
             'Revise README.md to clarify the refund rule.',
             'Replace the outdated sentence in README.md.',
+            'Can you update README.md?',
+            'Modify README.md to include the VAT exception.',
+            'Please change README.md to say ten days.',
+            'Polish README.md to make it clearer.',
+            'Can you improve README.md?',
             'README.md의 오타를 고쳐줘.',
             'README.md 문구를 다듬어줘.',
             'README.md 내용을 변경해줘.',
+            'README.md 업데이트해줘.',
+            'README.md를 개정해줘.',
+            'README.md에 내용을 추가해줘.',
         ]
         for prompt in edit_prompts:
             with self.subTest(prompt=prompt):
