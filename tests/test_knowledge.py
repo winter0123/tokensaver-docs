@@ -259,6 +259,31 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual(len(saved_states), 1)
         self.assertNotIn('codex-session-private-id', saved_states[0].read_text(encoding='utf-8'))
 
+    def test_session_follow_up_expires_and_rejects_unsafe_source_paths(self):
+        source = self.root / 'policy.md'
+        source.write_text(
+            '# Refunds\nRefund deadline is seven days.\n'
+            '# VAT exceptions\nVAT is not charged on international orders.\n',
+            encoding='utf-8')
+        event = {
+            'cwd': str(self.root),
+            'hook_event_name': 'UserPromptSubmit',
+            'session_id': 'expiring-session',
+        }
+        hook({**event, 'prompt': 'policy.md에서 환불 기한은 언제야?'})
+        state_file, = (self.store / '.state/session-sources').glob('*.json')
+        saved = json.loads(state_file.read_text(encoding='utf-8'))
+
+        unsafe = json.loads(json.dumps(saved))
+        unsafe['sources'][0]['source'] = '../outside.md'
+        state_file.write_text(json.dumps(unsafe), encoding='utf-8')
+        self.assertEqual(hook({**event, 'prompt': '그럼 부가세 예외는?'}), {})
+
+        expired = json.loads(json.dumps(saved))
+        expired['updated_at'] = 1
+        state_file.write_text(json.dumps(expired), encoding='utf-8')
+        self.assertEqual(hook({**event, 'prompt': '그럼 부가세 예외는?'}), {})
+
     def test_document_question_without_a_prompt_path_does_not_guess_an_attachment(self):
         doc = self.root / 'policy.md'
         doc.write_text('# Refund policy\nRefund deadline: seven days.', encoding='utf-8')
