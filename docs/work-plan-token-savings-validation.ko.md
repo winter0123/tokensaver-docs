@@ -207,7 +207,7 @@
 ### 현재까지 된 것
 
 - `[x]` 일반 문서 질문은 기본적으로 로컬 evidence 경로를 사용하고 별도 reader 모델은 명시 설정/요청 시 사용할 수 있다.
-- `[~]` OpenCode source-hook 테스트에서 일반 문서 질문이 `tokensaver_docs_context`만 호출하고 `reader`, `setup-model`, `--reader-runtime`, `--reader-model`을 호출/전달하지 않는지 확인한다. 실제 Codex·OpenCode 사용자 설정과 청구 토큰은 미측정이다.
+- `[x]` OpenCode source-hook 테스트에서 일반 문서 질문이 `tokensaver_docs_context`만 호출하고 `reader`, `setup-model`, `--reader-runtime`, `--reader-model`을 호출/전달하지 않는지 확인한다. 실제 Codex·OpenCode 사용자 설정과 청구 토큰은 미측정이다.
 - `[x]` OpenCode 모델 선택 폼, 선택한 모델, 외부 전송 동의, 이번 요청만 허용/기본값 설정을 다루는 테스트가 있다.
 - `[x]` 이미지 호환 모델이 없을 때 `model_incompatible` 상태를 거쳐 모델 선택 또는 `save-path`로 처리하는 코드·테스트가 있다.
 - `[x]` `save-path`는 이미지 파일을 보존하고 Markdown에 `[이미지]` 및 상대 경로를 기록한다. 저장 옵션 재사용 테스트가 있다.
@@ -236,6 +236,13 @@
 - U6 Code/Docs 테스트 커밋 `9c7858b4fd061f50795d874db950220820741ccd`의 GitHub Actions 6개 조합이 모두 통과했다. [Actions](https://github.com/winter0123/tokensaver-docs/actions/runs/46347938594)
 - 5절 추가 테스트 `test_v2_ordinary_document_question_uses_local_context_without_reader_setup`는 일반 문서 질문이 OpenCode에서 로컬 `tokensaver_docs_context`만 호출하고 Reader/모델 설정/원격 reader 옵션을 추가하지 않는 경계를 검사한다. 이 커밋의 전체 6개 조합 실행은 현재 진행 중이며 결과 확인 뒤 상태를 갱신한다.
 - 한계: 실제 Codex/OpenCode 편집 요청에서 파일 변경이 일어나는지, 이미지 분석·Reader·원격 호출이 0회인지, 일반 문서 응답 품질과 최종 토큰 비용은 실제 사용자 호스트에서 미측정이다.
+
+### 2026-11-30 — U6 양 호스트 편집 라우팅 및 5절 로컬 Reader 기본 경로
+
+- Codex `UserPromptSubmit`와 OpenCode `documentQuestionSources()`가 문서 읽기 질문과 편집 요청을 구분한다. OpenCode는 편집 의도 목록에 `fix/correct/revise/replace/update/modify/change/polish/improve/add/append/insert/extend/remove` 및 한국어 수정·개정·추가·덧붙임·삽입 표현을 반영했다.
+- `test_v2_document_questions_prefer_search_for_the_named_source`에 영어·한국어의 물음표가 포함된 편집 문구를 추가했고, 해당 요청은 문서 context guidance를 반환하지 않는지 확인한다. Actions run `46347938594`가 6개 OS/Python 조합 모두 통과했다.
+- `test_v2_ordinary_document_question_uses_local_context_without_reader_setup`는 일반 문서 질문이 OpenCode에서 로컬 `tokensaver_docs_context`만 호출하고 Reader/model setup/`--reader-runtime`/`--reader-model`을 호출하지 않는지 검증한다. Actions run `46348123824` 6개 조합 통과; Ubuntu Python 3.13 기준 333 tests, 11 environment skips.
+- 한계: 실제 호스트에서 편집이 정확히 수행되는지, 별도 Reader/이미지 분석/원격 호출이 실제로 0회인지, 응답 품질과 최종 청구 토큰은 아직 미측정이다.
 
 ## 6. Codex 후속 턴 6,000토큰 차이 원인 분리
 
