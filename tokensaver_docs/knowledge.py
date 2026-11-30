@@ -195,7 +195,8 @@ def prompt_document_evidence(cwd, prompt, session_id=None):
         if len(records) != len(paths):
             return None
         result = context_records(records, query, max_tokens=500, serializer=serialize_context, clip_long_lines=True)
-        if not result.get('excerpts'):
+        # A comparison is not ready if even one named source has no returned evidence.
+        if not result.get('excerpts') or len(result.get('sources', [])) != len(paths):
             return None
     if session_id:
         remember_session_sources(root, session_id, [path.relative_to(root).as_posix() for path in paths])
