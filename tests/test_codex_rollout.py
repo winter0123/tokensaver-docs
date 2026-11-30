@@ -209,6 +209,44 @@ class CodexRolloutTests(unittest.TestCase):
         self.assertEqual(report["invalid_run_count"], 1)
         self.assertNotIn(missing.name, output.getvalue())
 
+    def test_cli_requires_three_independent_completed_sessions(self):
+        def valid_session(session_id):
+            return self.write_events([
+                self.event("session_meta", {"id": session_id}),
+                self.event("event_msg", {"type": "task_started"}),
+                self.event("event_msg", {"type": "token_count", "info": {
+                    "last_token_usage": {"input_tokens": 30, "output_tokens": 4, "total_tokens": 34}
+                }}),
+                self.event("event_msg", {"type": "task_complete"}),
+            ])
+
+        first = valid_session("condition-A-run-1")
+        output = io.StringIO()
+        with redirect_stdout(output):
+            one_run_exit = __import__("scripts.analyze_codex_rollout", fromlist=["main"]).main([
+                "--condition", "A", "--process-exit-code", "0", str(first)
+            ])
+        one_report = json.loads(output.getvalue())
+        self.assertEqual(one_run_exit, 1)
+        self.assertEqual(one_report["summary"]["eligible_run_count"], 1)
+        self.assertFalse(one_report["summary"]["minimum_independent_runs_met"])
+
+        paths = [
+            valid_session("condition-A-run-1"),
+            valid_session("condition-A-run-2"),
+            valid_session("condition-A-run-3"),
+        ]
+        output = io.StringIO()
+        with redirect_stdout(output):
+            three_run_exit = __import__("scripts.analyze_codex_rollout", fromlist=["main"]).main([
+                "--condition", "A", "--process-exit-code", "0", *map(str, paths)
+            ])
+        three_report = json.loads(output.getvalue())
+        self.assertEqual(three_run_exit, 0)
+        self.assertEqual(three_report["summary"]["eligible_run_count"], 3)
+        self.assertTrue(three_report["summary"]["minimum_independent_runs_met"])
+        self.assertEqual(three_report["summary"]["total_tokens"]["median"], 34)
+
     def test_unterminated_lifecycle_turn_is_not_evaluable(self):
         path = self.write_events([
             self.event("session_meta", {"id": "unterminated-session"}),
@@ -235,6 +273,7 @@ class CodexRolloutTests(unittest.TestCase):
         report = build_report([first, second], "A", 0)
         self.assertEqual(report["summary"]["eligible_run_count"], 0)
         self.assertTrue(all("duplicate_session_id" in run["anomalies"] for run in report["runs"]))
+        self.assertFalse(report["summary"]["minimum_independent_runs_met"])
 
     def test_missing_session_id_does_not_count_as_verified_independent_run(self):
         path = self.write_events([
