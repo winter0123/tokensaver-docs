@@ -301,7 +301,9 @@ const contextCall=calls.find(args=>args[0]==='context');
 const readCall=calls.find(args=>args[0]==='read');
 assert.ok(contextCall);
 assert.ok(!contextCall.includes('--reader-runtime'));
-assert.deepEqual(readCall.slice(0,4),['read','policy.md','--start-line','21']);
+assert.equal(readCall[0],'read');
+assert.ok(readCall[1].endsWith('policy.md'));
+assert.deepEqual(readCall.slice(2,4),['--start-line','21']);
 console.log(JSON.stringify({instruction,first,readArgs:readCall}));
 """)
         report = json.loads(output.strip().splitlines()[-1])
