@@ -286,6 +286,31 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual(len(saved_states), 1)
         self.assertNotIn('codex-session-private-id', saved_states[0].read_text(encoding='utf-8'))
 
+    def test_same_session_follow_up_uses_archive_after_original_is_moved(self):
+        source = self.root / 'policy.md'
+        source.write_text(
+            '# Refunds\\nRefund deadline is seven days.\\n'
+            '# VAT exceptions\\nVAT is not charged on international orders.\\n',
+            encoding='utf-8')
+        event = {
+            'cwd': str(self.root),
+            'hook_event_name': 'UserPromptSubmit',
+            'session_id': 'moved-source-session',
+        }
+        first = hook({**event, 'prompt': 'policy.md에서 환불 기한은 언제야?'})
+        self.assertIn('seven days', first['hookSpecificOutput']['additionalContext'])
+        moved = self.root / 'renamed-policy.md'
+        source.rename(moved)
+
+        follow_up = hook({**event, 'prompt': '그럼 부가세 예외는?'})
+        evidence = follow_up['hookSpecificOutput']['additionalContext']
+        self.assertIn('international orders', evidence)
+        self.assertIn('policy.md', evidence)
+        self.assertNotIn('renamed-policy.md', evidence)
+        self.assertFalse(source.exists())
+        self.assertTrue(moved.is_file())
+        self.assertEqual(len(list(versions(self.store))), 1)
+
     def test_session_follow_up_expires_and_rejects_unsafe_source_paths(self):
         source = self.root / 'policy.md'
         source.write_text(
