@@ -94,7 +94,7 @@ def select_evidence(result, query, *, runtime=None, model=None):
                 evidence_path = Path(directory) / 'evidence.txt'
                 evidence_path.write_text(prompt, encoding='utf-8')
                 args += ['--file', str(evidence_path), 'Select evidence using the attached request.']
-                request_text = prompt + '\\n' + agent_instructions + '\\nSelect evidence using the attached request.'
+                request_text = prompt + '\n' + agent_instructions + '\nSelect evidence using the attached request.'
                 prompt = ''
             run = subprocess.run(args, input=prompt, capture_output=True, text=True, encoding='utf-8',
                                  cwd=directory, timeout=30, check=True)
