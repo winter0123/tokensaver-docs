@@ -264,6 +264,53 @@ await userPrompt('research','follow-up','저번에 찾아둔 반품 정책의 �
 assert.match(await context(), /First use tokensaver_docs_search_research/);
 ''')
 
+    def test_v2_research_capture_and_fresh_chat_search_use_archive_tools(self):
+        output = self.run_v2_plugin("""
+const report='docs/research/inbox/refund.research.json';
+const source='docs/research/inbox/official-policy.md';
+await fixtureFs.mkdir('docs/research/inbox',{recursive:true});
+await fixtureFs.writeFile(report,JSON.stringify({
+  topic:'refund-policy',
+  title:'Refund policy research',
+  conclusion:'Refunds are allowed within seven days.',
+  impact:'Use the seven-day rule.',
+  unknowns:'Custom orders need confirmation.',
+  evidence:[{source,quote:'Refunds are allowed within seven days.'}],
+  references:['https://example.org/returns']
+}));
+await fixtureFs.writeFile(source,'Refunds are allowed within seven days.\\nCustom orders require confirmation.\\n');
+
+await userPrompt('save-research','1','상품 반품 정책을 조사해서 프로젝트 보고서로 저장해줘.');
+const captureGuidance={sessionID:'save-research',system:[]};
+await contextHook(captureGuidance);
+assert.match(captureGuidance.system.map(item=>item.text).join(' '),/tokensaver_docs_capture_research/);
+
+const capture=tools.get('tokensaver_docs_capture_research');
+const captured=await capture.execute({project:directory,files:[report,source]},{sessionID:'save-research'});
+assert.match(captured.content,/ready/);
+
+await fixtureFs.mkdir('docs/tokensaver-docs',{recursive:true});
+await fixtureFs.writeFile('docs/tokensaver-docs/config.json',JSON.stringify({version:1,project:directory}));
+await userPrompt('fresh-chat','1','저번에 찾아둔 반품 정책의 예외가 뭐였지?');
+const followup={sessionID:'fresh-chat',system:[]};
+await contextHook(followup);
+assert.match(followup.system.map(item=>item.text).join(' '),/tokensaver_docs_search_research/);
+assert.doesNotMatch(followup.system.map(item=>item.text).join(' '),/tokensaver_docs_capture_research/);
+
+const search=tools.get('tokensaver_docs_search_research');
+const searched=await search.execute({project:directory,query:'refund exception custom orders',max_tokens:500},{sessionID:'fresh-chat'});
+assert.match(searched.content,/ready/);
+const calls=(await fixtureFs.readFile('knowledge-calls.log','utf8')).trim().split('\\n').map(JSON.parse);
+assert.deepEqual(calls[0],['knowledge','capture',directory,'--',report,source]);
+assert.deepEqual(calls[1],['knowledge','search',directory,'refund exception custom orders','--max-tokens','500']);
+console.log(JSON.stringify({captureGuidance:captureGuidance.system[0].text,followup:followup.system[0].text,calls}));
+""")
+        report = json.loads(output.strip().splitlines()[-1])
+        self.assertIn('tokensaver_docs_capture_research', report['captureGuidance'])
+        self.assertIn('tokensaver_docs_search_research', report['followup'])
+        self.assertEqual(report['calls'][0][1], 'capture')
+        self.assertEqual(report['calls'][1][1], 'search')
+
     def test_v1_research_uses_live_project_hooks_without_duplicate_sync(self):
         self.run_plugin('''
 const fs=await import('node:fs/promises');
