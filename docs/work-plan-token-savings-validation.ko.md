@@ -267,8 +267,8 @@
 
 - `[x]` 사용자 질문별 분석에서 첫 턴 34,095 절약, 두 번째 질문 6,044 추가, 7회 누적 역전, 10회 누적 21,175 추가라는 관찰이 제기됐다.
 - `[x]` 연결군에 674자 문서 evidence가 한 번, 22,550자 호스트 스킬/환경 문맥이 기록됐다는 단서가 공유됐다.
-- `[~]` scripts/analyze_codex_rollout.py와 전용 테스트 11개를 추가했다. per-response `last_token_usage` 우선, 누적 `total_token_usage` 중복 감지/구형 로그 보조, 필드 누락·실패 세션 제외, 개인정보 비노출을 다룬다. 분석기와 문서 요약 직렬화 보정은 GitHub Actions 6개 OS/Python 조합(Ubuntu·macOS·Windows × 3.11·3.13)에서 통과했다([run 46340334427](https://github.com/winter0123/tokensaver-docs/actions/runs/46340334427)). 실제 사용자 rollout 원본은 아직 확보·분석하지 않았다.
-- `[ ]` 호스트가 추가한 문맥과 TokenSaver가 추가한 문맥의 책임을 분리한 결과가 없다.
+- `[~]` `scripts/analyze_codex_rollout.py`와 전용 테스트 15개를 보강했다. 응답별 `last_token_usage` 우선, 누적 snapshot 중복 감지/구형 로그 차분, 필드 누락·호스트 실패·중도 종료·중복/누락 session ID 제외, session ID 해시화, 조건별 최소 3개 독립 세션 게이트, 사용자·Assistant 대화 문자 수 및 TokenSaver evidence/skill/instruction 문자 수를 집계한다. GitHub Actions 6개 OS/Python 조합에서 통과했다([run 46355368475](https://github.com/winter0123/tokensaver-docs/actions/runs/46355368475), [run 46355514685](https://github.com/winter0123/tokensaver-docs/actions/runs/46355514685)). 실제 사용자 rollout 원본은 아직 확보·분석하지 않았다.
+- `[~]` 원본 JSONL에서 저장된 메시지·지시문·TokenSaver 표식의 문자 수, 도구 수, 모델/CLI 버전, 턴별 토큰 합계는 분리한다. 집계 토큰을 호스트 안내·다른 플러그인·TokenSaver skill/evidence·대화 이력에 정확히 배분할 수는 없다. 실제 로그가 확보되면 관측된 범위와 미확인 항목을 구분해 해석해야 한다.
 
 ### 롤아웃 로그 분석기 사용법
 
@@ -287,6 +287,22 @@
 - input_tokens에 캐시 입력이 포함되므로 cached_input_tokens를 총 입력에 다시 더하지 않는다. 캐시 수치는 입력 토큰의 하위 분류다.
 - 분석 결과의 prompt_attribution은 로그에 남은 메시지/지시문/TokenSaver 표식의 문자 수만 기록한다. Codex rollout의 집계 토큰만으로 호스트 안내, 다른 플러그인, TokenSaver 설명, evidence, 대화 이력을 각각 정확한 토큰 수로 나눌 수 없다. 누락된 구성요소는 0이 아니라 알 수 없음이다.
 - --process-exit-code 0은 실제 호스트 프로세스 종료 코드를 기록한 경우에만 사용한다. Codex 데스크톱처럼 종료 코드를 확보하지 못한 실행은 미측정으로 남긴다.
+
+### A~D 요약 리포트 비교기
+
+분석기에서 조건별 JSON을 만든 뒤 비교기를 실행한다.
+
+    python scripts/compare_codex_conditions.py \
+      --a /tmp/codex-condition-A.json \
+      --b /tmp/codex-condition-B.json \
+      --c /tmp/codex-condition-C.json \
+      --d /tmp/codex-condition-D.json \
+      --turns 10 \
+      --output /tmp/codex-condition-comparison.json
+
+- 조건당 최소 3개 독립 세션, 정상 종료, 세션별 10턴, 동일 모델·Codex CLI 버전이 아니면 비교를 거부한다. 세션 ID는 해시 키로 중복을 확인하고 비교 결과에는 세션 키나 원본 로그 내용을 복사하지 않는다.
+- \`B_minus_A\`는 플러그인 설치만의 중앙값 차이, \`C_minus_B\`는 문서 자동 처리 추가 비용, \`C_minus_D\`는 TokenSaver 훅/evidence ON 대 OFF의 차이다. 음수는 왼쪽 조건이 토큰을 덜 사용했음을 의미한다.
+- 전체 중앙값과 각 턴 중앙값의 차이를 함께 출력한다. effort, system prompt, 캐시 상태, 권한, 다른 skills/plugins/MCP가 동일한지는 사용자가 실험 기록과 함께 수동 확인해야 한다. 비교기의 차이는 중앙값 차이지 구성요소별 정확한 인과 토큰 분배가 아니다.
 
 분석기는 계측 보조 도구일 뿐, Codex 실제 실행·질문 품질 검수·설치 상태 비교를 대신하지 않는다. 따라서 A~D 대조 실험과 원인 판정은 완료 처리하지 않는다.
 
@@ -308,6 +324,14 @@
 - 2~10턴 비용 차이에 대해 질문별 증거가 있고, 호스트 문맥/플러그인/이력/근거 비용이 분리돼 있다.
 - 전체 대화 총토큰의 중앙값과 범위를 미연결/설치만/자동 처리 조건으로 비교한다.
 - TokenSaver 연결로 추가된 비용이 있으면 원인과 상쇄되는 절감이 어디서 발생하는지 설명 가능하다. 설명되지 않은 누적 역전은 실패/미측정이며 절감 성공으로 분류하지 않는다.
+
+### 2026-11-30 — Codex A~D 독립 세션 및 비교 보고 게이트 보강
+
+- \`scripts/analyze_codex_rollout.py\`는 session ID를 SHA-256 해시 키로만 출력하고, ID가 빠진 로그·동일 ID 중복·종료되지 않은 lifecycle 작업·누락된 필수 usage field·비정상 종료를 실험 표본에서 제외한다. 각 condition CLI는 서로 다른 정상 세션 3개가 있어야 exit 0을 반환한다.
+- 이전 사용자/Assistant 메시지 본문은 원문을 내보내지 않고 각각의 문자 수만 집계한다. 사용자 질문, Assistant 대화 이력, TokenSaver evidence, skill, persisted instructions, 도구 호출 수를 구분하지만 정확한 component token attribution으로 해석하지 않는다.
+- \`scripts/compare_codex_conditions.py\`를 추가했다. A/B/C/D의 redacted JSON을 받아 condition medians, \`B-A\`, \`C-B\`, \`C-D\`, 10개 턴별 token delta를 출력한다. 최소 3개 독립 session, 10턴, 동일 모델·CLI 버전 조건이 충족되지 않으면 거부한다.
+- 테스트: \`tests/test_codex_rollout.py\` 15개와 \`tests/test_compare_codex_conditions.py\` 6개를 추가/확장. 최신 comparator 커밋 \`84a4079386a35f80701059077dc4efd4f59cb9be\`의 Actions 6개 조합 통과; Ubuntu Python 3.13 기준 전체 347 tests, 11 environment skips. [Actions](https://github.com/winter0123/tokensaver-docs/actions/runs/46355759225)
+- 한계: 실제 \`~/.codex/sessions/*.jsonl\` 원본은 이 작업에서 읽을 수 없어 A~D의 수치 비교는 아직 실행하지 못했다. effort/cache/system/기타 plugins·skills/MCP 상태는 실험 기록에서 별도로 맞춰야 한다.
 
 ## 7. 실제 사용량 시험과 출시 순서
 
