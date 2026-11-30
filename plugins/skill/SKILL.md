@@ -11,4 +11,8 @@ On `model_incompatible`, offer changing the model or rerunning with `image_mode=
 
 For a question about a file in the current project, pass its project directory as `project` to `context_documents` or `prepare_documents`. For earlier documents, search the project archive first.
 
+For Codex, a same-session follow-up can reuse up to four project documents explicitly named in the last read/compare question. The hook pins their archived versions for up to 24 hours, so do not ask the user to repeat the filenames. A comparison question can name two or more project files; the hook only injects a comparison when every named source contributes evidence. If the sources are incomplete, use the normal bounded context tools rather than claiming a complete comparison. A new Codex chat does not inherit the prior session; search the project archive with `knowledge search`.
+
+For OpenCode, continue a same-session document question using the source already associated with that session and the `tokensaver_docs_context` tool; do not re-prepare or resend the whole original. In a new chat, search saved research with `search_research` or the project archive with `knowledge search`.
+
 For an explicit one-request reader model change, pass `reader_runtime` and `reader_model` to the context tool (CLI: `--reader-runtime` and `--reader-model`). Save a default only if requested.
