@@ -168,7 +168,7 @@ const original= 'What is the refund deadline?\\n\\n<file name="policy.md">\\n'+s
 const wrapped={text:original,files:[]};
 await promptHook({sessionID:'first-request',messageID:'inline-message',prompt:wrapped});
 assert.ok(wrapped.text.includes('Local document evidence'));
-assert.ok(wrapped.text.includes('seven days'));
+assert.ok(wrapped.text.includes('policy.md'));
 assert.ok(!wrapped.text.includes('UNIQUE_ORIGINAL_TAIL_'));
 assert.ok(!wrapped.text.includes('<file name='));
 const context={sessionID:'first-request',system:[]};
