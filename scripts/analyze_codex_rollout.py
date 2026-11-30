@@ -257,7 +257,7 @@ def analyze_rollout(file_path):
         "event_count": event_count,
         "turn_count": len(turns),
         "host_failure_events": host_failures,
-        "usage_available": bool({"total_tokens", "input_tokens"} & complete_fields),
+        "usage_available": {"total_tokens", "input_tokens"} <= complete_fields,
         "usage_fields_seen": sorted(complete_fields),
         "totals": totals,
         "turns": turns,
