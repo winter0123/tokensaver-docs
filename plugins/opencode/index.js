@@ -200,7 +200,7 @@ async function inlineDocument(prompt, directory) {
 export function documentQuestionSources(text, files = [], previousSources = []) {
   const localDocument = /(?:^|[\s"'`(])((?![a-z][\w+.-]*:\/\/)[^\s"'`<>]+?\.(?:pdf|docx|xlsx|html?|md))(?=$|[\s"'`),.!?:;]|에서|의|을|를|에)/gi;
   const question = /\b(?:find|what|when|where|which|summari[sz]e|cite|evidence|line numbers?)\b|[?？]|찾아|알려|보여|뭐|요약|근거|줄\s*번호/i;
-  const otherTask = /\b(?:edit|rewrite|patch|rename|delete)\b|(?:수정|편집|고쳐|삭제|바꿔)(?:해|줘|주세요)|\b(?:use|with)\s+(?:the\s+)?(?:cat|read|grep|rg|sed|python3?|pandoc|libreoffice|obsidian)\b|(?:cat|read|grep|rg|sed|python3?|pandoc|libreoffice|obsidian)(?:으로|로)/i;
+  const otherTask = /\b(?:edit|rewrite|patch|rename|delete|fix|correct|revise|replace|update|modify|change|polish|improve|add|append|insert|extend|remove)\b|(?:수정|편집|고쳐|삭제|바꿔|변경|다듬|업데이트|개정|추가|덧붙|삽입|넣어)(?:해|해줘|줘|주세요)?|\b(?:use|with)\s+(?:the\s+)?(?:cat|read|grep|rg|sed|python3?|pandoc|libreoffice|obsidian)\b|(?:cat|read|grep|rg|sed|python3?|pandoc|libreoffice|obsidian)(?:으로|로)/i;
   if (otherTask.test(text)) return [];
   const attachments = files.map(file => {
     let path = typeof file === 'string' ? file : file?.path ?? file?.url ?? file?.name;
