@@ -101,6 +101,19 @@ class CodexRolloutTests(unittest.TestCase):
         failed_exit = build_report([path], "A", 1)
         self.assertEqual(failed_exit["summary"]["eligible_run_count"], 0)
 
+    def test_missing_usage_fields_remain_unknown_not_zero(self):
+        path = self.write_events([
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 30, "total_tokens": 30}
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+        report = build_report([path], "A", 0)
+        self.assertIsNone(report["summary"]["output_tokens"])
+        self.assertIsNone(report["summary"]["cached_input_tokens"])
+        self.assertEqual(report["summary"]["total_tokens"]["median"], 30)
+
     def test_malformed_lines_make_run_unevaluable(self):
         path = self.write_events([])
         with path.open("a", encoding="utf-8") as stream:
