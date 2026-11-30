@@ -203,7 +203,6 @@ def analyze_rollout(file_path):
                 key for raw in (last_raw, total_raw)
                 if isinstance(raw, dict) for key in FIELDS if key in raw
             }
-            usage_fields_seen.update(reported_fields)
             if last is None and total is None:
                 anomalies["token_count_without_usage"] += 1
                 continue
