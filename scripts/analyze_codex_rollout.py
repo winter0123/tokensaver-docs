@@ -103,7 +103,7 @@ def analyze_rollout(file_path):
     try:
         stream = path.open(encoding="utf-8")
     except OSError as exc:
-        raise ValueError(f"Cannot read {path.name}") from exc
+        raise ValueError("Cannot read rollout file") from exc
 
     with stream:
         for line_number, line in enumerate(stream, 1):
@@ -267,7 +267,7 @@ def build_report(files, condition, process_exit_code):
         try:
             item = analyze_rollout(file_path)
         except ValueError as exc:
-            errors.append({"file": Path(file_path).name, "error": str(exc)})
+            errors.append({"run_index": index, "error": str(exc)})
             continue
         item["run_label"] = f"run-{index}"
         item["process_exit_code"] = process_exit_code
