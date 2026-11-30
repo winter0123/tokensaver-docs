@@ -49,10 +49,17 @@ if args and args[0]=='setup-model':
         result={"status":"configured","model":json.loads(os.environ['TOKENSAVER_TEST_PROFILE']),"args":args}
 elif args and args[0]=='prepare' and '--image-mode' in args:
     result={"status":"ready","args":args}
+elif args and args[0]=='read':
+    result={"status":"ready","args":args}
 elif args and args[0]=='context':
     source=args[args.index('--')+1] if '--' in args else args[1]
-    result={"status":"no_match" if args[2]=='unmatched' else "ready",
-            "sources":[source],"excerpts":[{"file":source,"start_line":1,"end_line":1,"status":"완료","text":"Evidence for "+source}],"args":args}
+    if 'whole-summary' in args:
+        result={"status":"ready","sources":[source],
+                "excerpts":[{"file":source,"start_line":1,"end_line":20,"status":"완료","text":"Section evidence and exception"}],
+                "truncated":True,"next":{"file":source,"start_line":21},"args":args}
+    else:
+        result={"status":"no_match" if args[2]=='unmatched' else "ready",
+                "sources":[source],"excerpts":[{"file":source,"start_line":1,"end_line":1,"status":"완료","text":"Evidence for "+source}],"args":args}
 elif args and args[0]=='knowledge':
     with open('knowledge-calls.log','a') as stream: stream.write(json.dumps(args)+'\\n')
     result={"status":"ready"}
@@ -263,6 +270,44 @@ assert.deepEqual(JSON.parse((await calls()).trim()),['knowledge','sync',director
 await userPrompt('research','follow-up','저번에 찾아둔 반품 정책의 예외가 뭐였지?');
 assert.match(await context(), /First use tokensaver_docs_search_research/);
 ''')
+
+    def test_v2_whole_document_summary_continues_from_bounded_next_line(self):
+        output = self.run_v2_plugin("""
+await userPrompt('summary','1','Summarize the whole policy.md and include all sections and exceptions.');
+const guidance={sessionID:'summary',system:[]};
+await contextHook(guidance);
+const instruction=guidance.system.map(item=>item.text).join(' ');
+assert.match(instruction,/whole-document summary/i);
+assert.match(instruction,/continue from next/i);
+assert.match(instruction,/Cite the returned Markdown lines/);
+
+const contextTool=tools.get('tokensaver_docs_context');
+const first=JSON.parse((await contextTool.execute({
+  source:'policy.md',query:'whole-summary',max_tokens:200
+},{sessionID:'summary'})).content);
+assert.equal(first.status,'ready');
+assert.equal(first.truncated,true);
+assert.equal(first.next.start_line,21);
+assert.equal(first.excerpts[0].end_line,20);
+
+const readTool=tools.get('tokensaver_docs_read');
+const continuation=await readTool.execute({
+  file:first.next.file,start_line:first.next.start_line
+},{sessionID:'summary'});
+assert.match(continuation.content,/ready/);
+
+const calls=(await fixtureFs.readFile('cli-calls.jsonl','utf8')).trim().split('\\n').map(JSON.parse);
+const contextCall=calls.find(args=>args[0]==='context');
+const readCall=calls.find(args=>args[0]==='read');
+assert.ok(contextCall);
+assert.ok(!contextCall.includes('--reader-runtime'));
+assert.deepEqual(readCall.slice(0,4),['read','policy.md','--start-line','21']);
+console.log(JSON.stringify({instruction,first,readArgs:readCall}));
+""")
+        report = json.loads(output.strip().splitlines()[-1])
+        self.assertTrue(report['first']['truncated'])
+        self.assertEqual(report['first']['next']['start_line'], 21)
+        self.assertIn('continue from next', report['instruction'])
 
     def test_v2_research_capture_and_fresh_chat_search_use_archive_tools(self):
         output = self.run_v2_plugin("""
