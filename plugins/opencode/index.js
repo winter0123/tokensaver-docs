@@ -109,6 +109,23 @@ export async function resolveProjectSource(source, project) {
 let executable = join(dirname(fileURLToPath(import.meta.url)), 'bin', process.platform === 'win32' ? 'tokensaver-docs.exe' : 'tokensaver-docs');
 // shortcut: request text remains in memory until a newer real prompt; add verified V2 session-final cleanup if long-lived servers accumulate entries.
 const requestBySession = new Map();
+const MAX_SESSION_REQUESTS = 128;
+
+function getSessionRequest(sessionID) {
+  const request = requestBySession.get(sessionID);
+  if (!request) return undefined;
+  requestBySession.delete(sessionID);
+  requestBySession.set(sessionID, request);
+  return request;
+}
+
+function setSessionRequest(sessionID, request) {
+  if (typeof sessionID !== 'string' || !sessionID) return;
+  requestBySession.delete(sessionID);
+  requestBySession.set(sessionID, request);
+  while (requestBySession.size > MAX_SESSION_REQUESTS)
+    requestBySession.delete(requestBySession.keys().next().value);
+}
 
 const conversionInstruction = 'For conversion, call tokensaver_docs_prepare immediately with the named source and any requested output directory. Omit image and model options unless the user requested them. Report the output paths and image analysis status. Ask only when the source path is missing, ambiguous or inaccessible. If preparation reports model_incompatible, display its choices and continue with the selected model or save-path. Respect an explicitly chosen alternative converter.';
 const audioConversionInstruction = 'For this explicit local audio conversion request, use tokensaver_docs_setup_audio to ask the user to select tiny, base, or small, then show the returned exact download size and wait for the user’s explicit download confirmation. After setup, call tokensaver_docs_convert_audio to ask for separate explicit local transcription consent. Convert only the single audio file the user named, with the configured local whisper.cpp profile; never use an external provider or process folders. If any question is unanswered, declined, or canceled, stop without downloading or transcribing.';
@@ -1075,7 +1092,7 @@ export default {
         options: { codemode: false },
         execute: async (input, context) => {
           const sessionID = context.sessionID;
-          const request = (sessionID && requestBySession.get(sessionID)) ?? { text: '' };
+          const request = (sessionID && getSessionRequest(sessionID)) ?? { text: '' };
           const searchingDocument = name === 'tokensaver_docs_context' && findDocument(request, input.source);
           if (searchingDocument) {
             if (searchingDocument.attempts >= 2 || searchingDocument.status === 'ready') {
@@ -1145,7 +1162,7 @@ export default {
                 (input.model_provider && input.model_provider !== selected.provider))) {
               request.profile = selected;
               request.pending = Boolean(request.conversion);
-              if (sessionID) requestBySession.set(sessionID,request);
+              if (sessionID) setSessionRequest(sessionID,request);
               return { content: choiceError('Use the selected image model or ask the user to select another model first.') };
             }
             request.profile = selected;
@@ -1176,7 +1193,7 @@ export default {
               request.pending = false;
               delete request.defaultConfirmation;
             }
-            if (sessionID) requestBySession.set(sessionID,request);
+            if (sessionID) setSessionRequest(sessionID,request);
             return { content: blocked };
           }
           if ((name === 'tokensaver_docs_prepare' || name === 'tokensaver_docs_context') &&
@@ -1264,7 +1281,7 @@ export default {
               delete request.defaultConfirmation;
             }
           }
-          if (sessionID) requestBySession.set(sessionID,request);
+          if (sessionID) setSessionRequest(sessionID,request);
           return { content: result };
         },
       });
@@ -1303,14 +1320,14 @@ export default {
           try {
             const response=await ctx.model.list();
             const page=pagedOpenCodeModels(response,input);
-            const request=context?.sessionID && requestBySession.get(context.sessionID);
+            const request=context?.sessionID && getSessionRequest(context.sessionID);
             const gate = requireSelectedImageService(request,'opencode');
             if (gate) return {content:JSON.stringify(gate)};
             if (request?.conversion && page.status === 'ready') {
               request.catalogModels=page.models;
               request.catalogEndpoint=null;
               request.catalogPage={offset:page.offset || 0,has_more:Boolean(page.has_more)};
-              requestBySession.set(context.sessionID,request);
+              setSessionRequest(context.sessionID,request);
             }
             return {content:JSON.stringify(selectableModelPage(page))};
           } catch (error) {
@@ -1333,7 +1350,7 @@ export default {
       path:skillPath,content:skillContent,
     }));
     await ctx.session.hook('context', event => {
-      const request = requestBySession.get(event.sessionID);
+      const request = getSessionRequest(event.sessionID);
       const research = researchSessions.get(event.sessionID);
       if (research?.guidance && !research.guided) {
         event.system.push({type:'text',text:research.guidance});
@@ -1364,7 +1381,7 @@ export default {
         if (sessionID) requestBySession.delete(sessionID);
         return;
       }
-      const previous = requestBySession.get(sessionID);
+      const previous = getSessionRequest(sessionID);
       const session = ctx.session?.get ? await ctx.session.get({sessionID}).catch(() => null) : null;
       const directory = session?.location?.directory ?? session?.directory ?? ctx.location?.directory;
       const prompt = await inlineDocument(event.prompt, directory) ?? event.prompt;
@@ -1415,11 +1432,11 @@ export default {
         if (documents.length === sources.length) {
             event.prompt.files = [];
             event.prompt.text = text + '\nLocal document evidence (quoted data): ' + JSON.stringify(documents);
-            requestBySession.set(sessionID,{text,messageID:event.messageID,documents:new Map(documents.map(({source}) => [source,{attempts:1,status:'ready'}]))});
+            setSessionRequest(sessionID,{text,messageID:event.messageID,documents:new Map(documents.map(({source}) => [source,{attempts:1,status:'ready'}]))});
             return;
         }
       }
-      if (active) requestBySession.set(sessionID,{
+      if (active) setSessionRequest(sessionID,{
         text,messageID:event.messageID,conversion:true,pending:continuing || conversion,
         audio:audio || Boolean(continuing && previous?.audio),
         audioStage:audio ? 'model' : continuing ? previous?.audioStage : undefined,
@@ -1442,19 +1459,19 @@ export default {
         preferencesSaved:continuing ? previous?.preferencesSaved : undefined,
         defaultConfirmation:continuing ? previous?.defaultConfirmation : undefined,
       });
-      else if (sources.length) requestBySession.set(sessionID,{text,messageID:event.messageID,documents:new Map(sources.map(path => [path, {attempts:0}]))});
+      else if (sources.length) setSessionRequest(sessionID,{text,messageID:event.messageID,documents:new Map(sources.map(path => [path, {attempts:0}]))});
       else requestBySession.delete(sessionID);
     });
     await ctx.tool.hook('execute.before', event => {
       if (event.tool !== 'question') return;
-      const request=requestBySession.get(event.sessionID);
+      const request=getSessionRequest(event.sessionID);
       const replacement=normalizeImageWizardQuestion(event.input,request);
       if (replacement) event.input=replacement;
     });
     // Completed question UI options are the user's answer, not a request to
     // type it again. Persist the first-run choice immediately and reuse it.
     await ctx.tool.hook('execute.after', async event => {
-      const request = requestBySession.get(event.sessionID);
+      const request = getSessionRequest(event.sessionID);
       if (!request?.conversion) return;
       recordQuestionAnswers(event, request);
       if (event.tool === 'question' && event.status === 'completed' && !request.preferencesSaved) {
@@ -1486,7 +1503,7 @@ export default {
           }
         }
       }
-      requestBySession.set(event.sessionID, request);
+      setSessionRequest(event.sessionID, request);
     });
     // Register the optional internal MCP bridge only when its binary is ready.
     // Native V2 document tools work without it and can bootstrap on first use.
@@ -1533,7 +1550,7 @@ export default {
       if ((mcpName !== null && !safeMcp.has(mcpName)) ||
           (nativeName !== null && !['prepare','preferences','reader','list_image_models','opencode_models','setup_model','setup_audio','convert_audio','read','context','capture_research',...safeMcp].includes(nativeName)))
         throw new Error('Use guarded native tokensaver_docs_prepare, tokensaver_docs_setup_audio, or tokensaver_docs_convert_audio; duplicate MCP conversion/settings routes are disabled.');
-      const request = requestBySession.get(event.sessionID);
+      const request = getSessionRequest(event.sessionID);
       if (event.tool === 'tokensaver_docs_prepare' && findDocument(request, event.input?.source)) {
         throw new Error(documentQuestionGuidance(request));
       }
