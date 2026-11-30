@@ -443,3 +443,12 @@
 - Windows 네이티브 스모크 테스트에서 두 번째 실패를 추적했다. 플러그인은 문서 경로 목록을 JSON으로 컨텍스트에 넣기 때문에 Windows의 역슬래시가 JSON 규칙에 따라 이스케이프된다. 테스트도 원시 경로 부분 문자열이 아니라 `JSON.stringify([path])`를 검사하도록 바꿨다.
 - 최신 소스 커밋 `67a8fff865dc38e91da43eb71504c24cf514ab3d`의 일반 CI는 Ubuntu/macOS/Windows × Python 3.11/3.13, 총 6개 조합 모두 통과했다. Windows Python 3.13 기준 350개 테스트가 실행됐다.
 - 최신 플랫폼 번들 실행 `46372153730`은 macOS arm64, macOS Intel, Windows x64에서 실행 파일·OpenCode 플러그인 회귀 테스트를 진행 중이다. 이전 실행은 Windows의 오래된 경로 assertion 때문에 실패했으므로, 최신 실행이 끝나기 전에는 Windows 번들 또는 통합 아카이브 검증을 완료로 표시하지 않는다.
+
+
+### 2026-11-30 — Windows 통합 설치기 에이전트 검색 수정
+
+- Windows 통합 ZIP의 PowerShell 설치기에서 사용 가능한 CLI 목록과 최종 설치 대상 목록을 배열 리터럴 내부에 파이프라인을 넣어 작성한 오류를 수정했다. 기존 형태는 PowerShell 파이프라인이 마지막 배열 원소에만 적용될 수 있어 Claude Code/Codex 탐색 및 복수 선택 설치가 누락될 수 있었다.
+- 전체 에이전트 배열을 먼저 만든 뒤 `Where-Object`/`ForEach-Object` 파이프라인에 전달하도록 변경했다.
+- 회귀 테스트 `test_windows_launcher_filters_the_complete_agent_list`를 추가했다.
+- 코드 커밋: `ccb089e391d6a32f1f83e1fbd855fb379c575e57`; 테스트 커밋: `ea85c03ef3ea8b05da2dbef00a4be77cb563eab8`.
+- 일반 테스트와 네이티브 번들/통합 ZIP 검증은 최신 커밋에서 GitHub Actions 실행 대기 중이다. CI 완료 전 통과로 표시하지 않는다.
