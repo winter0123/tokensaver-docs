@@ -357,7 +357,7 @@
 
 - `[~]` 모델 선택/동의 범위, 비전 미지원 fallback, save-path, 이미지 캐시 재사용·해시 변경 재분석, Reader payload 추정 테스트가 통과했다. 실제 UI와 reader+주 모델 청구량 합산 비교는 미측정이다.
 - `[ ]` Claude Code는 로그인 후 같은 사용 흐름을 시험한다. 로그인이 되지 않으면 출시 범위를 “미측정”으로 제한한다.
-- `[~]` installer·manifest·체크섬·번들 파일 선택을 fixture 기반 회귀 테스트로 검증했다. 실제 PyInstaller/Bun 빌드, macOS arm64/x64·Windows 설치 후 호스트 등록 및 새 세션 실행은 수동 plugin-build workflow가 필요해 이번 작업에서 미실행이다.
+- `[~]` installer·manifest·체크섬·번들 파일 선택은 fixture 회귀 테스트를 통과했다. 실제 PyInstaller/Bun 네이티브 빌드와 macOS arm64/x64·Windows x64용 에이전트 ZIP 9종 및 통합 ZIP 3종 조립도 기능 브랜치 CI에서 통과했다([run 46387697493](https://github.com/winter0123/tokensaver-docs/actions/runs/46387697493)). 다만 사용자 PC에 설치한 뒤 Codex/Claude Code/OpenCode가 플러그인을 등록·로드하고 새 세션에서 실제 질의를 수행하는 검증은 미실행이다.
 
 ### 단계 E — 출시 게이트
 
