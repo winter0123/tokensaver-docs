@@ -115,33 +115,42 @@
 ### 2026-11-30 — U1~U6 코드 경로 추가 검증
 
 - U1: Codex 첫 질문에서 프로젝트 상대경로/절대경로를 인식하고, 프로젝트 밖 경로는 차단하며, 경로가 노출되지 않은 첨부는 추측하지 않는 테스트를 추가했다.
-- U2: 두 개의 Markdown을 보관한 뒤 검색 결과에 두 출처의 규칙과 예외가 모두 남는 테스트를 추가했다. PDF 2개와 PDF+Markdown의 실제 조합은 아직 별도 시험이 필요하다.
-- U3: Codex `UserPromptSubmit.session_id`를 해시 키로 로컬 보관하고, 최근 직접 지정한 문서의 특정 archive version/conversion을 최대 24시간 고정해 “그럼 부가세/예외는?” 같은 후속 질문에 새 발췌를 전달한다. 동일 버전 재변환/재보관은 발생하지 않고, 무관한 질문과 다른 세션은 자료를 상속하지 않는 테스트가 통과했다.
+- U2: Markdown 2개, 텍스트 PDF 2개, PDF+Markdown 보관·검색 및 Codex 직접 Markdown 2개/PDF+Markdown 경로 비교 테스트가 통과했다. 실제 모델 비교 정확도와 DOCX 혼합 조합은 미검증이다.
+- U3: Codex `UserPromptSubmit.session_id`를 해시 키로 로컬 보관하고, 최근 직접 지정한 최대 4개 문서의 특정 archive version/conversion을 최대 24시간 고정해 “그럼 부가세/예외는?” 같은 후속 질문에 새 발췌를 전달한다. 동일 버전 재변환/재보관은 발생하지 않고, 무관한 질문·다른 세션·만료·안전하지 않은 경로·손상된 상태 파일을 거부하는 테스트가 통과했다.
 - U4: 기존 전체 문서의 섹션별 예산·잘림 표시 테스트가 유지된다. 모든 섹션과 예외를 실제 모델이 빠짐없이 요약하는 품질 검수는 미실행이다.
 - U5: 기존 조사 초안·원본 인용·새 대화 검색 및 늦게 도착한 근거 업데이트 테스트를 유지한다. 실제 모델이 만든 보고서와 새 Codex 대화의 종단 흐름은 미검증이다.
-- U6: Codex 직접 경로 훅에서 영어 `fix/correct/revise/replace`와 한국어 편집 표현을 읽기 질문과 구분해 편집 요청에는 문서 근거를 주입하지 않는 테스트를 추가했다.
+- U6: Codex 직접 경로 훅에서 영어 `fix/correct/revise/replace/update/modify/change/polish/improve/add/append/insert/remove`와 한국어 수정·편집·추가·삽입 표현을 읽기 질문과 구분해 편집 요청에는 문서 근거를 주입하지 않는 테스트를 추가했다.
 - 검증: 커밋 `2df5fa7`의 GitHub Actions는 Ubuntu·macOS·Windows × Python 3.11·3.13 전 조합 통과. 전체 321개 테스트 중 50개는 빌드된 OpenCode 플러그인 등 환경 조건 때문에 skip, 나머지 271개 통과. https://github.com/winter0123/tokensaver-docs/actions/runs/46344159179
-- 남은 부분: 실제 Codex/OpenCode 모델 응답 품질과 도구 선택, PDF 조합, 첨부 파일명 없는 첫 질문, 새 대화 U5, 3회 반복 실사용은 미측정이다.
+- 남은 부분: 실제 Codex/OpenCode 모델 응답 품질과 도구 선택, DOCX 혼합 비교, 파일명 없는 첨부 첫 질문, 새 대화 U5, 3회 반복 실사용은 미측정이다.
 
 ## 3. 첫 원문이 모델에 전달되는 시점
 
 ### 현재까지 된 것
 
-- `[x]` OpenCode 플러그인 훅 테스트에서 로컬 파일 본문이 일치할 때 긴 첨부가 제한 근거로 교체되고, 불일치할 때 원문 프롬프트가 보존되는 것을 확인한다.
+- `[x]` OpenCode 플러그인 소스의 prompt 훅 테스트에서 로컬 파일 본문이 일치할 때 긴 첨부가 제한 근거로 교체되고, 불일치할 때 원문 프롬프트가 보존되는 것을 확인한다.
 - `[x]` 두 파일 모두 근거가 준비돼야 첨부 전체를 바꾸며, 준비되지 않은 파일이 하나라도 있으면 원문을 유지한다.
-- `[ ]` 실제 호스트의 최종 모델 요청 바이트/토큰을 관측하는 기록은 없다.
+- `[~]` 소스 수준 prompt 훅 경계의 사용자 프롬프트 바이트/토큰은 동일 토크나이저로 비교한다. 실제 OpenCode 호스트 request trace와 호스트가 추가하는 시스템 문맥/토큰은 아직 관측하지 않았다.
 
 ### 남은 작업
 
-- `[ ]` 긴 합성 문서의 뒷부분에 무관한 고유 표식(예: `UNIQUE_TAIL_…`)을 넣어 Codex CLI, Codex 데스크톱, OpenCode에서 첫 요청 전에 훅/플러그인이 원문을 제거하는지 관측한다.
-- `[ ]` 가능한 경우 호스트의 request trace를 저장한다. 직접 볼 수 없다면 플러그인 경계에서 입력 전후의 바이트·토큰 수와 도구/훅 로그를 저장하고, 실제 호스트 수치는 간접 관측임을 표시한다.
-- `[ ]` 첫 사용자 메시지, 첨부 블록, 추가 시스템 문맥, 도구 결과 중 문서 원문이 중복되는지 체크한다.
+- `[x]` OpenCode 플러그인 소스의 prompt 훅 경계에서 긴 합성 Markdown의 끝부분에 고유 표식(`UNIQUE_ORIGINAL_TAIL_…`)을 넣고, 첫 모델 입력으로 전달될 `prompt.text`에서 원문 블록과 표식이 제거되는지 확인한다.
+- `[ ]` 같은 검사를 Codex CLI, Codex 데스크톱 및 실제 OpenCode 호스트 request trace에서도 관측한다.
+- `[~]` 플러그인 경계에서 입력 전후의 토큰 수와 훅 동작은 기록한다. 테스트는 fake CLI와 테스트용 OpenCode SDK 어댑터를 사용하므로 실제 호스트 request trace나 시스템 문맥까지 측정한 값으로 해석하지 않는다.
+- `[ ]` 실제 호스트 request trace를 저장하거나, 불가능하면 최종 모델 요청 경계까지 연결되는 관측 수단을 별도로 확보한다.
+- `[~]` prompt 훅이 반환하는 사용자 메시지에서는 원문 첨부가 제거되고 제한된 evidence로 교체되는지 확인한다. 추가 시스템 문맥·도구 결과·호스트 내부 복사본의 중복 여부는 실제 호스트에서 미측정이다.
 - `[ ]` 원문 전체 전송 경로와 변환 후 근거 경로의 첫 요청을 따로 판정한다. 첫 요청을 관측하지 못한 호스트는 미측정으로 남긴다.
 
 ### 완료 기준
 
 - 모델에게 전달되기 전/후의 경계가 어떤 관측 수단으로 확인됐는지 기록돼 있다.
 - 원문이 먼저 모델에 전달된 다음에만 요약 도구가 동작하는 경로는 자동 절감으로 판정하지 않는다.
+
+### 2026-11-30 — OpenCode 첫 요청 사용자 프롬프트 경계 계측
+
+- `tests/test_model_plugin.py::test_v2_first_prompt_replaces_long_inline_original_before_context`를 추가했다. OpenCode 플러그인 소스의 실제 `session.hook('prompt')` 함수에 긴 인라인 Markdown 첨부를 전달하고, 훅이 반환한 `prompt.text`를 모델에 넘길 사용자 입력으로 취급해 원문과 비교한다.
+- 1,800개의 고유 tail 표식을 포함한 긴 합성 원문에서 고유 표식과 `<file>` 원문 블록이 제거되고 제한된 local evidence로 교체되는지 확인한다. 원문·교체 프롬프트 토큰 수는 같은 `cl100k_base` tokenizer로 계산하며, 교체 후 입력이 원문 입력의 1/8 미만인지 검사한다.
+- 최신 커밋 `01df3848f12380eb5b04186a7814f71bd818d4fd`의 GitHub Actions: Ubuntu·macOS·Windows × Python 3.11·3.13 6개 조합 모두 통과. 328 tests, 11 environment skips. [Actions](https://github.com/winter0123/tokensaver-docs/actions/runs/46346038994)
+- 한계: 이 테스트는 플러그인 소스의 prompt 훅과 fake CLI/test SDK adapter를 사용한다. 실제 OpenCode 호스트의 최종 네트워크 request, 추가 system prompt, tool 결과 및 청구 토큰을 관측한 것은 아니다. Codex CLI/데스크톱의 첫 요청 경계도 미측정이다.
 
 ## 4. 원본은 한 번 보관하고 질문별로 필요한 양만 전달
 
