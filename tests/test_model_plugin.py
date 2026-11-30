@@ -271,6 +271,32 @@ await userPrompt('research','follow-up','저번에 찾아둔 반품 정책의 �
 assert.match(await context(), /First use tokensaver_docs_search_research/);
 ''')
 
+    def test_v2_ordinary_document_question_uses_local_context_without_reader_setup(self):
+        output = self.run_v2_plugin("""
+await userPrompt('local-doc','1','What is the refund deadline in policy.md?');
+const guidance={sessionID:'local-doc',system:[]};
+await contextHook(guidance);
+const instruction=guidance.system.map(item=>item.text).join(' ');
+assert.match(instruction,/Call tokensaver_docs_context first/);
+assert.doesNotMatch(instruction,/tokensaver_docs_reader|setup_model/);
+
+const contextTool=tools.get('tokensaver_docs_context');
+const result=await contextTool.execute({
+  source:'policy.md',query:'refund deadline'
+},{sessionID:'local-doc'});
+assert.match(result.content,/ready/);
+const calls=(await fixtureFs.readFile('cli-calls.jsonl','utf8')).trim().split('\\n').map(JSON.parse);
+assert.equal(calls.length,1);
+assert.equal(calls[0][0],'context');
+assert.ok(!calls[0].includes('--reader-runtime'));
+assert.ok(!calls[0].includes('--reader-model'));
+assert.ok(!calls.some(args=>args[0]==='reader' || args[0]==='setup-model'));
+console.log(JSON.stringify({instruction,calls}));
+""")
+        report = json.loads(output.strip().splitlines()[-1])
+        self.assertIn('tokensaver_docs_context', report['instruction'])
+        self.assertEqual(report['calls'][0][0], 'context')
+
     def test_v2_whole_document_summary_continues_from_bounded_next_line(self):
         output = self.run_v2_plugin("""
 await userPrompt('summary','1','Summarize the whole policy.md and include all sections and exceptions.');
