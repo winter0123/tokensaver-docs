@@ -30,3 +30,30 @@ jobs:
     uses: ./.github/workflows/plugin-build.yml
     with:
       ref: ${{ github.sha }}
+
+  validate-release-assembly:
+    needs: build-plugin-bundles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tokensaver-docs-plugins-*
+          path: dist/artifacts
+      - name: Assemble and verify all platform archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$(python -c 'from tokensaver_docs import __version__; print("v" + __version__)')"
+          python scripts/prepare_release.py --artifacts dist/artifacts --output dist/preview --tag "$tag"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tokensaver-docs-feature-release-preview
+          path: dist/preview/
+          if-no-files-found: error
+          retention-days: 7
