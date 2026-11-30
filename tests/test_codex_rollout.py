@@ -63,6 +63,8 @@ class CodexRolloutTests(unittest.TestCase):
         self.assertNotIn("/private/project", rendered)
         self.assertNotIn("What is the refund period?", rendered)
         self.assertFalse(report["prompt_attribution"]["exact_component_token_counts_available"])
+        self.assertEqual(len(report["session_key"]), 16)
+        self.assertNotIn("session-1", rendered)
 
     def test_turn_context_lengths_are_attached_to_next_turn(self):
         path = self.write_events([
@@ -106,6 +108,7 @@ class CodexRolloutTests(unittest.TestCase):
 
     def test_missing_usage_fields_remain_unknown_not_zero(self):
         path = self.write_events([
+            self.event("session_meta", {"id": "session-safe-unique"}),
             self.event("event_msg", {"type": "task_started"}),
             self.event("event_msg", {"type": "token_count", "info": {
                 "last_token_usage": {"input_tokens": 30, "total_tokens": 30}
@@ -119,6 +122,7 @@ class CodexRolloutTests(unittest.TestCase):
 
     def test_per_response_usage_remains_valid_when_cumulative_counter_resets(self):
         path = self.write_events([
+            self.event("session_meta", {"id": "session-counter-reset"}),
             self.event("event_msg", {"type": "task_started"}),
             self.event("event_msg", {"type": "token_count", "info": {
                 "last_token_usage": {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110},
@@ -204,6 +208,45 @@ class CodexRolloutTests(unittest.TestCase):
         self.assertEqual(report["submitted_run_count"], 2)
         self.assertEqual(report["invalid_run_count"], 1)
         self.assertNotIn(missing.name, output.getvalue())
+
+    def test_unterminated_lifecycle_turn_is_not_evaluable(self):
+        path = self.write_events([
+            self.event("session_meta", {"id": "unterminated-session"}),
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 30, "output_tokens": 4, "total_tokens": 34}
+            }}),
+        ])
+        report = build_report([path], "A", 0)
+        self.assertFalse(report["runs"][0]["evaluable"])
+        self.assertEqual(report["runs"][0]["anomalies"]["unterminated_task"], 1)
+
+    def test_duplicate_session_ids_do_not_count_as_independent_runs(self):
+        events = [
+            self.event("session_meta", {"id": "same-session"}),
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 30, "output_tokens": 4, "total_tokens": 34}
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ]
+        first = self.write_events(events)
+        second = self.write_events(events)
+        report = build_report([first, second], "A", 0)
+        self.assertEqual(report["summary"]["eligible_run_count"], 0)
+        self.assertTrue(all("duplicate_session_id" in run["anomalies"] for run in report["runs"]))
+
+    def test_missing_session_id_does_not_count_as_verified_independent_run(self):
+        path = self.write_events([
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 30, "output_tokens": 4, "total_tokens": 34}
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+        report = build_report([path], "A", 0)
+        self.assertFalse(report["runs"][0]["evaluable"])
+        self.assertEqual(report["runs"][0]["anomalies"]["session_id_missing"], 1)
 
     def test_malformed_lines_make_run_unevaluable(self):
         path = self.write_events([])
