@@ -173,6 +173,27 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('international orders are zero-rated', follow_up_evidence)
         self.assertEqual(len(list(versions(self.store))), 2)
 
+    def test_codex_prompt_compares_pdf_and_markdown_sources(self):
+        docs = self.root / 'docs'
+        docs.mkdir()
+        pdf = self.write_text_pdf(
+            docs / 'policy-a.pdf',
+            'Refund requests are allowed within seven days. Exception: custom orders are excluded.')
+        markdown = docs / 'policy-b.md'
+        markdown.write_text(
+            '# VAT policy\nVAT is ten percent on standard goods.\n'
+            'Exception: international orders are zero-rated.\n', encoding='utf-8')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+        reply = hook({
+            **event,
+            'prompt': 'docs/policy-a.pdf와 docs/policy-b.md의 예외를 비교해줘?',
+        })
+        evidence = reply['hookSpecificOutput']['additionalContext']
+        self.assertIn('seven days', evidence)
+        self.assertIn('custom orders are excluded', evidence)
+        self.assertIn('ten percent', evidence)
+        self.assertIn('international orders are zero-rated', evidence)
+
     def test_codex_direct_prompt_archives_plain_text_files(self):
         source = self.root / 'policy.txt'
         source.write_text('Refund deadline: seven days. Exception: custom orders excluded.', encoding='utf-8')
