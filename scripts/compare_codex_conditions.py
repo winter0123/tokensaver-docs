@@ -67,8 +67,12 @@ def validate_report(report, condition, expected_turns):
         turns = run.get("turns")
         if not isinstance(turns, list) or len(turns) != expected_turns:
             raise ValueError(f"Condition {condition}: every session must contain {expected_turns} turns.")
-        if any(not turn.get("usage_events") for turn in turns):
-            raise ValueError(f"Condition {condition}: a turn has no usage data.")
+        for turn_index, turn in enumerate(turns, 1):
+            if not isinstance(turn, dict) or not turn.get("usage_events"):
+                raise ValueError(f"Condition {condition}: turn {turn_index} has no usage data.")
+            turn_fields = turn.get("usage_fields_seen")
+            if not isinstance(turn_fields, list) or not {"total_tokens", "input_tokens"} <= set(turn_fields):
+                raise ValueError(f"Condition {condition}: turn {turn_index} lacks required token counters.")
 
     if len(session_keys) != len(set(session_keys)):
         raise ValueError(f"Condition {condition}: duplicate sessions are not independent runs.")
@@ -76,8 +80,30 @@ def validate_report(report, condition, expected_turns):
         raise ValueError(f"Condition {condition}: sessions used different models.")
     if len(cli_versions) != 1:
         raise ValueError(f"Condition {condition}: sessions used different CLI versions.")
-    if not isinstance(summary.get("total_tokens"), dict):
-        raise ValueError(f"Condition {condition}: total token usage is unavailable.")
+    if report.get("run_count") != len(runs) or summary.get("eligible_run_count") != len(runs):
+        raise ValueError(f"Condition {condition}: report session counts are inconsistent.")
+    for metric in ("total_tokens", "input_tokens"):
+        values = summary.get(metric)
+        if (not isinstance(values, dict) or values.get("count") != len(runs)
+                or not isinstance(values.get("median"), (int, float))):
+            raise ValueError(f"Condition {condition}: {metric} summary does not cover every session.")
+
+    per_turn = summary.get("per_turn")
+    if not isinstance(per_turn, list) or len(per_turn) != expected_turns:
+        raise ValueError(f"Condition {condition}: per-turn summary is incomplete.")
+    for index, item in enumerate(per_turn, 1):
+        if (not isinstance(item, dict) or item.get("turn") != index
+                or item.get("run_count") != len(runs)):
+            raise ValueError(f"Condition {condition}: turn {index} summary does not cover every session.")
+        usage = item.get("usage")
+        if not isinstance(usage, dict):
+            raise ValueError(f"Condition {condition}: turn {index} usage summary is missing.")
+        for metric in ("total_tokens", "input_tokens"):
+            values = usage.get(metric)
+            if (not isinstance(values, dict) or values.get("count") != len(runs)
+                    or not isinstance(values.get("median"), (int, float))):
+                raise ValueError(f"Condition {condition}: turn {index} {metric} usage does not cover every session.")
+
     return {
         "model": next(iter(model_sets)),
         "cli_version": next(iter(cli_versions)),

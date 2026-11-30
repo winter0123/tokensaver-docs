@@ -28,7 +28,10 @@ def make_report(condition, total, *, cli_version="0.172.0", model="gpt-6"):
             "models": [model],
             "cli_version": cli_version,
             "usage_fields_seen": ["total_tokens", "input_tokens"],
-            "turns": [{"usage_events": 1} for _ in range(10)],
+            "turns": [{
+                "usage_events": 1,
+                "usage_fields_seen": ["total_tokens", "input_tokens"],
+            } for _ in range(10)],
         })
     per_turn = []
     for turn in range(1, 11):
@@ -118,6 +121,30 @@ class CodexConditionComparisonTests(unittest.TestCase):
         reports = {c: make_report(c, 1000) for c in "ABCD"}
         reports["D"]["runs"][0]["usage_fields_seen"] = ["total_tokens"]
         with self.assertRaisesRegex(ValueError, "required token counters"):
+            build_comparison(reports)
+
+    def test_rejects_a_turn_missing_input_token_measurements(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["C"]["summary"]["per_turn"][4]["usage"]["input_tokens"]["count"] = 2
+        with self.assertRaisesRegex(ValueError, "turn 5 input_tokens usage"):
+            build_comparison(reports)
+
+    def test_rejects_a_session_turn_missing_input_token_counter(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["B"]["runs"][1]["turns"][3]["usage_fields_seen"] = ["total_tokens"]
+        with self.assertRaisesRegex(ValueError, "turn 4 lacks required token counters"):
+            build_comparison(reports)
+
+    def test_rejects_summary_input_usage_with_incomplete_session_count(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["A"]["summary"]["input_tokens"]["count"] = 2
+        with self.assertRaisesRegex(ValueError, "input_tokens summary does not cover every session"):
+            build_comparison(reports)
+
+    def test_rejects_inconsistent_summary_session_count(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["D"]["summary"]["eligible_run_count"] = 2
+        with self.assertRaisesRegex(ValueError, "report session counts are inconsistent"):
             build_comparison(reports)
 
     def test_rejects_a_session_with_the_wrong_turn_count(self):
