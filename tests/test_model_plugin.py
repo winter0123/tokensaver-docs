@@ -153,10 +153,10 @@ for (let index = 0; index < 129; index++) {
 }
 const evicted={system:[]};
 await plugin['experimental.chat.system.transform']({sessionID:'v1-research-0'},{system:evicted.system});
-assert.doesNotMatch(evicted.system.join(' '),/After saving the requested research report/);
+assert.doesNotMatch(evicted.system.join(' '),/research task in an enabled project/);
 const recent={system:[]};
 await plugin['experimental.chat.system.transform']({sessionID:'v1-research-128'},{system:recent.system});
-assert.match(recent.system.join(' '),/After saving the requested research report/);
+assert.match(recent.system.join(' '),/research task in an enabled project/);
 """)
 
     def test_v2_research_session_state_is_bounded(self):
