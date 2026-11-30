@@ -27,10 +27,10 @@ FOLLOW_UP = re.compile(ROUTING['follow_up'], re.I)
 SEARCH_GUIDANCE = ROUTING['search_guidance']
 GUIDANCE = ROUTING['guidance']
 DOCUMENT_FOLLOW_UP = re.compile(
-    r'^\\s*(?:(?:그럼|그러면|그렇다면|그 경우|추가로|그리고).{0,80}'
+    r'^\s*(?:(?:그럼|그러면|그렇다면|그 경우|추가로|그리고).{0,80}'
     r'(?:예외|부가세|세금|배송|기한|기간|조건|비용|금액|요건|차이|첫 달|다음 달)'
-    r'|(?:what about|how about|and\\b).{0,80}'
-    r'\\b(?:exception|vat|tax|shipping|deadline|period|term|cost|amount|first month|next month)\\b)',
+    r'|(?:what about|how about|and\b).{0,80}'
+    r'\b(?:exception|vat|tax|shipping|deadline|period|term|cost|amount|first month|next month)\b)',
     re.I,
 )
 SESSION_SOURCE_TTL = 24 * 60 * 60
@@ -39,6 +39,7 @@ SESSION_SOURCE_TTL = 24 * 60 * 60
 def session_source_file(root, session_id):
     if not isinstance(session_id, str) or not session_id:
         return None, None
+    root = Path(root).resolve()
     key = digest(session_id.encode())
     path = checked(root, STORE / Path('.state/session-sources') / f'{key}.json')
     return key, path
