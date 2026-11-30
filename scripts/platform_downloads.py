@@ -135,7 +135,7 @@ $ErrorActionPreference = 'Stop'
 Write-Host 'TokenSaver Docs by winter0123'
 $Names = @{ '1' = 'claude'; '2' = 'codex'; '3' = 'opencode' }
 $Labels = @{ '1' = 'Claude Code'; '2' = 'Codex'; '3' = 'OpenCode' }
-$Available = @('1', '2', '3' | Where-Object { Get-Command -Name $Names[$_] -ErrorAction SilentlyContinue })
+$Available = @('1', '2', '3') | Where-Object { Get-Command -Name $Names[$_] -ErrorAction SilentlyContinue }
 if (-not $PSBoundParameters.ContainsKey('Choice')) {
     if ($Available.Count -eq 0) { throw 'Install at least one supported agent CLI first.' }
     if (-not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) {
@@ -186,7 +186,7 @@ if ([string]::IsNullOrWhiteSpace($Choice)) {
     }
 }
 if ($Selected.Count -eq 0) { throw 'Install at least one supported agent CLI first.' }
-$Agents = @('3', '2', '1' | Where-Object { $Selected -contains $_ } | ForEach-Object { $Names[$_] })
+$Agents = @('3', '2', '1') | Where-Object { $Selected -contains $_ } | ForEach-Object { $Names[$_] }
 $Activation = if ($Agents -contains 'codex' -and $Agents -contains 'claude') { 'codex-claude' } else { 'agent' }
 $TaskTemp = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $TaskTemp | Out-Null
