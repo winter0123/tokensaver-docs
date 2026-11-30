@@ -43,13 +43,11 @@ class KnowledgeTests(unittest.TestCase):
             reply = hook({**event, 'prompt': f'{source}에서 환불 기한은 언제야?'})
             self.assertIn('seven days', reply['hookSpecificOutput']['additionalContext'])
 
-        outside = self.root.parent / 'outside-policy.md'
-        outside.write_text('Refund deadline: one day.', encoding='utf-8')
-        try:
+        with tempfile.TemporaryDirectory() as outside_dir:
+            outside = Path(outside_dir) / 'outside-policy.md'
+            outside.write_text('Refund deadline: one day.', encoding='utf-8')
             reply = hook({**event, 'prompt': f'{outside}에서 환불 기한은 언제야?'})
             self.assertEqual(reply, {})
-        finally:
-            outside.unlink(missing_ok=True)
 
     def test_document_question_without_a_prompt_path_does_not_guess_an_attachment(self):
         doc = self.root / 'policy.md'
