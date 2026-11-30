@@ -690,7 +690,7 @@ def document_archive_records(project, source):
     if path.is_symlink():
         return []
     path = path.resolve()
-    if path.suffix.lower() not in DOCUMENTS | {'.md'} or not path.is_relative_to(root):
+    if path.suffix.lower() not in DOCUMENTS | {'.md', '.txt'} or not path.is_relative_to(root):
         return []
     name = path.relative_to(root).as_posix()
     if Path(name).is_relative_to(STORE):
