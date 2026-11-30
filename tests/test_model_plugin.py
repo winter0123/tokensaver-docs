@@ -137,6 +137,28 @@ await contextHook(recent);
 assert.match(recent.system.map(item=>item.text).join(' '),/call tokensaver_docs_prepare immediately/);
 """)
 
+    def test_v1_research_session_state_is_bounded(self):
+        config = self.root/'docs/tokensaver-docs/config.json'
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({
+            "version": 1, "project": str(self.root), "enabled": True,
+        }))
+        self.run_plugin("""
+const plugin=await TokenSaverDocsPlugin({directory:process.cwd()});
+for (let index = 0; index < 129; index++) {
+  const sessionID='v1-research-'+index;
+  await plugin['chat.message']({sessionID},{message:{role:'user'},parts:[
+    {type:'text',synthetic:false,text:'Research and save a report about policy.'}
+  ]});
+}
+const evicted={system:[]};
+await plugin['experimental.chat.system.transform']({sessionID:'v1-research-0'},{system:evicted.system});
+assert.doesNotMatch(evicted.system.join(' '),/After saving the requested research report/);
+const recent={system:[]};
+await plugin['experimental.chat.system.transform']({sessionID:'v1-research-128'},{system:recent.system});
+assert.match(recent.system.join(' '),/After saving the requested research report/);
+""")
+
     def test_v2_research_session_state_is_bounded(self):
         self.run_v2_plugin("""
 for (let index = 0; index < 129; index++) {
