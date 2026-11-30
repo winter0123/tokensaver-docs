@@ -7,11 +7,33 @@ from pathlib import Path
 from unittest.mock import patch
 
 from PIL import Image
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from tokensaver_docs.knowledge import INBOX, STORE, activate, adopt, capture_files, hook, search, sync, versions
 
 
 class KnowledgeTests(unittest.TestCase):
+    @staticmethod
+    def write_text_pdf(path, text):
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=612, height=792)
+        font = DictionaryObject({
+            NameObject('/Type'): NameObject('/Font'),
+            NameObject('/Subtype'): NameObject('/Type1'),
+            NameObject('/BaseFont'): NameObject('/Helvetica'),
+        })
+        font_ref = writer._add_object(font)
+        page[NameObject('/Resources')] = DictionaryObject({
+            NameObject('/Font'): DictionaryObject({NameObject('/F1'): font_ref}),
+        })
+        stream = DecodedStreamObject()
+        stream.set_data(b'BT /F1 12 Tf 72 720 Td (' + text.encode('ascii') + b') Tj ET')
+        page[NameObject('/Contents')] = writer._add_object(stream)
+        with Path(path).open('wb') as output:
+            writer.write(output)
+        return path
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -97,6 +119,47 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('10 percent', excerpt_text)
         self.assertIn('international orders are zero-rated', excerpt_text)
         self.assertEqual(len(list(versions(self.store))), 2)
+
+    def test_two_text_pdfs_archive_both_sources_and_exceptions(self):
+        first = self.write_text_pdf(
+            self.root / 'policy-a.pdf',
+            'Refund requests are allowed within seven days. Exception: custom orders excluded.')
+        second = self.write_text_pdf(
+            self.root / 'policy-b.pdf',
+            'VAT is ten percent on standard goods. Exception: international orders zero-rated.')
+        self.assertIn('seven days', PdfReader(first).pages[0].extract_text())
+        self.assertIn('ten percent', PdfReader(second).pages[0].extract_text())
+
+        captured = capture_files(self.root, [first, second])
+        self.assertEqual(captured['status'], 'ready')
+        self.assertEqual(captured['updated'], 2)
+        response = json.loads(search(self.root, 'refund VAT exception custom international'))
+        self.assertEqual(len(response['sources']), 2)
+        evidence = '\n'.join(item['text'] for item in response['excerpts'])
+        self.assertIn('seven days', evidence)
+        self.assertIn('custom orders excluded', evidence)
+        self.assertIn('ten percent', evidence)
+        self.assertIn('international orders zero-rated', evidence)
+
+    def test_pdf_and_markdown_archive_both_sources_together(self):
+        pdf = self.write_text_pdf(
+            self.root / 'vat-policy.pdf',
+            'VAT is ten percent on standard goods. Exception: international orders zero-rated.')
+        markdown = self.root / 'refund-policy.md'
+        markdown.write_text(
+            '# Refund policy\nRefund requests are allowed within seven days.\n'
+            'Exception: custom orders excluded.\n', encoding='utf-8')
+
+        captured = capture_files(self.root, [pdf, markdown])
+        self.assertEqual(captured['status'], 'ready')
+        self.assertEqual(captured['updated'], 2)
+        response = json.loads(search(self.root, 'refund VAT exception custom international'))
+        self.assertEqual(len(response['sources']), 2)
+        evidence = '\n'.join(item['text'] for item in response['excerpts'])
+        self.assertIn('seven days', evidence)
+        self.assertIn('custom orders excluded', evidence)
+        self.assertIn('ten percent', evidence)
+        self.assertIn('international orders zero-rated', evidence)
 
     def test_same_chat_follow_up_reuses_archived_document_without_recapturing(self):
         policy = self.root / 'policy.md'
