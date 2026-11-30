@@ -109,22 +109,31 @@ export async function resolveProjectSource(source, project) {
 let executable = join(dirname(fileURLToPath(import.meta.url)), 'bin', process.platform === 'win32' ? 'tokensaver-docs.exe' : 'tokensaver-docs');
 // shortcut: request text remains in memory until a newer real prompt; add verified V2 session-final cleanup if long-lived servers accumulate entries.
 const requestBySession = new Map();
-const MAX_SESSION_REQUESTS = 128;
+const MAX_SESSION_STATES = 128;
+
+function getSessionState(states, sessionID) {
+  if (typeof sessionID !== 'string' || !sessionID) return undefined;
+  const state = states.get(sessionID);
+  if (state === undefined) return undefined;
+  states.delete(sessionID);
+  states.set(sessionID, state);
+  return state;
+}
+
+function setSessionState(states, sessionID, state) {
+  if (typeof sessionID !== 'string' || !sessionID) return;
+  states.delete(sessionID);
+  states.set(sessionID, state);
+  while (states.size > MAX_SESSION_STATES)
+    states.delete(states.keys().next().value);
+}
 
 function getSessionRequest(sessionID) {
-  const request = requestBySession.get(sessionID);
-  if (!request) return undefined;
-  requestBySession.delete(sessionID);
-  requestBySession.set(sessionID, request);
-  return request;
+  return getSessionState(requestBySession, sessionID);
 }
 
 function setSessionRequest(sessionID, request) {
-  if (typeof sessionID !== 'string' || !sessionID) return;
-  requestBySession.delete(sessionID);
-  requestBySession.set(sessionID, request);
-  while (requestBySession.size > MAX_SESSION_REQUESTS)
-    requestBySession.delete(requestBySession.keys().next().value);
+  setSessionState(requestBySession, sessionID, request);
 }
 
 const conversionInstruction = 'For conversion, call tokensaver_docs_prepare immediately with the named source and any requested output directory. Omit image and model options unless the user requested them. Report the output paths and image analysis status. Ask only when the source path is missing, ambiguous or inaccessible. If preparation reports model_incompatible, display its choices and continue with the selected model or save-path. Respect an explicitly chosen alternative converter.';
@@ -874,18 +883,18 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
       const enabledRoot = cwd && await researchProject(cwd);
       const root = enabledRoot || (requestedResearchSave(text) ? cwd : null);
       if (root) {
-        sessions.set(sessionID, {cwd, root, directCapture:!enabledRoot, guidance:enabledRoot || requestedResearchSave(text) ? researchGuidance(root, text, !enabledRoot) : ''});
+        setSessionState(sessions, sessionID, {cwd, root, directCapture:!enabledRoot, guidance:enabledRoot || requestedResearchSave(text) ? researchGuidance(root, text, !enabledRoot) : ''});
       }
     },
     'experimental.chat.system.transform': async ({sessionID}, {system}) => {
-      const research = sessions.get(sessionID);
+      const research = getSessionState(sessions, sessionID);
       if (research?.guidance && !research.guided) {
         system.push(research.guidance);
         research.guided = true;
       }
     },
     'tool.execute.after': async ({sessionID,tool,args}) => {
-      const research = sessions.get(sessionID);
+      const research = getSessionState(sessions, sessionID);
       if (!research || research.directCapture) return;
       if (['bash','shell'].includes(tool)) research.synced = false;
       const path = args?.filePath ?? args?.path;
@@ -896,7 +905,7 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
     },
     event: async ({event}) => {
       const id = event.properties?.sessionID;
-      const research = sessions.get(id);
+      const research = getSessionState(sessions, id);
       if (event.type !== 'session.idle' || !research) return;
       sessions.delete(id);
       if (!research.directCapture && !research.synced) await run(['knowledge','sync',research.root]);
@@ -1068,7 +1077,7 @@ export default {
           for await (const event of ctx.event.subscribe({types:['session.idle','session.execution.succeeded'],signal:researchEvents.signal})) {
             if (!['session.idle','session.execution.succeeded'].includes(event.type)) continue;
             const id = event.data?.sessionID ?? event.properties?.sessionID ?? event.sessionID;
-            const research = researchSessions.get(id);
+            const research = getSessionState(researchSessions, id);
             if (research) {
               researchSessions.delete(id);
               if (!research.directCapture && !research.synced) await run(['knowledge','sync',research.directory]);
@@ -1237,7 +1246,7 @@ export default {
             const list = parseResult(result);
             if (Array.isArray(list?.models)) result=JSON.stringify(selectableModelPage(list));
           }
-          const research = researchSessions.get(sessionID);
+          const research = getSessionState(researchSessions, sessionID);
           if (name === 'tokensaver_docs_search_research' && research &&
               resolve(input.project) === resolve(research.directory)) research.searched = true;
           const parsed = parseResult(result);
@@ -1351,7 +1360,7 @@ export default {
     }));
     await ctx.session.hook('context', event => {
       const request = getSessionRequest(event.sessionID);
-      const research = researchSessions.get(event.sessionID);
+      const research = getSessionState(researchSessions, event.sessionID);
       if (research?.guidance && !research.guided) {
         event.system.push({type:'text',text:research.guidance});
         research.guided = true;
@@ -1397,7 +1406,7 @@ export default {
           const location = session?.location?.directory ?? session?.directory;
           if (typeof location === 'string' && await realpath(location).catch(() => null) === canonical) {
             const followUp = researchFollowUp.test(text) || /(?:지난번|저번|이전에).{0,40}(?:문서|계약서|견적서|보고서)|\b(?:previous|last|saved) (?:document|contract|report)\b/i.test(text);
-            researchSessions.set(sessionID,{directory:root,cwd:canonical,followUp,directCapture:!enabledRoot,researchIntent,guidance:followUp && enabledRoot ? researchGuidance(root, 'saved research') : enabledRoot || requestedResearchSave(text) ? researchGuidance(root, text, !enabledRoot) : ''});
+            setSessionState(researchSessions, sessionID,{directory:root,cwd:canonical,followUp,directCapture:!enabledRoot,researchIntent,guidance:followUp && enabledRoot ? researchGuidance(root, 'saved research') : enabledRoot || requestedResearchSave(text) ? researchGuidance(root, text, !enabledRoot) : ''});
           }
         }
       }
@@ -1515,7 +1524,7 @@ export default {
     if (ctx.event?.subscribe) {
       // Save before short-lived CLI clients tear down the server's idle event stream.
       await ctx.tool.hook('execute.after', async event => {
-        const research = researchSessions.get(event.sessionID);
+        const research = getSessionState(researchSessions, event.sessionID);
         const path = event.input?.path ?? event.input?.filePath;
         if (!research) return;
         if (event.status === 'completed' && event.tool === 'tokensaver-docs_search_research' &&
@@ -1555,7 +1564,7 @@ export default {
         throw new Error(documentQuestionGuidance(request));
       }
       const readPath = event.input?.path ?? event.input?.filePath ?? event.input?.file;
-      const research = researchSessions.get(event.sessionID);
+      const research = getSessionState(researchSessions, event.sessionID);
       if (research?.guidance && research.followUp && typeof readPath === 'string' &&
           ['read','grep','tokensaver_docs_read'].includes(event.tool)) {
         const local = relative(research.directory, resolve(research.cwd, readPath)).split(/[\\/]/).join('/');
