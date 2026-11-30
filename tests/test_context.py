@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from tokensaver_docs.context import document_context
+from tokensaver_docs.context import document_context, serialize_context
 
 class ContextTests(unittest.TestCase):
     def test_broad_summary_returns_cited_evidence_across_sections_within_budget(self):
@@ -38,7 +38,7 @@ class ContextTests(unittest.TestCase):
             self.assertIsNotNone(result['next'])
             self.assertTrue(all(item['file'] == 'long.md' for item in result['excerpts']))
             self.assertEqual(result['next']['file'], 'long.md')
-            self.assertLessEqual(len(__import__('tiktoken').get_encoding('cl100k_base').encode(json.dumps(result, ensure_ascii=False))), 200)
+            self.assertLessEqual(len(__import__('tiktoken').get_encoding('cl100k_base').encode(serialize_context(result))), 200)
 
     def test_focused_clause_summary_stays_on_matching_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
