@@ -70,6 +70,7 @@ class ReaderMeasurementTests(unittest.TestCase):
             result = select_evidence(sample_result(), 'What is the exception?')
 
         self.assertEqual(run.call_count, 1)
+        self.assertEqual(result['excerpts'][0]['text'], 'Exception: custom orders are excluded.')
         self.assertEqual(captured['stdin'], '')
         self.assertEqual(captured['cli_request'], 'Select evidence using the attached request.')
         expected_request = (
@@ -89,6 +90,17 @@ class ReaderMeasurementTests(unittest.TestCase):
         self.assertEqual(measurement['runtime'], 'opencode')
         self.assertEqual(measurement['model'], 'openai/gpt-test')
         self.assertNotIn('Refund requests are allowed', json.dumps(measurement))
+
+    def test_reader_is_skipped_when_only_one_excerpt_is_available(self):
+        result = sample_result()
+        result['excerpts'] = result['excerpts'][:1]
+        with patch('tokensaver_docs.reader.reader_settings', side_effect=AssertionError('reader must not be selected')), patch(
+            'tokensaver_docs.reader.subprocess.run',
+            side_effect=AssertionError('reader process must not be started'),
+        ):
+            returned = select_evidence(result, 'What is the refund deadline?')
+        self.assertIs(returned, result)
+        self.assertNotIn('reader_payload_measurement', returned)
 
     def test_local_default_does_not_call_reader_or_add_usage_measurement(self):
         original = sample_result()
