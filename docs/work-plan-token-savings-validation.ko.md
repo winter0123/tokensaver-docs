@@ -211,7 +211,7 @@
 - `[x]` OpenCode 모델 선택 폼, 선택한 모델, 외부 전송 동의, 이번 요청만 허용/기본값 설정을 다루는 테스트가 있다.
 - `[x]` 이미지 호환 모델이 없을 때 `model_incompatible` 상태를 거쳐 모델 선택 또는 `save-path`로 처리하는 코드·테스트가 있다.
 - `[x]` `save-path`는 이미지 파일을 보존하고 Markdown에 `[이미지]` 및 상대 경로를 기록한다. 저장 옵션 재사용 테스트가 있다.
-- `[~]` 별도 reader 호출은 설정에 따라 여러 발췌의 선택 작업을 수행하지만, reader 입력+출력과 주 모델 입력+출력을 합한 실제 토큰 절감 시험은 없다.
+- `[~]` 별도 reader 호출은 설정에 따라 여러 발췌의 선택 작업을 수행한다. 이제 `reader_payload_measurement`가 Codex/Claude의 명시 요청·응답 본문과 OpenCode의 첨부 본문·로컬 agent 안내·CLI 지시를 `cl100k_base`로 추정하고, runtime/model·문자 수·범위를 결과에 기록한다. 숨겨진 호스트 시스템 문맥, cache, reasoning, 재시도, 공급자 청구량은 포함하지 않으며 reader+주 모델 전체 토큰 절감은 여전히 실제 호스트에서 미측정이다.
 
 ### 남은 작업
 
@@ -228,6 +228,14 @@
 - 이미지 외부 전송은 선택된 목적지와 사용자 승인 없이 실행되지 않는다.
 - 모델 미지원 시 사용자에게 가능한 선택이 보이고, 한 번 고른 선택이 요청 범위에 맞게 적용된다.
 - reader는 전체 입력/출력 합계와 품질 기준을 동시에 통과한 작업에만 기본 추천한다.
+
+### 2026-11-30 — Reader 명시 payload 사용량 추정 추가
+
+- `tokensaver_docs/reader.py::payload_measurement`를 추가해 Reader에 실제로 전달한 텍스트와 반환 텍스트를 `cl100k_base`로 계수하고 `reader_payload_measurement`에 입력/출력/합계 추정치, runtime/model, 문자 수, 계측 범위를 기록한다.
+- Codex와 Claude는 명시 request body와 응답 본문을 센다. OpenCode는 첨부 파일 내용, 임시 `tokensaver-reader` agent instruction, CLI prompt를 합친 명시 payload를 센다.
+- `tests/test_reader.py`는 Claude 입력·응답 추정, OpenCode 첨부+agent+CLI 요청 추정, 기본 local 경로에서 subprocess와 usage metadata가 생기지 않는 경우를 검증한다.
+- 검증: 커밋 `b2fde8f32bce72bcf6ba2b3177f84f9b37e8e675`의 GitHub Actions 6개 조합 통과. Ubuntu Python 3.13 기준 336 tests, 11 environment skips. [Actions](https://github.com/winter0123/tokensaver-docs/actions/runs/46349344888)
+- 한계: 이 값은 명시 payload 문자열 추정치이지 공급자 API 청구량이 아니다. 호스트가 추가하는 system/developer instructions, cache hit, reasoning tokens, 재시도, 실제 reader 비용과 주 모델 요청의 비용을 합친 절감 효과는 포함하지 않는다. Reader를 사용/미사용한 동일 문서·질문 대조 실험도 별도 필요하다.
 
 ### 2026-11-30 — U6 편집 의도 라우팅 및 기본 Reader 경로 확인
 
