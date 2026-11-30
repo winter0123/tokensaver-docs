@@ -33,6 +33,8 @@ class PluginPackagingTests(unittest.TestCase):
                 self.assertIn('photo/image/screenshot', text)
                 self.assertIn('output` is a directory', text)
                 self.assertIn('ordinary image viewing or image questions', text)
+                self.assertIn('For Codex, a same-session follow-up', text)
+                self.assertIn('For OpenCode, continue a same-session document question', text)
                 self.assertEqual(text, (ROOT/'plugins/skill/SKILL.md').read_text(encoding='utf-8'))
             opencode_skill=output/'opencode/skills/tokensaver-docs/SKILL.md'
             self.assertEqual(opencode_skill.read_text(encoding='utf-8'),(ROOT/'plugins/skill/SKILL.md').read_text(encoding='utf-8'))
