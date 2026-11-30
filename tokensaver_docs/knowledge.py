@@ -97,7 +97,7 @@ def session_document_evidence(root, prompt, session_id):
             version = item.get('version', '')
             conversion = item.get('conversion', '')
             if (not isinstance(source, str) or Path(source).is_absolute()
-                    or Path(source).is_relative_to(STORE)
+                    or '..' in Path(source).parts or Path(source).is_relative_to(STORE)
                     or not VERSION.fullmatch(version) or not VERSION.fullmatch(conversion)):
                 return None
             manifest_path = checked(store, Path('raw/versions') / f'{version}.json')
