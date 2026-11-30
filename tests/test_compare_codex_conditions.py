@@ -150,6 +150,25 @@ class CodexConditionComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "report session counts are inconsistent"):
             build_comparison(reports)
 
+    def test_optional_metric_medians_are_hidden_when_sample_count_is_incomplete(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["B"]["summary"]["output_tokens"]["count"] = 2
+        reports["B"]["summary"]["per_turn"][0]["usage"]["reasoning_output_tokens"]["count"] = 1
+
+        result = build_comparison(reports)
+
+        self.assertIsNone(result["condition_medians"]["B"]["output_tokens"])
+        self.assertEqual(
+            result["condition_medians"]["B"]["metric_sample_counts"]["output_tokens"], 2,
+        )
+        self.assertIsNone(
+            result["per_turn"][0]["conditions"]["B"]["reasoning_output_tokens"],
+        )
+        self.assertEqual(
+            result["per_turn"][0]["usage_sample_counts"]["B"]["reasoning_output_tokens"], 1,
+        )
+        self.assertIsNone(result["contrasts"]["B_minus_A"]["output_tokens"])
+
     def test_rejects_a_session_with_the_wrong_turn_count(self):
         reports = {c: make_report(c, 1000) for c in "ABCD"}
         reports["A"]["runs"][0]["turns"].pop()

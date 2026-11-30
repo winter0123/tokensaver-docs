@@ -20,9 +20,18 @@ METRICS = (
 )
 
 
-def median_value(report, metric):
+def median_value(report, metric, expected_count=None):
     value = report["summary"].get(metric)
-    return value.get("median") if isinstance(value, dict) else None
+    if not isinstance(value, dict) or (
+            expected_count is not None and value.get("count") != expected_count):
+        return None
+    median = value.get("median")
+    return median if isinstance(median, (int, float)) and not isinstance(median, bool) else None
+
+
+def sample_count(value):
+    count = value.get("count") if isinstance(value, dict) else None
+    return count if isinstance(count, int) and not isinstance(count, bool) and count >= 0 else 0
 
 
 def validate_report(report, condition, expected_turns):
@@ -141,13 +150,16 @@ def build_comparison(reports, expected_turns=10):
     condition_summary = {}
     for condition in CONDITIONS:
         summary = reports[condition]["summary"]
+        run_count = len(reports[condition]["runs"])
         condition_summary[condition] = {
             "eligible_runs": summary["eligible_run_count"],
-            "total_tokens": median_value(reports[condition], "total_tokens"),
-            "input_tokens": median_value(reports[condition], "input_tokens"),
-            "output_tokens": median_value(reports[condition], "output_tokens"),
-            "reasoning_output_tokens": median_value(reports[condition], "reasoning_output_tokens"),
-            "cached_input_tokens": median_value(reports[condition], "cached_input_tokens"),
+            "metric_sample_counts": {
+                metric: sample_count(summary.get(metric)) for metric in METRICS
+            },
+            **{
+                metric: median_value(reports[condition], metric, run_count)
+                for metric in METRICS
+            },
         }
 
     contrasts = {}
@@ -164,21 +176,27 @@ def build_comparison(reports, expected_turns=10):
     per_turn = []
     for index in range(expected_turns):
         values = {}
+        usage_sample_counts = {}
         for condition in CONDITIONS:
             turn = reports[condition]["summary"]["per_turn"][index]
-            if turn.get("turn") != index + 1 or turn.get("run_count", 0) < 3:
+            run_count = len(reports[condition]["runs"])
+            if turn.get("turn") != index + 1 or turn.get("run_count") != run_count:
                 raise ValueError(f"Condition {condition}: turn {index + 1} is missing from one or more sessions.")
             usage = turn.get("usage", {})
             required_turn_usage = usage.get("total_tokens")
-            if not isinstance(required_turn_usage, dict) or required_turn_usage.get("count", 0) < 3:
-                raise ValueError(f"Condition {condition}: turn {index + 1} lacks total-token usage for three sessions.")
+            if not isinstance(required_turn_usage, dict) or required_turn_usage.get("count") != run_count:
+                raise ValueError(f"Condition {condition}: turn {index + 1} lacks total-token usage for all sessions.")
+            usage_sample_counts[condition] = {
+                metric: sample_count(usage.get(metric)) for metric in METRICS
+            }
             values[condition] = {
-                metric: (usage.get(metric) or {}).get("median")
+                metric: median_value({"summary": usage}, metric, run_count)
                 for metric in METRICS
             }
         per_turn.append({
             "turn": index + 1,
             "conditions": values,
+            "usage_sample_counts": usage_sample_counts,
             "deltas": {
                 "B_minus_A": {
                     metric: delta(values["B"][metric], values["A"][metric]) for metric in METRICS
