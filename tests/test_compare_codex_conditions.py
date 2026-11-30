@@ -85,6 +85,9 @@ class CodexConditionComparisonTests(unittest.TestCase):
 
     def test_rejects_reports_with_fewer_than_three_independent_runs(self):
         reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["C"]["runs"].pop()
+        reports["C"]["run_count"] = 2
+        reports["C"]["submitted_run_count"] = 2
         reports["C"]["summary"]["eligible_run_count"] = 2
         reports["C"]["summary"]["minimum_independent_runs_met"] = False
         with self.assertRaisesRegex(ValueError, "three eligible sessions"):
