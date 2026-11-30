@@ -93,6 +93,10 @@ def main():
         else:
             for item in ('index.js', 'tui.js', 'package.json', 'README.md', 'runtime.js', 'research-routing.json'):
                 shutil.copy2(ROOT / 'plugins/opencode' / item, root / item)
+            shutil.copy2(
+                ROOT / 'plugins/opencode/skills/tokensaver-docs/SKILL.md',
+                target / 'SKILL.md',
+            )
             (root / 'scripts').mkdir(exist_ok=True)
             for script in ('run.sh', 'run.ps1'):
                 shutil.copy2(ROOT / 'plugins/opencode/scripts' / script, root / 'scripts' / script)
