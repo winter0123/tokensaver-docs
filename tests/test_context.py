@@ -176,14 +176,23 @@ class ContextTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); image = root/'image.png'; Image.new('RGB',(8,8),'red').save(image)
             source = root/'page.html'; source.write_text('<p>Intro</p><img src="image.png">')
-            response = json.dumps({'image_text':'notice', 'image_description':'red triangle'})
-            with patch.dict('os.environ', {'TOKENSAVER_DOCS_CACHE_DIR':str(root/'cache')}), patch('tokensaver_docs.preparation.load_profiles', return_value={'image':{'provider':'codex','model':'x'}}), patch('tokensaver_docs.providers.generate', return_value={'text':response}) as generate:
+            responses = [
+                {'text': json.dumps({'image_text':'notice', 'image_description':'red triangle'})},
+                {'text': json.dumps({'image_text':'notice', 'image_description':'blue circle'})},
+            ]
+            with patch.dict('os.environ', {'TOKENSAVER_DOCS_CACHE_DIR':str(root/'cache')}), patch('tokensaver_docs.preparation.load_profiles', return_value={'image':{'provider':'codex','model':'x'}}), patch('tokensaver_docs.providers.generate', side_effect=responses) as generate:
                 prepare_documents(source, root/'out', transcribe_images=True)
                 Image.new('RGB',(8,8),'blue').save(image)
                 result = document_context(source, 'triangle', root/'out')
                 self.assertEqual(generate.call_count, 1)
                 self.assertEqual(result['status'], 'partial')
                 self.assertNotIn('red triangle', str(result['excerpts']))
+
+                refreshed = prepare_documents(source, root/'out', transcribe_images=True)
+                self.assertEqual(generate.call_count, 2)
+                refreshed_text = Path(refreshed['files'][0]['output']).read_text(encoding='utf-8')
+                self.assertIn('blue circle', refreshed_text)
+                self.assertNotIn('red triangle', refreshed_text)
 
     def test_late_match_and_exception_fit_in_bounded_context(self):
         with tempfile.TemporaryDirectory() as tmp:
