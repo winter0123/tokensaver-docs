@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MIT
 """Analyze Codex CLI rollout JSONL without exporting prompt text or local paths.
 
-Session-cumulative token counters are differenced into per-turn usage. The
-report includes only counts and character lengths, never prompt/response text,
-working-directory paths, or tool arguments. Aggregate token usage cannot be
-attributed exactly to individual prompt components.
+Per-response last_token_usage is preferred. Session-cumulative
+total_token_usage is used to detect duplicate snapshots and as a fallback only
+when per-response usage is absent. The report includes counts and character
+lengths, never prompt/response text, working-directory paths, or tool arguments.
+Aggregate token usage cannot be attributed exactly to individual prompt components.
 """
 from __future__ import annotations
 
