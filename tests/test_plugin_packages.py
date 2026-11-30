@@ -37,7 +37,13 @@ class PluginPackagingTests(unittest.TestCase):
                 self.assertIn('For OpenCode, continue a same-session document question', text)
                 self.assertEqual(text, (ROOT/'plugins/skill/SKILL.md').read_text(encoding='utf-8'))
             opencode_skill=output/'opencode/skills/tokensaver-docs/SKILL.md'
-            self.assertEqual(opencode_skill.read_text(encoding='utf-8'),(ROOT/'plugins/skill/SKILL.md').read_text(encoding='utf-8'))
+            packaged_opencode_skill = opencode_skill.read_text(encoding='utf-8')
+            self.assertEqual(
+                packaged_opencode_skill,
+                (ROOT/'plugins/opencode/skills/tokensaver-docs/SKILL.md').read_text(encoding='utf-8'),
+            )
+            self.assertIn('TokenSaver 서비스', packaged_opencode_skill)
+            self.assertIn('same-session follow-up', packaged_opencode_skill)
             self.assertIn('skills',json.loads((output/'opencode/package.json').read_text())['files'])
             local_skill=(ROOT/'skills/tokensaver-docs/SKILL.md').read_text(encoding='utf-8').split('---',2)[1]
             self.assertIn('Markdown',local_skill)
