@@ -27,6 +27,7 @@ def make_report(condition, total, *, cli_version="0.172.0", model="gpt-6"):
             "process_exit_code": 0,
             "models": [model],
             "cli_version": cli_version,
+            "usage_fields_seen": ["total_tokens", "input_tokens"],
             "turns": [{"usage_events": 1} for _ in range(10)],
         })
     per_turn = []
@@ -99,6 +100,24 @@ class CodexConditionComparisonTests(unittest.TestCase):
             build_comparison(reports)
         reports["D"] = make_report("D", 1000, cli_version="0.173.0")
         with self.assertRaisesRegex(ValueError, "different Codex CLI versions"):
+            build_comparison(reports)
+
+    def test_rejects_the_same_session_reused_across_conditions(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["B"]["runs"][0]["session_key"] = reports["A"]["runs"][0]["session_key"]
+        with self.assertRaisesRegex(ValueError, "disjoint independent sessions"):
+            build_comparison(reports)
+
+    def test_rejects_a_turn_without_three_total_token_measurements(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["C"]["summary"]["per_turn"][4]["usage"]["total_tokens"]["count"] = 2
+        with self.assertRaisesRegex(ValueError, "lacks total-token usage"):
+            build_comparison(reports)
+
+    def test_rejects_sessions_missing_required_input_usage(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["D"]["runs"][0]["usage_fields_seen"] = ["total_tokens"]
+        with self.assertRaisesRegex(ValueError, "required token counters"):
             build_comparison(reports)
 
     def test_rejects_a_session_with_the_wrong_turn_count(self):
