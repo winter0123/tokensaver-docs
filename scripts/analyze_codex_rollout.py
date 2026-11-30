@@ -10,6 +10,7 @@ Aggregate token usage cannot be attributed exactly to individual prompt componen
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import statistics
 import sys
@@ -243,6 +244,10 @@ def analyze_rollout(file_path):
             add_usage(turn["usage"], values)
             turn["usage_events"] += 1
 
+    if lifecycle_seen and active_turn is not None:
+        anomalies["unterminated_task"] += 1
+        host_failures += 1
+
     totals = dict.fromkeys(FIELDS, 0)
     for turn in turns:
         add_usage(totals, turn["usage"])
@@ -250,7 +255,7 @@ def analyze_rollout(file_path):
         *(set(turn["usage_fields_seen"]) for turn in turns if turn["usage_events"])
     ) if turns and all(turn["usage_events"] for turn in turns) else set()
     return {
-        "session_id": metadata.get("id"),
+        "session_key": hashlib.sha256(metadata["id"].encode()).hexdigest()[:16] if metadata.get("id") else None,
         "cli_version": metadata.get("cli_version"),
         "originator": metadata.get("originator"),
         "models": sorted(models),
@@ -297,6 +302,18 @@ def build_report(files, condition, process_exit_code):
             and item["anomalies"].get("counter_reset_without_last_usage", 0) == 0
         )
         runs.append(item)
+    session_counts = Counter(run.get("session_key") for run in runs if run.get("session_key"))
+    duplicate_sessions = {key for key, count in session_counts.items() if count > 1}
+    for run in runs:
+        if not run.get("session_key"):
+            run["anomalies"]["session_id_missing"] = 1
+            run["evaluable"] = False
+        if run.get("session_key") in duplicate_sessions:
+            run["anomalies"]["duplicate_session_id"] = 1
+            run["evaluable"] = False
+        run["independent_session_verified"] = bool(
+            run.get("session_key") and run.get("session_key") not in duplicate_sessions
+        )
     eligible = [run for run in runs if run["evaluable"]]
     max_turn = max((len(run["turns"]) for run in eligible), default=0)
     per_turn = []
