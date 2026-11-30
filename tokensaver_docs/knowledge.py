@@ -73,6 +73,7 @@ def remember_session_sources(root, session_id, sources):
 def session_document_evidence(root, prompt, session_id):
     if not isinstance(prompt, str) or not DOCUMENT_FOLLOW_UP.search(prompt):
         return None
+    root = Path(root).resolve()
     key, path = session_source_file(root, session_id)
     if path is None or not path.is_file():
         return None
