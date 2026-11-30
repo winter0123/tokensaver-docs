@@ -74,7 +74,7 @@ class KnowledgeTests(unittest.TestCase):
     def test_two_archived_documents_return_both_rules_and_exceptions(self):
         activate(self.root)
         docs = self.root / 'docs'
-        docs.mkdir()
+        docs.mkdir(exist_ok=True)
         policy = docs / 'policy-a.md'
         exceptions = docs / 'policy-b.md'
         policy.write_text(
