@@ -43,7 +43,7 @@ await session.get('prompt')({sessionID:'new',messageID:'1',prompt:{text:'위약�
 const event = {sessionID:'new',system:[]};
 await session.get('context')(event);
 assert.match(event.system[0].text,/tokensaver_docs_context/);
-assert.ok(event.system[0].text.includes(path));
+assert.ok(event.system[0].text.includes(JSON.stringify([path])));
 await assert.rejects(before({tool:'read',sessionID:'new',input:{filePath:path}}),/tokensaver_docs_context/);
 
 """
