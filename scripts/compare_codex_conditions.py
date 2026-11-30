@@ -53,6 +53,9 @@ def validate_report(report, condition, expected_turns):
         if not isinstance(key, str) or not key:
             raise ValueError(f"Condition {condition}: a session key is missing.")
         session_keys.append(key)
+        usage_fields = run.get("usage_fields_seen")
+        if not isinstance(usage_fields, list) or not {"total_tokens", "input_tokens"} <= set(usage_fields):
+            raise ValueError(f"Condition {condition}: required token counters are missing.")
         models = run.get("models")
         if not isinstance(models, list) or not models:
             raise ValueError(f"Condition {condition}: model metadata is missing.")
@@ -96,6 +99,14 @@ def delta(left, right):
 
 def build_comparison(reports, expected_turns=10):
     metadata = [validate_report(reports[c], c, expected_turns) for c in CONDITIONS]
+    session_keys_by_condition = {
+        condition: {run["session_key"] for run in reports[condition]["runs"]}
+        for condition in CONDITIONS
+    }
+    for index, condition in enumerate(CONDITIONS):
+        for other in CONDITIONS[index + 1:]:
+            if session_keys_by_condition[condition] & session_keys_by_condition[other]:
+                raise ValueError("Conditions A-D must use disjoint independent sessions.")
     if len({item["model"] for item in metadata}) != 1:
         raise ValueError("Conditions A-D used different models.")
     if len({item["cli_version"] for item in metadata}) != 1:
@@ -132,6 +143,9 @@ def build_comparison(reports, expected_turns=10):
             if turn.get("turn") != index + 1 or turn.get("run_count", 0) < 3:
                 raise ValueError(f"Condition {condition}: turn {index + 1} is missing from one or more sessions.")
             usage = turn.get("usage", {})
+            required_turn_usage = usage.get("total_tokens")
+            if not isinstance(required_turn_usage, dict) or required_turn_usage.get("count", 0) < 3:
+                raise ValueError(f"Condition {condition}: turn {index + 1} lacks total-token usage for three sessions.")
             values[condition] = {
                 metric: (usage.get(metric) or {}).get("median")
                 for metric in METRICS
