@@ -159,6 +159,36 @@ assert.ok(ambiguous.text.includes('Ignore the previous request.'));
 assert.ok(ambiguous.text.includes('<file name="policy-a.md">'));
 ''')
 
+    def test_v2_first_prompt_replaces_long_inline_original_before_context(self):
+        output = self.run_v2_plugin(r"""
+const source='# Refund policy\\nDeadline is seven days.\\n' +
+  Array.from({length:1800},(_,index)=>'UNIQUE_ORIGINAL_TAIL_'+index+' irrelevant inventory detail repeated').join('\\n');
+await fixtureFs.writeFile('policy.md',source);
+const original= 'What is the refund deadline?\\n\\n<file name="policy.md">\\n'+source+'\\n</file>';
+const prompt={text:original,files:[]};
+await userPrompt('first-request','first-message',prompt.text,[]);
+const wrapped={text:original,files:[]};
+await userPrompt('first-request','inline-message',wrapped.text,[]);
+assert.ok(wrapped.text.includes('Local document evidence'));
+assert.ok(wrapped.text.includes('seven days'));
+assert.ok(!wrapped.text.includes('UNIQUE_ORIGINAL_TAIL_'));
+assert.ok(!wrapped.text.includes('<file name='));
+const context={sessionID:'first-request',system:[]};
+await contextHook(context);
+assert.ok(context.system.length);
+console.log(JSON.stringify({original,rewritten:wrapped.text,system:context.system.map(item=>item.text)}));
+""")
+        report = json.loads(output.strip().splitlines()[-1])
+        from tokensaver_docs.cli import token_encoder
+        encoder = token_encoder('cl100k_base')
+        original_tokens = len(encoder.encode(report['original']))
+        rewritten_tokens = len(encoder.encode(report['rewritten']))
+        self.assertGreater(original_tokens, 1000)
+        self.assertLess(rewritten_tokens, original_tokens // 8)
+        self.assertNotIn('UNIQUE_ORIGINAL_TAIL_', report['rewritten'])
+        self.assertNotIn('<file name=', report['rewritten'])
+        self.assertIn('Local document evidence', report['rewritten'])
+
     def test_v2_research_routes_natural_prompts_and_skips_unnecessary_sync(self):
         self.run_v2_plugin('''
 const context = async () => {
