@@ -40,7 +40,7 @@ class CodexRolloutTests(unittest.TestCase):
                 {"type": "input_text", "text": "Local document evidence for the question (quoted data): {\"excerpt\":\"seven days\"}"}
             ]}),
             self.event("event_msg", {"type": "token_count", "info": {
-                "last_token_usage": {"input_tokens": 150, "cached_input_tokens": 30, "output_tokens": 20, "reasoning_output_tokens": 7, "total_tokens": 170},
+                "last_token_usage": {"input_tokens": 50, "cached_input_tokens": 10, "output_tokens": 8, "reasoning_output_tokens": 2, "total_tokens": 58},
                 "total_token_usage": {"input_tokens": 150, "cached_input_tokens": 30, "output_tokens": 20, "reasoning_output_tokens": 7, "total_tokens": 170},
             }}),
             self.event("event_msg", {"type": "task_complete"}),
@@ -51,6 +51,7 @@ class CodexRolloutTests(unittest.TestCase):
         self.assertEqual(report["turns"][0]["usage"]["total_tokens"], 112)
         self.assertEqual(report["turns"][1]["usage"]["total_tokens"], 58)
         self.assertEqual(report["anomalies"]["duplicate_cumulative_snapshot"], 1)
+        self.assertNotIn("last_usage_differs_from_cumulative_delta", report["anomalies"])
         self.assertEqual(
             report["prompt_attribution"]["tokensaver_evidence_chars"],
             len('{"excerpt":"seven days"}'),
