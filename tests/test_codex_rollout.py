@@ -136,6 +136,30 @@ class CodexRolloutTests(unittest.TestCase):
         self.assertIsNone(report["summary"]["cached_input_tokens"])
         self.assertEqual(report["summary"]["total_tokens"]["median"], 30)
 
+    def test_cumulative_usage_does_not_fill_missing_per_response_fields(self):
+        path = self.write_events([
+            self.event("session_meta", {"id": "session-partial-last-usage"}),
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"total_tokens": 34},
+                "total_token_usage": {
+                    "input_tokens": 30, "output_tokens": 4, "total_tokens": 34,
+                },
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+
+        report = build_report([path], "A", 0)
+        run = report["runs"][0]
+        turn = run["turns"][0]
+
+        self.assertEqual(turn["usage_fields_seen"], ["total_tokens"])
+        self.assertFalse(run["usage_available"])
+        self.assertFalse(run["evaluable"])
+        self.assertNotIn("input_tokens", turn["usage_fields_seen"])
+        self.assertEqual(report["summary"]["eligible_run_count"], 0)
+        self.assertIsNone(report["summary"]["input_tokens"])
+
     def test_per_response_usage_remains_valid_when_cumulative_counter_resets(self):
         path = self.write_events([
             self.event("session_meta", {"id": "session-counter-reset"}),

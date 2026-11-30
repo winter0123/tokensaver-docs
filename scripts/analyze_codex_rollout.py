@@ -206,9 +206,13 @@ def analyze_rollout(file_path):
             total_raw = info.get("total_token_usage")
             last = usage_values(last_raw)
             total = usage_values(total_raw)
+            # Field availability must match the counter source used below.
+            # When per-response usage exists, cumulative snapshots cannot fill
+            # fields missing from that response; those values remain unknown.
+            reported_source = last_raw if last is not None else total_raw
             reported_fields = {
-                key for raw in (last_raw, total_raw)
-                if isinstance(raw, dict) for key in FIELDS if key in raw
+                key for key in FIELDS
+                if isinstance(reported_source, dict) and key in reported_source
             }
             if last is None and total is None:
                 anomalies["token_count_without_usage"] += 1
