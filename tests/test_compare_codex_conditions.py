@@ -99,6 +99,12 @@ class CodexConditionComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate sessions"):
             build_comparison(reports)
 
+    def test_rejects_a_session_that_switched_models_mid_run(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["C"]["runs"][1]["models"] = ["gpt-6", "gpt-6-mini"]
+        with self.assertRaisesRegex(ValueError, "exactly one model"):
+            build_comparison(reports)
+
     def test_rejects_mismatched_model_or_cli_version(self):
         reports = {c: make_report(c, 1000) for c in "ABCD"}
         reports["D"] = make_report("D", 1000, model="gpt-6-mini")

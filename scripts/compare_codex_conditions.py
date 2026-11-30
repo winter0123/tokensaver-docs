@@ -68,9 +68,10 @@ def validate_report(report, condition, expected_turns):
         if not isinstance(usage_fields, list) or not {"total_tokens", "input_tokens"} <= set(usage_fields):
             raise ValueError(f"Condition {condition}: required token counters are missing.")
         models = run.get("models")
-        if not isinstance(models, list) or not models:
-            raise ValueError(f"Condition {condition}: model metadata is missing.")
-        model_sets.add(tuple(sorted(models)))
+        if (not isinstance(models, list) or len(models) != 1
+                or not isinstance(models[0], str) or not models[0]):
+            raise ValueError(f"Condition {condition}: every session must use exactly one model.")
+        model_sets.add(tuple(models))
         version = run.get("cli_version")
         if not isinstance(version, str) or not version:
             raise ValueError(f"Condition {condition}: CLI version metadata is missing.")
