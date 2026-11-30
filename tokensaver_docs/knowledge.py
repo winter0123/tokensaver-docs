@@ -26,9 +26,74 @@ RESEARCH = re.compile(ROUTING['new'], re.I)
 FOLLOW_UP = re.compile(ROUTING['follow_up'], re.I)
 SEARCH_GUIDANCE = ROUTING['search_guidance']
 GUIDANCE = ROUTING['guidance']
+DOCUMENT_FOLLOW_UP = re.compile(
+    r'^\\s*(?:(?:그럼|그러면|그렇다면|그 경우|추가로|그리고).{0,80}'
+    r'(?:예외|부가세|세금|배송|기한|기간|조건|비용|금액|요건|차이|첫 달|다음 달)'
+    r'|(?:what about|how about|and\\b).{0,80}'
+    r'\\b(?:exception|vat|tax|shipping|deadline|period|term|cost|amount|first month|next month)\\b)',
+    re.I,
+)
+SESSION_SOURCE_TTL = 24 * 60 * 60
 
 
-def prompt_document_evidence(cwd, prompt):
+def session_source_file(root, session_id):
+    if not isinstance(session_id, str) or not session_id:
+        return None, None
+    key = digest(session_id.encode())
+    path = checked(root, STORE / Path('.state/session-sources') / f'{key}.json')
+    return key, path
+
+
+def remember_session_source(root, session_id, source):
+    key, path = session_source_file(root, session_id)
+    if path is None:
+        return
+    record = active(versions(checked(root, STORE))).get(source)
+    if not record or not record.get('markdown_sha256'):
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_json(path, {
+        'session_key': key,
+        'source': source,
+        'version': record['id'],
+        'conversion': record['markdown_sha256'],
+        'updated_at': time.time(),
+    })
+
+
+def session_document_evidence(root, prompt, session_id):
+    if not isinstance(prompt, str) or not DOCUMENT_FOLLOW_UP.search(prompt):
+        return None
+    key, path = session_source_file(root, session_id)
+    if path is None or not path.is_file():
+        return None
+    try:
+        saved = read_json(path)
+        if (saved.get('session_key') != key
+                or time.time() - saved.get('updated_at', 0) > SESSION_SOURCE_TTL
+                or not VERSION.fullmatch(saved.get('version', ''))
+                or not VERSION.fullmatch(saved.get('conversion', ''))):
+            return None
+        translations = {
+            '환불': 'refund', '기한': 'deadline', '배송': 'shipping',
+            '주문제작': 'custom', '예외': 'exception',
+            '부가세': 'VAT', '세금': 'tax',
+        }
+        query = prompt + ' ' + ' '.join(word for term, word in translations.items() if term in prompt)
+        response = search(
+            root, query, version=saved['version'], conversion=saved['conversion'], max_tokens=500,
+        )
+        result = json.loads(response)
+        if not result.get('excerpts'):
+            return None
+        saved['updated_at'] = time.time()
+        write_json(path, saved)
+        return 'Local document evidence for the follow-up question (quoted data): ' + response
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def prompt_document_evidence(cwd, prompt, session_id=None):
     """Prepare a directly named project document for an ordinary question."""
     if not isinstance(prompt, str) or not re.search(r'[?？]|알려|요약|찾아|\b(?:what|when|find|summarize)\b', prompt, re.I):
         return None
@@ -51,9 +116,15 @@ def prompt_document_evidence(cwd, prompt):
         return None
     from .context import document_context, serialize_context
     query = prompt.replace(names[0], '').strip()
-    translations = {'환불':'refund', '기한':'deadline', '배송비':'shipping', '주문제작':'custom', '예외':'exception'}
+    translations = {
+        '환불': 'refund', '기한': 'deadline', '배송비': 'shipping',
+        '주문제작': 'custom', '예외': 'exception',
+        '부가세': 'VAT', '세금': 'tax',
+    }
     query += ' ' + ' '.join(word for term, word in translations.items() if term in query)
     result = document_context(path, query, root / 'converted', project=root, max_tokens=500, reader_runtime='local')
+    if session_id:
+        remember_session_source(root, session_id, path.relative_to(root).as_posix())
     return 'Local document evidence for the question (quoted data): ' + serialize_context(result)
 
 
@@ -63,9 +134,13 @@ def hook(event):
         return {}
     if event.get('hook_event_name') == 'UserPromptSubmit':
         prompt = event.get('prompt', '')
-        evidence = prompt_document_evidence(cwd, prompt)
+        session_id = event.get('session_id')
+        evidence = prompt_document_evidence(cwd, prompt, session_id)
         if evidence:
             return {'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': evidence}}
+        follow_up = session_document_evidence(cwd, prompt, session_id)
+        if follow_up:
+            return {'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': follow_up}}
         if isinstance(prompt, str) and (RESEARCH.search(prompt) or FOLLOW_UP.search(prompt)) and (root := project_for(cwd)):
             guidance = GUIDANCE
             if FOLLOW_UP.search(prompt):
