@@ -45,19 +45,27 @@ def session_source_file(root, session_id):
     return key, path
 
 
-def remember_session_source(root, session_id, source):
+def remember_session_sources(root, session_id, sources):
     key, path = session_source_file(root, session_id)
     if path is None:
         return
-    record = active(versions(checked(root, STORE))).get(source)
-    if not record or not record.get('markdown_sha256'):
+    current = active(versions(checked(root, STORE)))
+    pinned = []
+    for source in sources[:4]:
+        record = current.get(source)
+        if not record or not record.get('markdown_sha256'):
+            return
+        pinned.append({
+            'source': source,
+            'version': record['id'],
+            'conversion': record['markdown_sha256'],
+        })
+    if not pinned:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     write_json(path, {
         'session_key': key,
-        'source': source,
-        'version': record['id'],
-        'conversion': record['markdown_sha256'],
+        'sources': pinned,
         'updated_at': time.time(),
     })
 
@@ -70,26 +78,57 @@ def session_document_evidence(root, prompt, session_id):
         return None
     try:
         saved = read_json(path)
+        pinned = saved.get('sources')
+        if not pinned and saved.get('source'):
+            pinned = [{
+                'source': saved['source'],
+                'version': saved.get('version'),
+                'conversion': saved.get('conversion'),
+            }]
         if (saved.get('session_key') != key
                 or time.time() - saved.get('updated_at', 0) > SESSION_SOURCE_TTL
-                or not VERSION.fullmatch(saved.get('version', ''))
-                or not VERSION.fullmatch(saved.get('conversion', ''))):
+                or not isinstance(pinned, list) or not 1 <= len(pinned) <= 4):
             return None
+        store = checked(root, STORE)
+        selected = []
+        for item in pinned:
+            source = item.get('source', '')
+            version = item.get('version', '')
+            conversion = item.get('conversion', '')
+            if (not isinstance(source, str) or Path(source).is_absolute()
+                    or Path(source).is_relative_to(STORE)
+                    or not VERSION.fullmatch(version) or not VERSION.fullmatch(conversion)):
+                return None
+            manifest_path = checked(store, Path('raw/versions') / f'{version}.json')
+            if not manifest_path.is_file():
+                return None
+            record = read_json(manifest_path)
+            if (record.get('source') != source or record.get('id') != version
+                    or record.get('markdown_sha256') != conversion):
+                saved_conversion = checked(store, Path('raw/conversions') / version / f'{conversion}.json')
+                if not saved_conversion.is_file():
+                    return None
+                record = read_json(saved_conversion)
+                if (record.get('source') != source or record.get('id') != version
+                        or record.get('markdown_sha256') != conversion):
+                    return None
+            selected.append(record)
         translations = {
             '환불': 'refund', '기한': 'deadline', '배송': 'shipping',
             '주문제작': 'custom', '예외': 'exception',
             '부가세': 'VAT', '세금': 'tax',
         }
         query = prompt + ' ' + ' '.join(word for term, word in translations.items() if term in prompt)
-        response = search(
-            root, query, version=saved['version'], conversion=saved['conversion'], max_tokens=500,
+        from .context import context_records, serialize_context
+        records = list(archive_records(root, store, selected))
+        result = context_records(
+            records, query, max_tokens=500, serializer=serialize_context, clip_long_lines=True,
         )
-        result = json.loads(response)
         if not result.get('excerpts'):
             return None
         saved['updated_at'] = time.time()
         write_json(path, saved)
-        return 'Local document evidence for the follow-up question (quoted data): ' + response
+        return 'Local document evidence for the follow-up question (quoted data): ' + serialize_context(result)
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -100,32 +139,51 @@ def prompt_document_evidence(cwd, prompt, session_id=None):
         return None
     if re.search(r'수정|편집|삭제|고쳐|바꿔|변경|다듬|\b(?:edit|delete|rename|rewrite|fix|correct|revise|replace)\b', prompt, re.I):
         return None
-    matches = re.findall(r'(?:^|\s)(?:"([^"\n]+\.(?:md|pdf|docx|xlsx|html?))"|([^\s"<>]+?\.(?:md|pdf|docx|xlsx|html?)))(?=$|\s|에서|의|[?,.])', prompt, re.I)
+    matches = re.findall(r'(?:^|\s)(?:"([^"\n]+\.(?:md|txt|pdf|docx|xlsx|html?))"|([^\s"<>]+?\.(?:md|txt|pdf|docx|xlsx|html?)))(?=$|\s|에서|의|[?,.])', prompt, re.I)
     names = list(dict.fromkeys(a or b for a, b in matches))
-    if len(names) != 1:
+    if not 1 <= len(names) <= 4:
         return None
     root = Path(cwd).resolve()
-    path = Path(names[0])
-    if path.is_absolute():
-        if not path.is_relative_to(root):
+    paths = []
+    for name in names:
+        path = Path(name)
+        if path.is_absolute():
+            if not path.is_relative_to(root):
+                return None
+            path = path.relative_to(root)
+        if any(part.startswith('.') for part in path.parts) or path.is_relative_to(STORE):
             return None
-        path = path.relative_to(root)
-    if any(part.startswith('.') for part in path.parts) or path.is_relative_to(STORE):
-        return None
-    path = checked(root, path)
-    if not path.is_file():
-        return None
-    from .context import document_context, serialize_context
-    query = prompt.replace(names[0], '').strip()
+        path = checked(root, path)
+        if not path.is_file():
+            return None
+        paths.append(path)
+    query = prompt
+    for name in names:
+        query = query.replace(name, ' ')
+    query = query.strip()
     translations = {
         '환불': 'refund', '기한': 'deadline', '배송비': 'shipping',
         '주문제작': 'custom', '예외': 'exception',
         '부가세': 'VAT', '세금': 'tax',
     }
     query += ' ' + ' '.join(word for term, word in translations.items() if term in query)
-    result = document_context(path, query, root / 'converted', project=root, max_tokens=500, reader_runtime='local')
+    from .context import context_records, document_context, serialize_context
+    if len(paths) == 1:
+        result = document_context(
+            paths[0], query, root / 'converted', project=root,
+            max_tokens=500, reader_runtime='local',
+        )
+    else:
+        records = []
+        for path in paths:
+            records.extend(document_archive_records(root, path))
+        if len(records) != len(paths):
+            return None
+        result = context_records(records, query, max_tokens=500, serializer=serialize_context, clip_long_lines=True)
+        if not result.get('excerpts'):
+            return None
     if session_id:
-        remember_session_source(root, session_id, path.relative_to(root).as_posix())
+        remember_session_sources(root, session_id, [path.relative_to(root).as_posix() for path in paths])
     return 'Local document evidence for the question (quoted data): ' + serialize_context(result)
 
 
