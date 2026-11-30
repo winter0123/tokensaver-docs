@@ -1,0 +1,25 @@
+name: Feature branch plugin bundle validation
+
+on:
+  push:
+    branches:
+      - feat/automatic-document-workflow
+    paths:
+      - ".github/workflows/plugin-build.yml"
+      - ".github/workflows/plugin-build-branch-validation.yml"
+      - "pyproject.toml"
+      - "tokensaver_docs/**"
+      - "plugins/**"
+      - "scripts/**"
+      - "tests/**"
+      - "requirements*.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-plugin-bundles:
+    uses: ./.github/workflows/plugin-build.yml
+    with:
+      ref: ${{ github.sha }}
