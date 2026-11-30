@@ -177,6 +177,16 @@ capture, removes managed project hooks and clears optional automation approvals.
 | OpenCode v1/v2 | The plugin uses session and file-write hooks when the project is enabled. |
 | Manual | Run `tokensaver-docs knowledge sync .` with the installed executable path if needed. |
 
+A configured hook is not automatically trusted. Writing `.codex/hooks.json` only
+registers the command; it does not approve the project or the hook. In a fresh
+project, distinguish (1) plugin not installed, (2) project hook registered,
+(3) project trusted but a new/changed hook still awaiting review, and (4) hook
+reviewed and enabled in Codex. Until the relevant trust and hook review steps
+are complete, Codex may skip the hook. Check `/hooks` after installation and
+again after changing the hook command. Do not count registration alone as an
+automatic document-processing success.
+
+
 For example, ask “Look up the refund policy and summarize it in this project.”
 The archive preserves plain-text (`.txt`) originals and creates separate Markdown copies for search. A citation links to the submitted file. For agent-authored material, check important claims against the underlying source.
 
