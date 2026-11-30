@@ -1,6 +1,8 @@
+import io
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from scripts.analyze_codex_rollout import analyze_rollout, build_report
@@ -114,6 +116,75 @@ class CodexRolloutTests(unittest.TestCase):
         self.assertIsNone(report["summary"]["output_tokens"])
         self.assertIsNone(report["summary"]["cached_input_tokens"])
         self.assertEqual(report["summary"]["total_tokens"]["median"], 30)
+
+    def test_turn_context_evidence_is_counted_without_exporting_its_text(self):
+        evidence = '{"excerpt":"seven days","path":"/private/policy.md"}'
+        path = self.write_events([
+            self.event("turn_context", {
+                "developer_instructions": "Local document evidence for the question (quoted data): " + evidence
+            }),
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 20, "output_tokens": 2, "total_tokens": 22}
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+        report = analyze_rollout(path)
+        self.assertEqual(report["turns"][0]["tokensaver_evidence_chars"], len(evidence))
+        self.assertNotIn("/private/policy.md", json.dumps(report))
+
+    def test_counter_reset_without_last_usage_is_reported_not_crashed(self):
+        path = self.write_events([
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "total_token_usage": {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110}
+            }}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "total_token_usage": {"input_tokens": 5, "output_tokens": 1, "total_tokens": 6}
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+        report = analyze_rollout(path)
+        self.assertEqual(report["anomalies"]["cumulative_counter_decreased"], 1)
+        self.assertEqual(report["anomalies"]["counter_reset_without_last_usage"], 1)
+        self.assertEqual(report["turns"][0]["usage"]["total_tokens"], 110)
+
+    def test_missing_input_around_a_turn_keeps_the_whole_session_unevaluable(self):
+        path = self.write_events([
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 30, "total_tokens": 30}
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"output_tokens": 4, "total_tokens": 4}
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+        report = build_report([path], "A", 0)
+        self.assertFalse(report["runs"][0]["evaluable"])
+        self.assertEqual(report["summary"]["eligible_run_count"], 0)
+
+    def test_invalid_rollout_file_makes_cli_return_nonzero(self):
+        valid = self.write_events([
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 30, "output_tokens": 4, "total_tokens": 34}
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+        missing = valid.parent / "missing-rollout.jsonl"
+        output = io.StringIO()
+        with redirect_stdout(output):
+            exit_code = __import__("scripts.analyze_codex_rollout", fromlist=["main"]).main([
+                "--condition", "A", "--process-exit-code", "0", str(valid), str(missing)
+            ])
+        report = json.loads(output.getvalue())
+        self.assertEqual(exit_code, 1)
+        self.assertEqual(report["submitted_run_count"], 2)
+        self.assertEqual(report["invalid_run_count"], 1)
+        self.assertNotIn(missing.name, output.getvalue())
 
     def test_malformed_lines_make_run_unevaluable(self):
         path = self.write_events([])
