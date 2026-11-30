@@ -2,6 +2,7 @@
 # Copyright (c) 2026 winter0123 and tokensaver-docs contributors
 """Prepare documents once and return bounded original evidence, never a generated summary."""
 import json
+import os
 import re
 from pathlib import Path
 from .engine import convert, discover
@@ -244,6 +245,27 @@ def summary_context(records, *, max_chars, fits):
     result = {'status':'ready', 'sources':[], 'excerpts':[], 'pending':[], 'truncated':False, 'next':None}
     sections = []
     omitted_pending = False
+    paths = [Path(record.get('file') or record['output']).resolve()
+             for record in records if record.get('output') and not record.get('display_path')]
+    try:
+        common_root = Path(os.path.commonpath([str(path.parent) for path in paths])) if paths else None
+    except ValueError:
+        common_root = None
+
+    def source_label(record, path):
+        if record.get('display_path'):
+            return record['display_path']
+        source = Path(record.get('file') or path)
+        try:
+            resolved = source.resolve()
+            if common_root is not None and resolved.is_relative_to(common_root):
+                relative = resolved.relative_to(common_root)
+                if common_root != Path(common_root.anchor) or len(paths) == 1:
+                    return relative.as_posix()
+            return Path(*resolved.parts[-2:]).as_posix()
+        except (OSError, ValueError):
+            return source.name
+
     for record in records:
         if record['status'] not in ('완료','확인필요') or record.get('untranscribed_images', 0):
             pending = {'source':record['file'], 'status':record['status']}
@@ -263,7 +285,7 @@ def summary_context(records, *, max_chars, fits):
         starts = sorted(set([0, *headings, len(lines)]))
         if len(starts) <= 2:
             starts = [0, *(i + 1 for i,line in enumerate(lines) if not line.strip() and i + 1 < len(lines)), len(lines)]
-        display = record.get('display_path', str(path))
+        display = source_label(record, path)
         for begin,end in zip(starts, starts[1:]):
             line = next((i for i in range(begin, end) if lines[i].strip()), None)
             if line is None:
