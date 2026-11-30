@@ -341,6 +341,8 @@ def build_report(files, condition, process_exit_code):
         "errors": errors,
         "summary": {
             "eligible_run_count": len(eligible),
+            "minimum_required_independent_runs": 3,
+            "minimum_independent_runs_met": len(eligible) >= 3,
             "total_tokens": stats([run["totals"]["total_tokens"] for run in eligible if "total_tokens" in run["usage_fields_seen"]]),
             "input_tokens": stats([run["totals"]["input_tokens"] for run in eligible if "input_tokens" in run["usage_fields_seen"]]),
             "output_tokens": stats([run["totals"]["output_tokens"] for run in eligible if "output_tokens" in run["usage_fields_seen"]]),
@@ -368,9 +370,12 @@ def main(argv=None):
         args.output.write_text(rendered, encoding="utf-8")
     else:
         sys.stdout.write(rendered)
-    return 0 if (report["run_count"] == report["submitted_run_count"]
-                  and report["run_count"] > 0
-                  and report["summary"]["eligible_run_count"] == report["run_count"]) else 1
+    return 0 if (
+        report["run_count"] == report["submitted_run_count"]
+        and report["run_count"] > 0
+        and report["summary"]["eligible_run_count"] == report["run_count"]
+        and report["summary"]["minimum_independent_runs_met"]
+    ) else 1
 
 
 if __name__ == "__main__":
