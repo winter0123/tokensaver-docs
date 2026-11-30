@@ -104,17 +104,28 @@ class KnowledgeTests(unittest.TestCase):
             '# Refunds\nRefund deadline is seven days.\n'
             '# VAT exceptions\nVAT is not charged on international orders.\n',
             encoding='utf-8')
-        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+        event = {
+            'cwd': str(self.root),
+            'hook_event_name': 'UserPromptSubmit',
+            'session_id': 'codex-session-private-id',
+        }
         first = hook({**event, 'prompt': 'policy.md에서 환불 기한은 언제야?'})
         self.assertIn('seven days', first['hookSpecificOutput']['additionalContext'])
         before = list(versions(self.store))
         self.assertEqual(len(before), 1)
 
-        follow_up = hook({**event, 'prompt': '그럼 부가세 예외는?'})
-        self.assertEqual(follow_up, {})
+        follow_up = hook({**event, 'prompt': '그럼 부가세/예외는?'})
+        follow_up_context = follow_up['hookSpecificOutput']['additionalContext']
+        self.assertIn('Local document evidence for the follow-up question', follow_up_context)
+        self.assertIn('international orders', follow_up_context)
         self.assertEqual([item['id'] for item in versions(self.store)], [item['id'] for item in before])
-        archived = json.loads(search(self.root, 'VAT exception international orders'))
-        self.assertIn('international orders', str(archived['excerpts']))
+
+        # An unrelated prompt and a different Codex session must not inherit the document.
+        self.assertEqual(hook({**event, 'prompt': '오늘 날씨는 어때?'}), {})
+        self.assertEqual(hook({**event, 'session_id': 'another-session', 'prompt': '그럼 부가세/예외는?'}), {})
+        saved_states = list((self.store / '.state/session-sources').glob('*.json'))
+        self.assertEqual(len(saved_states), 1)
+        self.assertNotIn('codex-session-private-id', saved_states[0].read_text(encoding='utf-8'))
 
     def test_document_question_without_a_prompt_path_does_not_guess_an_attachment(self):
         doc = self.root / 'policy.md'
