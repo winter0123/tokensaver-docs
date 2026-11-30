@@ -452,3 +452,12 @@
 - 회귀 테스트 `test_windows_launcher_filters_the_complete_agent_list`를 추가했다.
 - 코드 커밋: `ccb089e391d6a32f1f83e1fbd855fb379c575e57`; 테스트 커밋: `ea85c03ef3ea8b05da2dbef00a4be77cb563eab8`.
 - 일반 테스트와 네이티브 번들/통합 ZIP 검증은 최신 커밋에서 GitHub Actions 실행 대기 중이다. CI 완료 전 통과로 표시하지 않는다.
+
+
+### 2026-11-30 — OpenCode 세션 요청 상태 메모리 상한
+
+- OpenCode 플러그인의 모듈 전역 `requestBySession` Map이 세션이 끝나도 정리되지 않아 장시간 실행하는 서버에서 과거 세션의 프롬프트·요청 상태가 계속 남을 수 있는 점을 보완했다.
+- 최근 사용한 세션을 우선 유지하는 LRU 방식으로 최대 128개 세션만 보관한다. 새 세션이 상한을 넘으면 가장 오래 사용한 세션 상태를 제거하며, 기존 세션을 다시 조회하거나 갱신하면 최근 항목으로 이동한다. 같은 세션의 후속 질문·변환 승인 흐름은 유지한다.
+- 회귀 테스트 `test_v2_session_request_state_is_bounded_without_losing_recent_sessions`는 129개 세션을 만든 뒤 가장 오래된 세션의 문맥은 제거되고 가장 최근 세션의 변환 지침은 유지되는지 확인한다.
+- 코드 커밋: `9be1359a2cbf0b72a55819284b6fd2910bb5bbbe`; 테스트 커밋: `67ba9c44316cb15bd4530677db29462f817a5405`.
+- 검증 상태: 변경 후 GitHub Actions 결과 대기 중이다. 이 수정은 플러그인 프로세스의 메모리 상한만 보완하며, 실제 OpenCode 호스트의 요청 토큰·응답 품질·실사용 세션 종료 동작을 검증한 것은 아니다.
