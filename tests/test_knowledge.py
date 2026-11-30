@@ -33,6 +33,31 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('seven days', reply['hookSpecificOutput']['additionalContext'])
         self.assertEqual(len(list(versions(self.root / STORE))), 1)
 
+    def test_document_question_supports_project_relative_and_absolute_paths(self):
+        doc = self.root / 'docs' / 'policy.md'
+        doc.parent.mkdir()
+        doc.write_text('# Refund policy\nRefund deadline: seven days.', encoding='utf-8')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+
+        for source in ('docs/policy.md', str(doc)):
+            reply = hook({**event, 'prompt': f'{source}에서 환불 기한은 언제야?'})
+            self.assertIn('seven days', reply['hookSpecificOutput']['additionalContext'])
+
+        outside = self.root.parent / 'outside-policy.md'
+        outside.write_text('Refund deadline: one day.', encoding='utf-8')
+        try:
+            reply = hook({**event, 'prompt': f'{outside}에서 환불 기한은 언제야?'})
+            self.assertEqual(reply, {})
+        finally:
+            outside.unlink(missing_ok=True)
+
+    def test_document_question_without_a_prompt_path_does_not_guess_an_attachment(self):
+        doc = self.root / 'policy.md'
+        doc.write_text('# Refund policy\nRefund deadline: seven days.', encoding='utf-8')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+        reply = hook({**event, 'prompt': '첨부한 문서에서 환불 기한은 언제야?'})
+        self.assertEqual(reply, {})
+
     def test_document_question_archives_source_for_later_sessions(self):
         from tokensaver_docs.context import document_context
 
