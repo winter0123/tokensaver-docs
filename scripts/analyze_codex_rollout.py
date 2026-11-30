@@ -207,27 +207,32 @@ def analyze_rollout(file_path):
                 anomalies["token_count_without_usage"] += 1
                 continue
 
-            if total is not None:
+            if last is not None:
+                if total is not None:
+                    if previous_total is not None and total == previous_total:
+                        anomalies["duplicate_cumulative_snapshot"] += 1
+                        continue
+                    if previous_total is not None and any(total[key] < previous_total[key] for key in FIELDS):
+                        anomalies["cumulative_counter_decreased"] += 1
+                    previous_total = total
+                values = last
+            elif total is not None:
                 if previous_total is None:
-                    delta = total.copy()
+                    values = total.copy()
                 elif any(total[key] < previous_total[key] for key in FIELDS):
                     anomalies["cumulative_counter_decreased"] += 1
-                    delta = last
-                    if delta is None:
-                        previous_total = total
-                        anomalies["counter_reset_without_last_usage"] += 1
-                        continue
-                else:
-                    delta = {key: total[key] - previous_total[key] for key in FIELDS}
-                    if last is not None and delta != last:
-                        anomalies["last_usage_differs_from_cumulative_delta"] += 1
-                previous_total = total
-                if not any(delta.values()):
-                    anomalies["duplicate_cumulative_snapshot"] += 1
+                    anomalies["counter_reset_without_last_usage"] += 1
+                    previous_total = total
                     continue
-                values = delta
+                else:
+                    values = {key: total[key] - previous_total[key] for key in FIELDS}
+                    if not any(values.values()):
+                        anomalies["duplicate_cumulative_snapshot"] += 1
+                        continue
+                previous_total = total
             else:
-                values = last
+                anomalies["token_count_without_usage"] += 1
+                continue
 
             turn = current_turn()
             if turn["usage_events"] == 0:
@@ -288,7 +293,7 @@ def build_report(files, condition, process_exit_code):
         item["evaluable"] = bool(
             process_exit_code == 0 and item["usage_available"]
             and not item["malformed_line_numbers"] and item["host_failure_events"] == 0
-            and item["anomalies"].get("cumulative_counter_decreased", 0) == 0
+            and item["anomalies"].get("counter_reset_without_last_usage", 0) == 0
         )
         runs.append(item)
     eligible = [run for run in runs if run["evaluable"]]
