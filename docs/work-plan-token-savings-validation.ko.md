@@ -337,34 +337,41 @@
 
 ### 단계 A — Codex 비용 원인 분리
 
-- `[ ]` 6절 A~D 대조 실험 수행.
-- `[ ]` raw 로그의 보관 위치, 개인정보/경로 제거 방식, 집계 스크립트, 토큰 정의를 기록.
+- `[ ]` 6절 A~D 실제 Codex 대조 실험 수행. 조건별 3개 이상의 정상 종료된 독립 세션 로그가 필요하며, 현재는 로컬 rollout 원본이 없어 미실행이다.
+- `[x]` raw 로그를 저장소에 커밋하지 않고 로컬에서 redacted JSON으로만 집계하는 분석기, 세션 ID 해시화, 집계 토큰의 한계, cached input의 하위 분류 규칙을 문서화했다. 실제 사용자 로그/보관 경로 기록은 실험 시작 후 채워야 한다.
 - `[ ]` 코드 수정 필요성이 확인되면 소유 문맥만 수정하고 동일 대조 실험을 재실행.
 
 ### 단계 B — 자동 사용자 흐름
 
-- `[ ]` 1절/U1 및 2절 U1~U6 시나리오를 Codex·OpenCode에서 최소 3회.
-- `[ ]` 답변의 정답/예외 포함 여부, 원본 archive 생성, Markdown/asset 경로, 새 대화 재검색을 각각 체크.
-- `[ ]` 실패·수동 개입·경로 재질문·잘못된 보관을 성공률과 비용 집계에 포함.
+- `[~]` U1~U6에 대한 Codex/OpenCode 코드 경계 테스트를 추가하고 OS/Python 6개 조합에서 통과시켰다. 실제 Codex·OpenCode 사용 흐름의 3회 반복은 미실행이다.
+- `[~]` 코드 테스트에서 PDF/Markdown 다중 출처, 예외 근거, bounded summary 이어 읽기, 이미지 asset 보존, research report archive 및 새 대화 검색을 확인했다. 실제 모델 답변의 정답률·예외 누락·새 대화 품질은 미측정이다.
+- `[ ]` 실제 호스트 반복 실행에서 실패·수동 개입·경로 재질문·잘못된 보관을 성공률과 비용 집계에 포함한다.
 
 ### 단계 C — 원문 전달·반복 비용
 
-- `[ ]` 3절 첫 요청 경계를 관측.
-- `[ ]` 4절 같은 대화/새 쟁점/새 대화/이동/수정된 원본 비용을 계측.
-- `[ ]` 장문 Markdown 하나뿐 아니라 PDF, 복수 문서, 표/예외, 이미지 포함 문서를 포함.
+- `[~]` OpenCode plugin prompt-hook 경계에서 긴 inline 원문이 bounded evidence로 교체되는 source-level 테스트가 통과했다. 실제 OpenCode 최종 request trace 및 Codex CLI/데스크톱 첫 요청 경계는 미측정이다.
+- `[~]` OpenCode 같은 세션 후속 질문의 source 재사용과 새 대화 archive 검색 경로 테스트가 통과했다. 실제 호스트의 1/3/10턴 누적 비용과 이동/수정된 원본 흐름은 미측정이다.
+- `[~]` 코드 테스트는 장문 Markdown, 텍스트 PDF 2개, PDF+Markdown, 복수 Markdown, 표/예외, 연결 이미지 변경을 포함한다. 실제 호스트 종단 비교는 미측정이다.
 
 ### 단계 D — 모델/이미지/플랫폼
 
-- `[ ]` 5절의 실제 UI, 저장 범위, 모델 호환성, reader 합산량을 검증.
+- `[~]` 모델 선택/동의 범위, 비전 미지원 fallback, save-path, 이미지 캐시 재사용·해시 변경 재분석, Reader payload 추정 테스트가 통과했다. 실제 UI와 reader+주 모델 청구량 합산 비교는 미측정이다.
 - `[ ]` Claude Code는 로그인 후 같은 사용 흐름을 시험한다. 로그인이 되지 않으면 출시 범위를 “미측정”으로 제한한다.
-- `[ ]` 지원 OS별 번들 설치·호스트 등록·새 세션 테스트를 수행하고 macOS arm64 결과를 다른 OS로 일반화하지 않는다.
+- `[~]` installer·manifest·체크섬·번들 파일 선택을 fixture 기반 회귀 테스트로 검증했다. 실제 PyInstaller/Bun 빌드, macOS arm64/x64·Windows 설치 후 호스트 등록 및 새 세션 실행은 수동 plugin-build workflow가 필요해 이번 작업에서 미실행이다.
 
 ### 단계 E — 출시 게이트
 
-- `[ ]` `tests` 회귀 suite, 패키징/manifest, 변경 파일 구문·diff 검사를 새 결과로 기록한다.
+- `[x]` 전체 `tests` 회귀 suite와 패키징/manifest fixture 검증이 GitHub Actions Ubuntu·macOS·Windows × Python 3.11·3.13 6개 조합에서 통과했다. [Packaging source test](https://github.com/winter0123/tokensaver-docs/actions/runs/46356451532).
 - `[ ]` 실제 호스트별 정답률, archive 생성률, 문서 재분석 호출, 비문서 개입, 1/3/10턴 누적 토큰을 함께 판정한다.
 - `[ ]` 최종 보고서에 조건별 반복 횟수, 중앙값/범위, 미측정 항목, 실패율, 지원 범위를 적는다.
 - `[ ]` Codex에서 후속 턴 누적 비용이 계속 증가한다면 원인이 설명되고 사용자 총 대화량이 줄었다는 반복 증거가 나오기 전까지 자동 최적화 출시를 보류한다.
+
+### 2026-11-30 — 설치 번들에 호스트별 스킬이 정확히 들어가는지 보강
+
+- `scripts/package_plugins.py`는 Codex/Claude 번들에는 `plugins/skill/SKILL.md`, OpenCode 번들에는 `plugins/opencode/skills/tokensaver-docs/SKILL.md`를 복사하도록 수정했다. 이전에는 OpenCode 번들에도 Codex/Claude 공통 스킬이 들어가 OpenCode 모델 선택/질문 UI 안내가 빠질 수 있었다.
+- `tests/test_plugin_packages.py`는 패키징 결과의 스킬 파일이 해당 호스트 원본과 일치하고, OpenCode 번들에 TokenSaver 서비스 선택 및 same-session follow-up 지침이 포함되는지 확인한다.
+- 검증: 커밋 `58027e49ff82899ebbc372674bf264862b2ae4ce`의 GitHub Actions 6개 조합 통과. Ubuntu Python 3.13 기준 347 tests, 11 environment skips. [Actions](https://github.com/winter0123/tokensaver-docs/actions/runs/46356451532)
+- 한계: 이는 fixture binary를 이용한 package/manifest 테스트다. 실제 PyInstaller/Bun build, release archive 생성, 각 OS 설치 후 호스트에서 새 세션을 실행하는 작업은 별도의 수동 `plugin-build` workflow 및 사용자 환경에서 해야 한다.
 
 ## 반복 실험 기록 양식
 
