@@ -178,6 +178,14 @@ class ReleaseTests(unittest.TestCase):
                 os.close(master)
             self.assertEqual(log.read_text().splitlines(), ['opencode none', 'codex agent'])
 
+
+    def test_windows_launcher_filters_the_complete_agent_list(self):
+        from scripts.platform_downloads import WINDOWS_INSTALL
+        self.assertIn("$Available = @('1', '2', '3') | Where-Object", WINDOWS_INSTALL)
+        self.assertIn("$Agents = @('3', '2', '1') | Where-Object", WINDOWS_INSTALL)
+        self.assertNotIn("@('1', '2', '3' | Where-Object", WINDOWS_INSTALL)
+        self.assertNotIn("@('3', '2', '1' | Where-Object", WINDOWS_INSTALL)
+
     def test_missing_platform_and_wrong_tag_cannot_prepare_release(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);self.fixture(root/'artifacts')
