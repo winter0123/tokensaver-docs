@@ -79,16 +79,16 @@ def analyze_rollout(file_path):
     previous_total = None
     active_turn = None
     lifecycle_seen = False
-    pending_instruction_chars = pending_skill_chars = 0
+    pending_instruction_chars = pending_skill_chars = pending_evidence_chars = 0
     host_failures = event_count = 0
-    usage_fields_seen = set()
 
     def open_turn(boundary):
-        nonlocal active_turn, pending_instruction_chars, pending_skill_chars
+        nonlocal active_turn, pending_instruction_chars, pending_skill_chars, pending_evidence_chars
         turn = new_turn(len(turns) + 1, boundary)
         turn["persisted_instruction_chars"] = pending_instruction_chars
         turn["tokensaver_skill_chars"] = pending_skill_chars
-        pending_instruction_chars = pending_skill_chars = 0
+        turn["tokensaver_evidence_chars"] = pending_evidence_chars
+        pending_instruction_chars = pending_skill_chars = pending_evidence_chars = 0
         turns.append(turn)
         active_turn = turn
         return turn
@@ -132,19 +132,23 @@ def analyze_rollout(file_path):
                 model = payload.get("model")
                 if isinstance(model, str) and model:
                     models.add(model)
-                instruction_chars = skill_chars = 0
+                instruction_chars = skill_chars = evidence_chars = 0
                 for key, text in text_values(payload):
                     if key in INSTRUCTION_KEYS:
                         instruction_chars += len(text)
                     if SKILL_MARKER in text:
                         skill_chars += len(text)
+                    if EVIDENCE_MARKER in text:
+                        evidence_chars += len(text.split(EVIDENCE_MARKER, 1)[1].lstrip())
                 target = active_turn
                 if target is None:
                     pending_instruction_chars += instruction_chars
                     pending_skill_chars += skill_chars
+                    pending_evidence_chars += evidence_chars
                 else:
                     target["persisted_instruction_chars"] += instruction_chars
                     target["tokensaver_skill_chars"] += skill_chars
+                    target["tokensaver_evidence_chars"] += evidence_chars
                 continue
 
             kind = payload.get("type") if outer in {"event_msg", "response_item"} else outer
@@ -210,6 +214,10 @@ def analyze_rollout(file_path):
                 elif any(total[key] < previous_total[key] for key in FIELDS):
                     anomalies["cumulative_counter_decreased"] += 1
                     delta = last
+                    if delta is None:
+                        previous_total = total
+                        anomalies["counter_reset_without_last_usage"] += 1
+                        continue
                 else:
                     delta = {key: total[key] - previous_total[key] for key in FIELDS}
                     if last is not None and delta != last:
@@ -223,13 +231,19 @@ def analyze_rollout(file_path):
                 values = last
 
             turn = current_turn()
-            turn["usage_fields_seen"] = sorted(set(turn["usage_fields_seen"]) | reported_fields)
+            if turn["usage_events"] == 0:
+                turn["usage_fields_seen"] = sorted(reported_fields)
+            else:
+                turn["usage_fields_seen"] = sorted(set(turn["usage_fields_seen"]) & reported_fields)
             add_usage(turn["usage"], values)
             turn["usage_events"] += 1
 
     totals = dict.fromkeys(FIELDS, 0)
     for turn in turns:
         add_usage(totals, turn["usage"])
+    complete_fields = set.intersection(
+        *(set(turn["usage_fields_seen"]) for turn in turns if turn["usage_events"])
+    ) if turns and all(turn["usage_events"] for turn in turns) else set()
     return {
         "session_id": metadata.get("id"),
         "cli_version": metadata.get("cli_version"),
@@ -238,8 +252,8 @@ def analyze_rollout(file_path):
         "event_count": event_count,
         "turn_count": len(turns),
         "host_failure_events": host_failures,
-        "usage_available": bool({"total_tokens", "input_tokens"} & usage_fields_seen),
-        "usage_fields_seen": sorted(usage_fields_seen),
+        "usage_available": bool({"total_tokens", "input_tokens"} & complete_fields),
+        "usage_fields_seen": sorted(complete_fields),
         "totals": totals,
         "turns": turns,
         "anomalies": dict(sorted(anomalies.items())),
@@ -263,6 +277,7 @@ def stats(values):
 
 def build_report(files, condition, process_exit_code):
     runs, errors = [], []
+    submitted_run_count = len(files)
     for index, file_path in enumerate(files, 1):
         try:
             item = analyze_rollout(file_path)
@@ -298,6 +313,8 @@ def build_report(files, condition, process_exit_code):
         "source": "Codex CLI rollout JSONL",
         "condition": condition,
         "run_count": len(runs),
+        "submitted_run_count": submitted_run_count,
+        "invalid_run_count": len(errors),
         "runs": runs,
         "errors": errors,
         "summary": {
@@ -329,7 +346,9 @@ def main(argv=None):
         args.output.write_text(rendered, encoding="utf-8")
     else:
         sys.stdout.write(rendered)
-    return 0 if report["run_count"] and report["summary"]["eligible_run_count"] == report["run_count"] else 1
+    return 0 if (report["run_count"] == report["submitted_run_count"]
+                  and report["run_count"] > 0
+                  and report["summary"]["eligible_run_count"] == report["run_count"]) else 1
 
 
 if __name__ == "__main__":
