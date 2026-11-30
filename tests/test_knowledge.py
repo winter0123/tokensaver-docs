@@ -217,6 +217,24 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('11일 동안 유효', response['excerpts'][0]['text'])
         self.assertIn('해외 운송 제외', response['excerpts'][0]['text'])
 
+    def test_codex_project_hook_registration_is_opt_in_and_does_not_grant_trust(self):
+        settings = self.root / '.codex/hooks.json'
+        activate(self.root)
+        self.assertFalse(settings.exists())
+
+        activate(self.root, codex_project_hooks=True)
+        hooks = json.loads(settings.read_text(encoding='utf-8'))['hooks']
+        for event_name in ('UserPromptSubmit', 'Stop'):
+            handlers = [item for group in hooks[event_name] for item in group['hooks']]
+            self.assertEqual(len(handlers), 1)
+            self.assertIn('knowledge hook', handlers[0]['command'])
+            self.assertEqual(handlers[0]['statusMessage'], 'TokenSaver research')
+
+        # Writing hook config is not proof that Codex trusts the project or approved the hook.
+        serialized = json.dumps(hooks, ensure_ascii=False).lower()
+        self.assertNotIn('trusted', serialized)
+        self.assertNotIn('approved', serialized)
+
     def test_codex_fallback_keeps_existing_hooks_and_disable_keeps_archive(self):
         from tokensaver_docs.knowledge import deactivate
 
