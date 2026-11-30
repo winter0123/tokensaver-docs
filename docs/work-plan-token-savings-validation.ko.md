@@ -436,3 +436,10 @@
 - 다음 Intel 실행 `46370231883`에서 CMake/Whisper 컴파일은 통과했지만 tokenizer vocab 다운로드 도중 외부 DNS 조회가 일시 실패했다. `scripts/build_standalone.py::download_with_retries`에 네트워크 오류 최대 5회 재시도(1/2/4/8초 간격)를 추가하고, HTTP 오류는 재시도하지 않도록 했다. `tests/test_build_standalone.py`에 일시 오류 후 성공, HTTP 오류 즉시 반환, 재시도 5회 한도 테스트 3개를 추가했다.
 - 검증: 재시도 구현 전 커밋의 소스 테스트 6개 OS/Python 조합 통과(`46371510077`), 기능 브랜치 번들·아카이브 통합 실행은 현재 최신 코드에서 재실행 중이다. 최신 소스 테스트 `46371526770`, 최신 네이티브 빌드 및 실제 ZIP 조립 `46371526774`는 완료 전이므로 통과 처리하지 않는다.
 - 한계: CI에서 만든 실행 파일은 각 OS/CPU의 빌드 산출물이다. 사용자 PC에 실제 설치해 Codex/Claude Code/OpenCode가 등록·로드하는지, 실제 질문·문서 변환이 되는지, Codex A~D 토큰 실험을 수행한 결과는 아니다.
+
+
+### 2026-11-30 — Windows JSON 경로 테스트 수정 및 최신 소스 CI
+
+- Windows 네이티브 스모크 테스트에서 두 번째 실패를 추적했다. 플러그인은 문서 경로 목록을 JSON으로 컨텍스트에 넣기 때문에 Windows의 역슬래시가 JSON 규칙에 따라 이스케이프된다. 테스트도 원시 경로 부분 문자열이 아니라 `JSON.stringify([path])`를 검사하도록 바꿨다.
+- 최신 소스 커밋 `67a8fff865dc38e91da43eb71504c24cf514ab3d`의 일반 CI는 Ubuntu/macOS/Windows × Python 3.11/3.13, 총 6개 조합 모두 통과했다. Windows Python 3.13 기준 350개 테스트가 실행됐다.
+- 최신 플랫폼 번들 실행 `46372153730`은 macOS arm64, macOS Intel, Windows x64에서 실행 파일·OpenCode 플러그인 회귀 테스트를 진행 중이다. 이전 실행은 Windows의 오래된 경로 assertion 때문에 실패했으므로, 최신 실행이 끝나기 전에는 Windows 번들 또는 통합 아카이브 검증을 완료로 표시하지 않는다.
