@@ -148,7 +148,7 @@ def prompt_document_evidence(cwd, prompt, session_id=None):
     """Prepare a directly named project document for an ordinary question."""
     if not isinstance(prompt, str) or not re.search(r'[?？]|알려|요약|찾아|\b(?:what|when|find|summarize)\b', prompt, re.I):
         return None
-    if re.search(r'수정|편집|삭제|고쳐|바꿔|변경|다듬|\b(?:edit|delete|rename|rewrite|fix|correct|revise|replace)\b', prompt, re.I):
+    if re.search(r'수정|편집|삭제|고쳐|바꿔|변경|다듬|업데이트|개정|추가해|넣어|\b(?:edit|delete|rename|rewrite|fix|correct|revise|replace|update|modify|change|polish|improve)\b', prompt, re.I):
         return None
     matches = re.findall(r'(?:^|\s)(?:"([^"\n]+\.(?:md|txt|pdf|docx|xlsx|html?))"|([^\s"<>]+?\.(?:md|txt|pdf|docx|xlsx|html?)))(?=$|\s|에서|의|와|과|및|[?,.])', prompt, re.I)
     names = list(dict.fromkeys(a or b for a, b in matches))
