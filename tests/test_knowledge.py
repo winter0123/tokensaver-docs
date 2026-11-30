@@ -292,6 +292,9 @@ class KnowledgeTests(unittest.TestCase):
         state_file.write_text(json.dumps(expired), encoding='utf-8')
         self.assertEqual(hook({**event, 'prompt': '그럼 부가세 예외는?'}), {})
 
+        state_file.write_text('[]', encoding='utf-8')
+        self.assertEqual(hook({**event, 'prompt': '그럼 부가세 예외는?'}), {})
+
     def test_document_question_without_a_prompt_path_does_not_guess_an_attachment(self):
         doc = self.root / 'policy.md'
         doc.write_text('# Refund policy\nRefund deadline: seven days.', encoding='utf-8')
