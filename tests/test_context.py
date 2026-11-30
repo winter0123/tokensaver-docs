@@ -36,6 +36,8 @@ class ContextTests(unittest.TestCase):
             self.assertTrue(result['excerpts'])
             self.assertTrue(result['truncated'])
             self.assertIsNotNone(result['next'])
+            self.assertTrue(all(item['file'] == 'long.md' for item in result['excerpts']))
+            self.assertEqual(result['next']['file'], 'long.md')
             self.assertLessEqual(len(__import__('tiktoken').get_encoding('cl100k_base').encode(json.dumps(result, ensure_ascii=False))), 200)
 
     def test_focused_clause_summary_stays_on_matching_evidence(self):
