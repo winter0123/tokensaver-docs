@@ -217,7 +217,7 @@
 
 - `[~]` OpenCode 일반 문서 질의는 기본 local context 경로만 선택하는 source-hook 테스트가 있다. 실제 새 사용자/기본 설정에서 일반 PDF·Markdown 질의의 모델 선택 UI·원격 모델 호출이 0회인지 Codex/OpenCode 양 호스트에서 확인해야 한다.
 - `[ ]` 이미지 모델 미지원/실패 흐름에서 실제 UI로 `모델 변경`과 `[이미지]`+경로 저장 선택을 노출한다. 선택을 중복 질문하지 않고 다음 요청까지 설정이 정확히 적용되는지 확인한다.
-- `[ ]` 같은 이미지를 다시 질문할 때 재분석 호출이 0회인지, 파일 변경 때만 새 분석이 발생하는지 세션·파일 해시로 확인한다.
+- `[~]` 코드 회귀 테스트: 같은 이미지의 반복 검색은 image provider를 재호출하지 않고, 연결 이미지의 바이트가 바뀌면 과거 설명을 evidence로 재사용하지 않으며 다음 명시적 `prepare` 요청에서 새 해시의 이미지를 한 번 재분석한다. 실제 호스트 UI에서 반복 질문/재분석 횟수를 관측하는 검증은 남아 있다.
 - `[ ]` 별도 reader를 쓰지 않는 로컬 검색 기준군과 reader 사용군을 같은 문서·질문·호스트에서 비교한다. 비용은 `reader input + reader output + main model input + main model output + reasoning + cache`로 보고한다.
 - `[ ]` reader가 필수 예외/조건을 골라내는 정답률도 검수한다. 토큰 감소가 오류 증가와 맞바뀌면 통과시키지 않는다.
 - `[ ]` 자연어로 한 번만 모델을 바꾸는 요청과 “앞으로 기본값을 바꿔” 요청을 구분하고, 다음 전환에서 각각 일회성/영구 설정이 반영되는지 확인한다.
@@ -228,6 +228,13 @@
 - 이미지 외부 전송은 선택된 목적지와 사용자 승인 없이 실행되지 않는다.
 - 모델 미지원 시 사용자에게 가능한 선택이 보이고, 한 번 고른 선택이 요청 범위에 맞게 적용된다.
 - reader는 전체 입력/출력 합계와 품질 기준을 동시에 통과한 작업에만 기본 추천한다.
+
+### 2026-11-30 — 이미지 설명 캐시와 변경 해시 재분석 경계
+
+- `tests/test_context.py::test_search_reuses_selected_image_description_without_new_requests`는 이미지를 한 번 분석해 보관한 뒤 문서 검색을 실행해도 이미지 provider가 재호출되지 않는지 확인한다.
+- `test_changed_linked_image_cannot_reuse_old_description_as_current`를 확장했다. 연결 이미지가 red→blue로 바뀌면 검색 단계에서 이전 `red triangle` 설명을 근거로 반환하지 않고 상태를 partial로 표시하며, 후속 명시 `prepare_documents(..., transcribe_images=True)` 실행 시 새 이미지 설명 `blue circle`을 생성한다. provider 호출 횟수는 초기 1회에서 변경 후 2회로 증가한다.
+- 검증: 커밋 `ae57961247e8f5d5585c6ae15dcbeedba1cf7172`의 Actions 6개 조합 통과. Ubuntu Python 3.13 기준 336 tests, 11 environment skips. [Actions](https://github.com/winter0123/tokensaver-docs/actions/runs/46349835658)
+- 한계: 이는 preparation/context 경계의 provider mock 테스트다. 실제 새 세션에서 이미지 변경을 감지하고 호스트가 중복 모델 호출 없이 정확히 한 번 처리하는지, 실제 모델 설명 정확도는 사용자 호스트에서 미측정이다.
 
 ### 2026-11-30 — Reader 명시 payload 사용량 추정 추가
 
