@@ -289,8 +289,8 @@ class KnowledgeTests(unittest.TestCase):
     def test_same_session_follow_up_uses_archive_after_original_is_moved(self):
         source = self.root / 'policy.md'
         source.write_text(
-            '# Refunds\\nRefund deadline is seven days.\\n'
-            '# VAT exceptions\\nVAT is not charged on international orders.\\n',
+            '# Refunds\nRefund deadline is seven days.\n'
+            '# VAT exceptions\nVAT is not charged on international orders.\n',
             encoding='utf-8')
         event = {
             'cwd': str(self.root),
