@@ -160,7 +160,7 @@ assert.ok(ambiguous.text.includes('<file name="policy-a.md">'));
 ''')
 
     def test_v2_first_prompt_replaces_long_inline_original_before_context(self):
-        output = self.run_v2_plugin(r"""
+        output = self.run_v2_plugin("""
 const source='# Refund policy\\nDeadline is seven days.\\n' +
   Array.from({length:1800},(_,index)=>'UNIQUE_ORIGINAL_TAIL_'+index+' irrelevant inventory detail repeated').join('\\n');
 await fixtureFs.writeFile('policy.md',source);
