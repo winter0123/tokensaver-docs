@@ -106,11 +106,11 @@
 ### 2026-11-30 — U2 다중 파일·PDF 조합 및 U3 세션 재사용 확장
 
 - Codex 직접 경로 훅은 한 번의 읽기·비교 질문에서 최대 4개 프로젝트 내부 파일 경로를 허용한다. 상대경로, 내부 절대경로, 한글 조사(예: `.md와`, `.pdf의`)를 처리하고 외부 경로는 차단한다.
-- 복수 출처는 각 문서를 로컬 archive에 보관한 뒤 최대 500토큰의 공통 근거 예산으로 검색한다. 원문 전체를 모델에 중복 전달하지 않는다.
-- 동일 세션 매핑은 단일 source에서 최대 4개 source/version/conversion 항목을 저장한다. 세션 ID는 해시로만 저장하고, 최대 24시간 후 만료된다. 후속 질문은 고정된 버전 집합을 대상으로 하며 다른 세션/무관한 프롬프트는 상속하지 않는다.
+- 복수 출처는 각 문서를 로컬 archive에 보관한 뒤 최대 500토큰의 공통 근거 예산으로 검색한다. 비교 질문에서는 모든 지정 출처에서 발췌가 하나 이상 반환되어야만 자동 근거를 전달한다. 한 출처라도 빠지면 불완전 비교를 보내지 않고 일반 도구 경로로 되돌린다. 원문 전체를 모델에 중복 전달하지 않는다.
+- 동일 세션 매핑은 최대 4개 source/version/conversion 항목을 저장한다. 세션 ID는 해시로만 저장하고, 최대 24시간 후 만료된다. 후속 질문은 고정된 버전 집합을 대상으로 하며 다른 세션/무관한 프롬프트는 상속하지 않는다.
 - U2 자동화 테스트: Markdown 2개, PDF 2개, PDF+Markdown 캡처/검색, Codex 직접 경로 Markdown 2개 및 PDF+Markdown 비교가 추가됐다. U3 단일 문서와 복수 문서 후속 질문, 재보관 방지·세션 격리 테스트도 추가됐다.
 - U6 편집 의도 표현은 영어 `fix/correct/revise/replace/update/modify/change/polish/improve`, 한국어 `수정/편집/삭제/고쳐/바꿔/변경/다듬/업데이트/개정/추가해/넣어`까지 확장했다.
-- U2/U3 회귀가 포함된 커밋은 Actions 완료 후 링크를 기록한다. 실제 Codex 모델 답변의 비교 정확도, 문서 누락률, 토큰 비용은 별도 실험으로 남아 있다.
+- U2 부분 근거 차단 가드까지 포함한 최신 커밋 `79df06bc24aeafa4a771bfc43c63642c6ba818a3`의 GitHub Actions 6개 조합이 모두 통과했다. [Actions](https://github.com/winter0123/tokensaver-docs/actions/runs/46346720643). 실제 Codex 모델 답변의 비교 정확도, 최종 인용, 문서 누락률, 토큰 비용은 별도 실험으로 남아 있다.
 
 ### 2026-11-30 — U1~U6 코드 경로 추가 검증
 
@@ -160,12 +160,13 @@
 - `[x]` 관련 테스트: `tests/test_knowledge.py::test_document_question_archives_source_for_later_sessions`, `test_linked_image_changes_version_and_corruption_blocks_evidence`.
 - `[x]` 문서 context는 예산 제한, 줄 근거, 다음 구간, 긴 단일 줄 절단, 예외 인접 구간 처리를 테스트한다.
 - `[x]` OpenCode 복수 Markdown 근거 예산은 문서 수에 따라 나눠 적용하고, 모든 근거가 준비된 뒤에만 첨부를 교체한다.
+- `[x]` OpenCode 같은 세션 후속 질문은 파일 원문을 다시 전달하지 않고, 저장된 문서 경로를 `tokensaver_docs_context` 검색 도구 안내에 연결한다. 다른 세션과 무관한 질문에는 연결을 해제한다.
 - `[~]` 원본이 한 번만 변환되는지는 일부 캐시 테스트가 있지만, 실제 호스트 10회 대화에서 archive·분석·근거 재주입의 횟수와 토큰을 함께 세지 않았다.
 
 ### 남은 작업: 반복 대화 비용 분해
 
-- `[ ]` 같은 대화에서 같은 질문을 반복한다. 추가 변환/이미지 분석/로컬 검색/모델 evidence 삽입 각각의 횟수를 센다.
-- `[ ]` 같은 대화에서 새 쟁점을 묻는다. 새 evidence만 추가되는지, 이전 evidence를 다시 보내는지 측정한다.
+- `[~]` OpenCode 소스 훅 테스트에서 후속 질문은 `prepare` 재호출 없이 `context` 검색을 호출한다. 같은 문서 질문의 재검색 호출 수와 실제 모델 답변 품질·토큰 비용은 실제 호스트에서 계측해야 한다.
+- `[~]` OpenCode 소스 훅 테스트에서는 첫 질문에서 원문 첨부가 bounded evidence로 한 번 교체되고, 같은 세션 후속 질문에는 원문/이전 발췌를 다시 첨부하지 않고 기존 source를 검색하도록 연결한다. 다른 세션·무관한 질문은 source 연결을 상속하지 않는다. 실제 호스트 request trace와 3회 반복 비용은 미측정이다.
 - `[ ]` 새 대화에서 기존 archive를 찾는다. 원본 재변환 없이 짧은 근거가 만들어지는지 확인한다.
 - `[ ]` 원본 파일을 이동하고 후속 질문을 한다. archive의 출처 경로·인용 줄·파일 식별이 계속 맞는지 확인한다.
 - `[ ]` 짧은 문서에서는 Markdown 전문 payload와 검색 발췌 payload를 실제 동일 토크나이저로 비교한다. 출처/메타데이터/호스트 안내를 포함한 최종 JSON 바이트도 잰다.
@@ -177,6 +178,14 @@
 - 같은 대화에서 이전 질문과 같은 근거를 재전송하는지 여부를 로그로 확인한다. 재전송된다면 줄이거나, 누적 절감에 불리하면 그 비용을 합산한다.
 - 새 쟁점의 근거는 정확히 필요한 범위만 추가한다. 새 대화에는 답할 근거 자체가 제공된다.
 - 원본/이미지 변경 전후 인용이 섞이지 않는다.
+
+### 2026-11-30 — U2 부분 근거 차단 및 OpenCode U3 반복 질의 경계 검증
+
+- Codex 직접 경로의 다중 문서 비교는 최대 4개 출처 모두에서 근거 발췌가 반환된 경우에만 자동 전달한다. 500토큰 예산/키워드 검색 때문에 한 출처가 누락되면 완결된 비교 근거처럼 주입하지 않고 빈 결과를 반환한다.
+- 회귀 테스트 `test_codex_multi_document_prompt_does_not_send_partial_comparison`를 추가했다. 두 파일을 지정했지만 질문과 매칭되는 근거가 한 문서에만 있을 때 자동 비교 결과가 반환되지 않는지 검사한다.
+- OpenCode의 `test_v2_same_session_follow_up_reuses_source_without_replaying_original`은 첫 inline 첨부에서 원문을 bounded evidence로 교체한 뒤, 같은 세션 후속 질문을 이전 source에 연결하고 `tokensaver_docs_context`만 호출하는지 검사한다. `prepare` 재호출은 없고 다른 세션/무관한 질문은 기존 source를 상속하지 않는다.
+- 검증: Codex 부분 근거 차단 최신 커밋 `79df06bc24aeafa4a771bfc43c63642c6ba818a3`의 6개 matrix 통과. OpenCode 반복 질의는 커밋 `fe610d12ffcff58f216218ecee7f631c4d3f89b8`의 6개 matrix 통과. [Codex 비교 Actions](https://github.com/winter0123/tokensaver-docs/actions/runs/46346720643) · [OpenCode 후속 Actions](https://github.com/winter0123/tokensaver-docs/actions/runs/46346465060)
+- 한계: 두 테스트 모두 플러그인/훅 경계의 코드 검증이다. 실제 모델이 두 문서 모두를 정확히 비교하는지, 후속 답변이 맞는지, 호스트 최종 request와 누적 토큰이 실제로 줄어드는지는 미측정이다.
 
 ## 5. 모델과 이미지 선택은 필요한 순간에만
 
