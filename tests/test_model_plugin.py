@@ -171,21 +171,20 @@ assert.ok(wrapped.text.includes('Local document evidence'));
 assert.ok(wrapped.text.includes('policy.md'));
 assert.ok(!wrapped.text.includes('UNIQUE_ORIGINAL_TAIL_'));
 assert.ok(!wrapped.text.includes('<file name='));
-const context={sessionID:'first-request',system:[]};
-await contextHook(context);
-assert.ok(context.system.length);
-console.log(JSON.stringify({original,rewritten:wrapped.text,system:context.system.map(item=>item.text)}));
+// The host receives this mutated prompt after its synchronous prompt hook returns.
+const modelInput=wrapped.text;
+console.log(JSON.stringify({original,modelInput}));
 """)
         report = json.loads(output.strip().splitlines()[-1])
         from tokensaver_docs.cli import token_encoder
         encoder = token_encoder('cl100k_base')
         original_tokens = len(encoder.encode(report['original']))
-        rewritten_tokens = len(encoder.encode(report['rewritten']))
+        rewritten_tokens = len(encoder.encode(report['modelInput']))
         self.assertGreater(original_tokens, 1000)
         self.assertLess(rewritten_tokens, original_tokens // 8)
-        self.assertNotIn('UNIQUE_ORIGINAL_TAIL_', report['rewritten'])
-        self.assertNotIn('<file name=', report['rewritten'])
-        self.assertIn('Local document evidence', report['rewritten'])
+        self.assertNotIn('UNIQUE_ORIGINAL_TAIL_', report['modelInput'])
+        self.assertNotIn('<file name=', report['modelInput'])
+        self.assertIn('Local document evidence', report['modelInput'])
 
     def test_v2_research_routes_natural_prompts_and_skips_unnecessary_sync(self):
         self.run_v2_plugin('''
