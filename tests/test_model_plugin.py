@@ -165,10 +165,8 @@ const source='# Refund policy\\nDeadline is seven days.\\n' +
   Array.from({length:1800},(_,index)=>'UNIQUE_ORIGINAL_TAIL_'+index+' irrelevant inventory detail repeated').join('\\n');
 await fixtureFs.writeFile('policy.md',source);
 const original= 'What is the refund deadline?\\n\\n<file name="policy.md">\\n'+source+'\\n</file>';
-const prompt={text:original,files:[]};
-await userPrompt('first-request','first-message',prompt.text,[]);
 const wrapped={text:original,files:[]};
-await userPrompt('first-request','inline-message',wrapped.text,[]);
+await promptHook({sessionID:'first-request',messageID:'inline-message',prompt:wrapped});
 assert.ok(wrapped.text.includes('Local document evidence'));
 assert.ok(wrapped.text.includes('seven days'));
 assert.ok(!wrapped.text.includes('UNIQUE_ORIGINAL_TAIL_'));
