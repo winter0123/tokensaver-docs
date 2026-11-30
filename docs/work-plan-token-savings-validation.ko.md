@@ -86,7 +86,7 @@
 | U2 | 두 문서를 비교하고 공통점·차이점·예외 질문 | 복수 Markdown, PDF 2개, PDF+Markdown 보관·검색 및 Codex 복수 경로 근거 테스트 | `[~]` 실제 모델 비교 정확도와 DOCX 혼합 조합 미검증 |
 | U3 | 파일명을 다시 말하지 않고 “그럼 부가세/예외는?” 후속 질문 | Codex 세션에서 최대 4개 직접 지정 문서의 보관 버전을 24시간 고정하고 동일 세션 후속 질문에 재사용 | `[~]` 실제 호스트 세션의 근거 누락/중복 및 토큰 미검증 |
 | U4 | 전체 요약 | 섹션별 근거·예산 초과·다음 읽기 위치 테스트 | `[~]` 실제 답변이 모든 주요 섹션·예외를 반영하는지 미검증 |
-| U5 | 조사 후 보고서/원본을 프로젝트에 저장하고 새 대화에서 검색 | Codex/OpenCode routing·archive 테스트 | `[~]` 실제 모델이 보고서를 쓰고 새 대화에서 다시 찾는 종단 흐름 미검증 |
+| U5 | 조사 후 보고서/원본을 프로젝트에 저장하고 새 대화에서 검색 | 보고서 캡처·원본 인용·늦은 근거 업데이트 Python 테스트, OpenCode capture tool 및 새 세션 search tool 테스트 | `[~]` 실제 모델이 조사 보고서를 작성하고 답변 정확도·최종 request 비용을 검증하는 종단 흐름 미측정 |
 | U6 | README/MD의 오타를 고치거나 기존 문서를 편집 | 편집 의도에서 자동 변환을 건너뛰는 테스트 | `[~]` 실제 호스트에서 편집 정확도와 부작용 0회 미검증 |
 
 ### 해야 할 작업
@@ -95,7 +95,7 @@
 - `[~]` U2 코드 테스트: Markdown 2개, 텍스트 PDF 2개, PDF+Markdown 조합을 분리해 보관·검색하고, Codex 직접 프롬프트에서 Markdown 2개 및 PDF+Markdown 경로를 함께 지정해 양쪽 규칙과 예외가 근거에 들어오는지 확인한다. 실제 모델 비교의 정확도와 최종 인용은 실제 호스트에서 추가 검증한다.
 - `[~]` U3 Codex 코드 경로: `UserPromptSubmit.session_id`로 최근 읽기·비교 질문에서 직접 지정한 최대 4개 문서의 보관 버전을 최대 24시간 고정하고, “그럼 부가세/예외는?” 같은 후속 질문에 각 문서의 새 발췌를 전달한다. 세션 ID 원문은 저장하지 않고 해시 키를 사용한다. 실제 Codex 모델 대화에서의 답변 정확도와 비용은 미검증이다.
 - `[ ]` U4는 중요한 규칙과 예외를 문서 앞·중간·끝에 배치한다. 출력이 잘린 경우 모델이 완료된 요약인 것처럼 말하지 않고 다음 구간을 이어 읽는지 확인한다.
-- `[ ]` U5는 웹 조사 출처 URL, 저장 보고서, 관련 원본을 함께 보관하고 새 대화에서 출처와 줄 근거를 회수한다.
+- `[~]` U5 코드 경로: OpenCode에서 조사 보고서와 원본 경로를 `tokensaver_docs_capture_research`에 넘기고, 새 세션에서 `tokensaver_docs_search_research`를 호출하는 테스트가 통과했다. Python 테스트는 exact quote/Markdown 줄 인용, 원본 링크, 늦게 도착한 근거 반영, 이미 고정된 citation 보존 및 사람의 수정본 보호를 확인한다. 실제 모델이 만든 조사 보고서의 품질과 새 대화 답변 정확도는 미측정이다.
 - `[ ]` U6는 자연어 편집 요청에서 문서 보관/이미지 분석/reader 호출이 0회인지 기록한다.
 
 ### 완료 기준
@@ -178,6 +178,14 @@
 - 같은 대화에서 이전 질문과 같은 근거를 재전송하는지 여부를 로그로 확인한다. 재전송된다면 줄이거나, 누적 절감에 불리하면 그 비용을 합산한다.
 - 새 쟁점의 근거는 정확히 필요한 범위만 추가한다. 새 대화에는 답할 근거 자체가 제공된다.
 - 원본/이미지 변경 전후 인용이 섞이지 않는다.
+
+### 2026-11-30 — U5 OpenCode 보고서 보관 및 새 대화 검색 경로 검증
+
+- `tests/test_model_plugin.py::test_v2_research_capture_and_fresh_chat_search_use_archive_tools`를 추가했다. 조사·보고서 저장 요청의 세션 안내가 `tokensaver_docs_capture_research`를 선택하는지, 보고서와 원본의 프로젝트 상대경로를 실제 tool wrapper가 `knowledge capture PROJECT -- REPORT SOURCE`로 전달하는지 확인한다.
+- 새 `sessionID`의 저장 연구 후속 질문은 `tokensaver_docs_search_research` 안내를 받으며, `knowledge search PROJECT QUERY --max-tokens 500` 호출로 이어지는지 검사한다. 같은 대화 상태를 새 대화에 상속하지 않고 프로젝트 archive를 통해서만 검색한다.
+- 기존 Python 테스트 `test_hook_archives_and_searches_without_model_calls`는 report JSON과 원본 파일의 archive, Markdown 줄 인용 및 [원본] 링크, 변경 원본 감지, 사람의 수정본 보호를 확인한다. `test_late_evidence_updates_report_and_keeps_pinned_citation`은 누락된 원본이 뒤늦게 저장됐을 때 새 citation을 추가하면서 이미 고정된 citation을 유지하는지 확인한다.
+- 검증: 커밋 `a6c31d0675ff06e6e94d7ef71d38a7ac1943f12b`의 GitHub Actions 6개 조합 통과. Ubuntu Python 3.13 로그 기준 331 tests, 11 environment skips. [Actions](https://github.com/winter0123/tokensaver-docs/actions/runs/46347166008)
+- 한계: 테스트는 fake CLI와 테스트용 OpenCode SDK 어댑터를 사용하며 실제 모델이 보고서를 작성한 결과·출처의 사실성·새 대화 답변 품질·실제 호스트 토큰 비용은 검증하지 않는다.
 
 ### 2026-11-30 — U2 부분 근거 차단 및 OpenCode U3 반복 질의 경계 검증
 
