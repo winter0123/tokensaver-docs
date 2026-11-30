@@ -187,7 +187,7 @@ again after changing the hook command. Do not count registration alone as an
 automatic document-processing success.
 
 
-In Codex, a focused follow-up such as “What about the exception?” can reuse the most recently named document version in the same session for up to 24 hours. The hook stores only a hashed session key, project-relative source path and pinned archive version; unrelated prompts and other sessions do not inherit it. In a new chat, use `knowledge search` because session continuity does not cross chats.
+In Codex, a focused follow-up such as “What about the exception?” can reuse up to four project documents explicitly named in the last read/compare question, pinned to their archived versions for up to 24 hours. The hook stores only a hashed session key, project-relative source paths and pinned archive versions; unrelated prompts and other sessions do not inherit them. In a new chat, use `knowledge search` because session continuity does not cross chats. You can name two or more files directly in a comparison question; the hook retrieves bounded evidence from each source without sending the full originals.
 
 For example, ask “Look up the refund policy and summarize it in this project.”
 The archive preserves plain-text (`.txt`) originals and creates separate Markdown copies for search. A citation links to the submitted file. For agent-authored material, check important claims against the underlying source.
