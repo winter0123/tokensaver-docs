@@ -55,6 +55,7 @@ def new_turn(number, boundary):
         "turn": number,
         "boundary": boundary,
         "user_message_chars": 0,
+        "assistant_message_chars": 0,
         "tokensaver_evidence_chars": 0,
         "tokensaver_skill_chars": 0,
         "persisted_instruction_chars": 0,
@@ -167,16 +168,20 @@ def analyze_rollout(file_path):
                     anomalies[kind] += 1
                     host_failures += 1
                 continue
-            if kind == "message" and payload.get("role") == "user":
-                if not lifecycle_seen and (not turns or turns[-1]["usage_events"]):
+            if kind == "message" and payload.get("role") in {"user", "assistant"}:
+                role = payload.get("role")
+                if role == "user" and not lifecycle_seen and (not turns or turns[-1]["usage_events"]):
                     open_turn("user_message")
                 turn = current_turn()
                 for _, text in text_values(payload.get("content", [])):
-                    turn["user_message_chars"] += len(text)
-                    if EVIDENCE_MARKER in text:
-                        turn["tokensaver_evidence_chars"] += len(text.split(EVIDENCE_MARKER, 1)[1].lstrip())
-                    if SKILL_MARKER in text:
-                        turn["tokensaver_skill_chars"] += len(text)
+                    if role == "user":
+                        turn["user_message_chars"] += len(text)
+                        if EVIDENCE_MARKER in text:
+                            turn["tokensaver_evidence_chars"] += len(text.split(EVIDENCE_MARKER, 1)[1].lstrip())
+                        if SKILL_MARKER in text:
+                            turn["tokensaver_skill_chars"] += len(text)
+                    else:
+                        turn["assistant_message_chars"] += len(text)
                 continue
             if kind in {"function_call", "custom_tool_call", "mcp_tool_call", "command_execution", "web_search_call"}:
                 turn = current_turn()
@@ -271,6 +276,10 @@ def analyze_rollout(file_path):
         "prompt_attribution": {
             "exact_component_token_counts_available": False,
             "user_message_chars": sum(t["user_message_chars"] for t in turns),
+            "assistant_message_chars": sum(t["assistant_message_chars"] for t in turns),
+            "conversation_message_chars": sum(
+                t["user_message_chars"] + t["assistant_message_chars"] for t in turns
+            ),
             "tokensaver_evidence_chars": sum(t["tokensaver_evidence_chars"] for t in turns),
             "tokensaver_skill_chars": sum(t["tokensaver_skill_chars"] for t in turns),
             "persisted_instruction_chars": sum(t["persisted_instruction_chars"] for t in turns),
