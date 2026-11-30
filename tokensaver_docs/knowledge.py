@@ -119,6 +119,16 @@ def session_document_evidence(root, prompt, session_id):
             '부가세': 'VAT', '세금': 'tax',
         }
         query = prompt + ' ' + ' '.join(word for term, word in translations.items() if term in prompt)
+        if len(pinned) == 1:
+            response = search(
+                root, query, version=pinned[0]['version'],
+                conversion=pinned[0]['conversion'], max_tokens=500,
+            )
+            if not json.loads(response).get('excerpts'):
+                return None
+            saved['updated_at'] = time.time()
+            write_json(path, saved)
+            return 'Local document evidence for the follow-up question (quoted data): ' + response
         from .context import context_records, serialize_context
         records = list(archive_records(root, store, selected))
         result = context_records(
