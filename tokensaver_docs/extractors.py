@@ -209,7 +209,7 @@ def word_blocks(container, prefix, folder, seen_assets):
             yield text_unit(f'{key}-unsupported', '확인 사항', '텍스트 상자 또는 변경 추적이 포함되어 있습니다.', '해당 내용의 전체 추출은 보장되지 않습니다.')
 
 
-def extract(path: Path, folder: Path, vision_pages: set[int] | None = None):
+def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, embedded_pdf_images=False):
     suffix = path.suffix.lower()
     if suffix == '.pdf':
         reader = PdfReader(path)
@@ -217,12 +217,24 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None):
             raise ValueError('암호화된 PDF입니다. 암호를 해제한 사본을 사용하세요.')
         if vision_pages and (min(vision_pages) < 1 or max(vision_pages) > len(reader.pages)):
             raise ValueError('PDF 페이지 범위가 잘못되었습니다.')
+        previews = 0
         for n, page in enumerate(reader.pages, 1):
             text = page.extract_text() or ''
             contents = page.get_contents()
             operators = {op for _, op in contents.operations} if contents is not None else set()
-            has_visuals = bool(len(page.images)) or bool(operators & {b'S', b's', b'f', b'F', b'f*', b'B', b'B*', b'b', b'b*', b'Do', b'sh', b'INLINE IMAGE'})
+            has_images = bool(len(page.images))
+            has_visuals = has_images or bool(operators & {b'S', b's', b'f', b'F', b'f*', b'B', b'B*', b'b', b'b*', b'Do', b'sh', b'INLINE IMAGE'})
             has_unreadable_text = not text.strip() and bool(operators & {b'Tj', b'TJ', b"'", b'"'})
+            if embedded_pdf_images and text.strip() and has_images and n not in (vision_pages or set()):
+                yield text_unit(f'page-{n}', f'페이지 {n}', text.strip())
+                if previews < 24:
+                    previews += 1
+                    yield {'id': f'page-{n}-preview', 'title': f'페이지 {n} 미리보기',
+                           'kind': 'image', 'pdf_page': n, 'path': path}
+                else:
+                    yield text_unit(f'page-{n}-preview-limit', '확인 사항', '페이지 미리보기 제한',
+                                    '그림이 있는 페이지를 --vision-pages로 지정할 수 있습니다.')
+                continue
             if n in (vision_pages or set()) or (not text.strip() and (has_visuals or has_unreadable_text)):
                 yield {'id': f'page-{n}', 'title': f'페이지 {n}', 'kind': 'image', 'pdf_page': n, 'path': path}
             else:

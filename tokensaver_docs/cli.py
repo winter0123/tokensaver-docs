@@ -70,6 +70,7 @@ def parser() -> argparse.ArgumentParser:
     enable.add_argument('--snapshot-domain', action='append', metavar='HOST')
     enable.add_argument('--auto-audio', action='store_true', help='Transcribe inbox audio using the configured local Whisper profile')
     enable.add_argument('--auto-image-analysis', action='store_true', help='Authorize sending standalone inbox images to the currently selected provider and model')
+    enable.add_argument('--auto-document-images', action='store_true', help='Authorize the saved image model for images in research documents')
     enable.add_argument('--clear-automation', action='store_true')
     guide = commands.add_parser('guide')
     guide.add_argument('project', type=Path)
@@ -77,6 +78,9 @@ def parser() -> argparse.ArgumentParser:
     for action in ('disable', 'sync'):
         commands.add_parser(action).add_argument('project', type=Path)
     commands.add_parser('hook', help=argparse.SUPPRESS)
+    capture = commands.add_parser('capture', help='Archive files from the current research request')
+    capture.add_argument('project', type=Path)
+    capture.add_argument('files', nargs='+', type=Path)
     attach = commands.add_parser('attach')
     for item in ('project', 'source', 'output'):
         attach.add_argument(item, type=Path)
@@ -88,11 +92,12 @@ def parser() -> argparse.ArgumentParser:
     archived_search.add_argument('--max-tokens', type=positive, default=500)
     prepare = sub.add_parser('prepare', help='원본을 모델에 읽히지 않고 문서와 이미지를 준비; JSON 상태만 반환')
     prepare.add_argument('input', type=Path)
+    prepare.add_argument('--project', type=Path)
     prepare.add_argument('--output', type=Path, default=Path('converted'))
     choice = prepare.add_mutually_exclusive_group()
     choice.add_argument('--transcribe-images', action='store_true', dest='transcribe_images', default=None, help='선택한 모델로 이미지 속 글자와 설명을 MD에 포함')
     choice.add_argument('--skip-image-transcription', action='store_false', dest='transcribe_images', help='이미지만 저장하고 내용은 정리하지 않음')
-    prepare.add_argument('--image-mode', choices=('analyze', 'preserve', 'placeholder'), help='이미지·글자·설명 / 이미지만 / [이미지] 위치 표시')
+    prepare.add_argument('--image-mode', choices=('analyze', 'preserve', 'placeholder', 'save-path'), help='이미지·글자·설명 / 이미지만 / [이미지] 위치 표시')
     prepare.add_argument('--model-provider', choices=('openrouter', 'codex', 'claude'))
     prepare.add_argument('--model', help='이번 변환에만 사용할 모델')
     prepare.add_argument('--allow-unverified-model', action='store_true', help='지원 여부가 확인되지 않은 모델 사용에 명시적 동의')
@@ -103,7 +108,7 @@ def parser() -> argparse.ArgumentParser:
     model_setup.add_argument('--save-as-default', action='store_true')
     model_setup.add_argument('--confirmed', action='store_true')
     preferences = sub.add_parser('preferences', help='전역 이미지 처리 설정 조회/변경 (최초 1회)')
-    preferences.add_argument('--set-mode', choices=('analyze', 'preserve', 'placeholder'))
+    preferences.add_argument('--set-mode', choices=('auto', 'analyze', 'preserve', 'placeholder', 'save-path'))
     preferences.add_argument('--runtime', choices=('opencode', 'codex', 'claude', 'api', 'local'))
     preferences.add_argument('--provider', help='실행 플랫폼에서 조회한 실제 제공자 ID')
     preferences.add_argument('--model')
@@ -127,10 +132,16 @@ def parser() -> argparse.ArgumentParser:
     install_plugin.add_argument('--destination',type=Path)
     install_plugin.add_argument('--config-dir',type=Path)
     install_plugin.add_argument('--expected-version', help='Release 설치기가 요청한 패키지 버전')
+    reader = sub.add_parser('reader', help='Configure optional document reading independently of image analysis')
+    reader.add_argument('--runtime', choices=('local', 'codex', 'claude', 'opencode'))
+    reader.add_argument('--model')
     context = sub.add_parser('context', help='변환 결과를 재사용하고 필요한 근거를 JSON으로 반환')
     context.add_argument('input', type=Path)
     context.add_argument('query')
     context.add_argument('--output', type=Path, default=Path('converted'))
+    context.add_argument('--project', type=Path, help='질문한 문서의 원본과 변환본을 보관할 프로젝트')
+    context.add_argument('--reader-runtime', choices=('local', 'codex', 'claude', 'opencode'))
+    context.add_argument('--reader-model')
     context.add_argument('--max-tokens', type=positive)
     context.add_argument('--max-chars', type=positive, default=6000)
     context.add_argument('--use-configured-providers', action='store_true')
@@ -149,7 +160,7 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument('--no-configured-providers', action='store_true', help='설정된 외부 전사 제공자를 사용하지 않음')
     c.add_argument('--refresh', action='store_true', help='기존 결과를 보존하고 명시적으로 새로 변환')
     c.add_argument('--transcribe-images', action='store_true', default=None, help='이미지 속 글자와 설명을 선택한 모델로 정리 (음성 제외)')
-    c.add_argument('--image-mode', choices=('analyze', 'preserve', 'placeholder'))
+    c.add_argument('--image-mode', choices=('analyze', 'preserve', 'placeholder', 'save-path'))
     c.add_argument('--use-configured-audio-provider', action='store_true', help='이미지 정리와 함께 설정된 음성 제공자도 사용')
     c.add_argument('--vision-pages', type=page_set, default=set(), help='AI로 전사할 PDF 페이지: 1,3-5')
     c.add_argument('--chunk-seconds', type=positive, default=60)
@@ -272,11 +283,13 @@ def main(argv=None) -> int:
     args = parser().parse_args(argv)
     try:
         if args.command == 'knowledge':
-            from .knowledge import GUIDANCE, SEARCH_GUIDANCE, activate, adopt, deactivate, hook, project_for, search, sync
+            from .knowledge import GUIDANCE, SEARCH_GUIDANCE, activate, adopt, capture_files, deactivate, hook, project_for, search, sync
             action = args.knowledge_command
             if action == 'search':
                 print(search(args.project, args.query, version=args.version_id,
                              conversion=args.conversion_id, max_tokens=args.max_tokens))
+            elif action == 'capture':
+                print(json.dumps(capture_files(args.project, args.files), ensure_ascii=False))
             elif action == 'attach':
                 print(json.dumps(adopt(args.project, args.source, args.output), ensure_ascii=False))
             elif action == 'disable':
@@ -293,11 +306,11 @@ def main(argv=None) -> int:
                 print(json.dumps(activate(args.project, codex_project_hooks=args.codex_project_hooks,
                                           claude_project_hooks=args.claude_project_hooks,
                                           snapshot_domains=args.snapshot_domain, auto_audio=args.auto_audio,
-                                          auto_images=args.auto_image_analysis, clear_automation=args.clear_automation)
+                                          auto_images=args.auto_image_analysis, auto_document_images=args.auto_document_images, clear_automation=args.clear_automation)
                                  if action == 'enable' else sync(args.project), ensure_ascii=False))
         elif args.command == 'prepare':
             from .preparation import prepare_documents
-            result = prepare_documents(args.input, args.output, transcribe_images=args.transcribe_images, image_mode=args.image_mode, model_provider=args.model_provider, model=args.model, allow_unverified_model=args.allow_unverified_model, onboarding=True)
+            result = prepare_documents(args.input, args.output, transcribe_images=args.transcribe_images, image_mode=args.image_mode, model_provider=args.model_provider, model=args.model, allow_unverified_model=args.allow_unverified_model, onboarding=True, project=args.project)
             print(json.dumps(result, ensure_ascii=False))
             return 0 if result['status'] in ('ready', 'needs_review') else 2
         elif args.command == 'setup-model':
@@ -338,9 +351,14 @@ def main(argv=None) -> int:
                 hosts = ('codex', 'claude') if args.activation == 'codex-claude' else (args.agent,)
                 project_hooks = ''.join(f' --{host}-project-hooks' for host in hosts if host in ('codex', 'claude'))
                 print(f'From the project directory, enable research storage once:\n  {launcher} knowledge enable .{project_hooks}')
+        elif args.command == 'reader':
+            from .reader import reader_settings
+            if args.model and not args.runtime:
+                raise ValueError('--model requires --runtime')
+            print(json.dumps(reader_settings(args.runtime, args.model), ensure_ascii=False))
         elif args.command == 'context':
             from .context import document_context, serialize_context
-            print(serialize_context(document_context(args.input,args.query,args.output,max_tokens=args.max_tokens,max_chars=args.max_chars,use_configured_providers=args.use_configured_providers)))
+            print(serialize_context(document_context(args.input,args.query,args.output,max_tokens=args.max_tokens,max_chars=args.max_chars,use_configured_providers=args.use_configured_providers,project=args.project,reader_runtime=args.reader_runtime,reader_model=args.reader_model)))
         elif args.command == 'mcp':
             mcp_entry()
         elif args.command == 'doctor':

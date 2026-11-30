@@ -1,6 +1,6 @@
 {
   "name": "tokensaver-docs",
-  "version": "0.5.6",
+  "version": "0.5.8",
   "description": "Convert local documents and reuse bounded context with a self-bootstrap CLI.",
   "author": {
     "name": "winter0123",

@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from .engine import DOCUMENTS, IMAGES, convert, discover
 from .shared_cache import cache_root
-from .storage import load_profiles, digest
+from .storage import load_profiles, load_state, digest
 
 
 def _needs_image_choice(source, output):
@@ -28,7 +28,7 @@ def _needs_image_choice(source, output):
             from .extractors import extract
             try:
                 with tempfile.TemporaryDirectory(prefix='tokensaver-docs-inspect-') as temp:
-                    for unit in extract(path, Path(temp)):
+                    for unit in extract(path, Path(temp), embedded_pdf_images=True):
                         if unit.get('kind') == 'image' or any(word in unit.get('warning', '') for word in ('이미지', '그림', '차트', '도형', '개체')):
                             return True
             except Exception:
@@ -50,13 +50,28 @@ def _choice(status, question, details, **metadata):
 def _model_choice(status, question, **metadata):
     return _choice(status, question, [
         {'label': '모델 바꾸기', 'action': 'select_model', 'description': '이미지 지원 모델을 선택해 이미지·이미지 속 글자·설명을 MD에 넣어요. 외부 서비스를 사용하면 이미지가 전송돼요.'},
-        {'label': '현재 모델로 계속하기', 'image_mode': 'placeholder', 'description': '일반 글자는 변환하고 이미지가 있던 위치에는 [이미지]만 표시해요. 이미지 속 글자·설명·이미지 링크는 넣지 않아요.'},
+        {'label': '[이미지]와 저장 경로만 표시', 'image_mode': 'save-path', 'description': '이미지를 별도 파일로 저장하고 Markdown에는 [이미지]와 상대 저장 경로만 표시해요.'},
     ], **metadata)
+
+
+def preference_profile(settings):
+    if not settings or settings['image_mode'] != 'analyze':
+        return None
+    stored = {
+        'provider': ('local' if settings['runtime'] == 'local'
+                     else 'opencode' if settings['runtime'] == 'opencode'
+                     else settings['provider']),
+        'model': (settings['provider'] + '/' + settings['model']
+                  if settings['runtime'] == 'opencode'
+                  else settings['model'])}
+    if stored['provider'] == 'local':
+        stored.update(endpoint=settings['endpoint'], network_policy=settings['network_policy'])
+    return stored
 
 
 def prepare_documents(source, output='converted', *, transcribe_images=_UNSET,
                       image_mode=None, model_provider=None, model=None,
-                      allow_unverified_model=False, onboarding=False):
+                      allow_unverified_model=False, onboarding=False, project=None):
     strict = onboarding or image_mode is not None or model_provider is not None or model is not None
     if transcribe_images is _UNSET:
         transcribe_images = None if strict else False
@@ -64,16 +79,25 @@ def prepare_documents(source, output='converted', *, transcribe_images=_UNSET,
         raise ValueError('이미지 내용 정리 선택은 true 또는 false여야 합니다.')
     if type(allow_unverified_model) is not bool or type(onboarding) is not bool:
         raise ValueError('확인되지 않은 모델 사용과 최초 안내는 true 또는 false여야 합니다.')
-    if image_mode not in (None, 'analyze', 'preserve', 'placeholder'):
+    if image_mode not in (None, 'analyze', 'preserve', 'placeholder', 'save-path'):
         raise ValueError('이미지 처리 방식은 analyze, preserve, placeholder 중 선택하세요.')
     legacy_mode = None if transcribe_images is None else 'analyze' if transcribe_images else 'preserve'
     if image_mode is not None and legacy_mode is not None and image_mode != legacy_mode:
         raise ValueError('이미지 처리 선택이 서로 다릅니다.')
     mode = image_mode or legacy_mode
+    automatic = onboarding and mode is None and model_provider is None and model is None
+    pending_images = False
+    settings_warning = False
+    save_before_analysis = False
     saved_preferences = None
     if strict:
         from .workflow import load_preferences
-        saved_preferences = load_preferences()
+        try:
+            saved_preferences = load_preferences()
+        except ValueError:
+            if not automatic:
+                raise
+            settings_warning = True
         if mode is None and saved_preferences:
             mode = saved_preferences['image_mode']
         # A persisted model, not a fresh one-time override, is selected
@@ -87,33 +111,37 @@ def prepare_documents(source, output='converted', *, transcribe_images=_UNSET,
     selected = None
     if strict:
         from .model_setup import load_model_selection
-        stored = None
-        if saved_preferences and saved_preferences['image_mode'] == 'analyze':
-            stored = {
-                'provider': ('local' if saved_preferences['runtime'] == 'local'
-                             else 'opencode' if saved_preferences['runtime'] == 'opencode'
-                             else saved_preferences['provider']),
-                'model': (saved_preferences['provider'] + '/' + saved_preferences['model']
-                          if saved_preferences['runtime'] == 'opencode'
-                          else saved_preferences['model'])}
-            if stored['provider'] == 'local':
-                stored.update(endpoint=saved_preferences['endpoint'],
-                              network_policy=saved_preferences['network_policy'])
-        selected = override or stored or load_model_selection()
+        stored = preference_profile(saved_preferences)
+        selected = override or stored or (load_model_selection() if mode == 'analyze' else None)
         has_images = mode in (None, 'analyze') and _needs_image_choice(source, output)
+        if mode == 'auto':
+            automatic = True
+            mode = None
+            has_images = _needs_image_choice(source, output)
+        if mode == 'analyze' and has_images and stored and selected == stored and saved_preferences['model'] == 'auto':
+            from .providers import automatic_image_model
+            candidate = automatic_image_model(stored['provider'], provider=saved_preferences['provider'])
+            if candidate:
+                stored = selected = {**stored, 'model': candidate, 'automatic': True}
+            else:
+                pending_images = True
+                mode = 'preserve'
+        if automatic and mode is None:
+            pending_images = has_images
+            mode = 'preserve'
         if has_images and mode == 'analyze':
             if not selected:
                 return _model_choice('configuration_required', '이미지 처리 모델이 아직 선택되지 않았어요. 모델을 선택하거나 이미지 위치에 [이미지]만 표시할 수 있어요.')
             from .providers import inspect_image_model
-            report = inspect_image_model(selected)
+            report = inspect_image_model({k: v for k, v in selected.items() if k != 'automatic'})
             metadata = {'model': selected, 'model_support': report}
             # Persistent preferences are not an invitation to ask the user to
             # reselect every time. Let the same provider handle the request;
             # unsupported/failed calls report an error without automatic
             # fallback or silently changing the saved preference.
             saved_selection = bool(stored is not None and selected == stored)
-            if report['capability'] == 'unsupported' and not saved_selection:
-                return _model_choice('model_incompatible', '선택한 모델은 이미지를 읽을 수 없어요. 이미지 속 글자와 내용을 MD에 담으려면 이미지 지원 모델이 필요해요. 모델을 바꿀까요?', **metadata)
+            if report['capability'] == 'unsupported':
+                return _model_choice('model_incompatible', '선택한 모델은 이미지를 읽을 수 없어요. 이미지 속 글자와 내용을 MD에 담으려면 모델을 바꾸거나 이미지 파일을 저장하고 경로만 표시할 수 있어요. 어떻게 처리할까요?', **metadata)
             if report.get('reason') == 'lookup_failed' and not saved_selection:
                 return _model_choice('model_lookup_failed', '모델 정보를 조회하지 못했어요. 이미지 지원 여부를 확인한 뒤 모델을 선택하거나 [이미지]로 표시하고 계속할 수 있어요.', **metadata)
             # The model was explicitly selected in saved user preferences.
@@ -123,13 +151,7 @@ def prepare_documents(source, output='converted', *, transcribe_images=_UNSET,
                 return _model_choice('model_support_unknown', '선택한 모델의 이미지 지원 여부를 확인할 수 없어요. 확인 가능한 모델로 바꾸거나 [이미지]로 표시하고 계속할 수 있어요.', **metadata)
             if selected['provider'] == 'openrouter' and report['price'] != 'free' and not saved_selection:
                 return _model_choice('model_price_unverified', '선택한 모델의 무료 이용 조건이 확인되지 않아 이미지 전송을 중단했어요. 무료 이미지 모델로 바꾸거나 [이미지]로 표시하고 계속할 수 있어요.', **metadata)
-        if mode is None:
-            if has_images:
-                return _choice('choice_required', '이미지를 MD에 어떻게 담을까요?', [
-                    {'label': '이미지·글자·설명 넣기', 'image_mode': 'analyze', 'description': '원본 이미지와 이미지 속 글자, 사진·그림·도표의 설명을 넣어요. 선택한 서비스에 이미지가 전송될 수 있어요.'},
-                    {'label': '이미지만 넣기', 'image_mode': 'preserve', 'description': '원본 이미지가 MD에 표시돼요. 이미지 속 글자와 설명은 별도로 적지 않고 분석 모델을 호출하지 않아요.'},
-                ], model=selected)
-            mode = 'preserve'
+        save_before_analysis = automatic and has_images and mode == 'analyze' and bool(selected)
         profiles = {'image': selected} if mode == 'analyze' and selected else {}
         options = {'image_mode': mode}
         if mode == 'analyze' and selected:
@@ -146,6 +168,9 @@ def prepare_documents(source, output='converted', *, transcribe_images=_UNSET,
         profiles = {'image': configured['image']} if configured.get('image') else {}
         options = {'transcribe_images': transcribe_images}
     transcribe_images = mode == 'analyze' if strict else transcribe_images
+    if save_before_analysis and not load_state(Path(output))['records']:
+        # The user can open the local text and assets even if vision stops midway.
+        convert(Path(source), Path(output), cache_dir=cache_root(), image_mode='preserve')
     records = convert(Path(source), Path(output), profiles=profiles, cache_dir=cache_root(), **options)
     status = 'no_files' if not records else 'partial' if any(r['status'] not in ('완료', '확인필요') for r in records) else 'needs_review' if any(r['status']=='확인필요' for r in records) else 'ready'
     missing_model = bool(transcribe_images and any(r.get('image_configuration_required', False) for r in records))
@@ -155,6 +180,35 @@ def prepare_documents(source, output='converted', *, transcribe_images=_UNSET,
     result = {'status': status, 'total': len(records), 'files': [], 'truncated': False,
               'ai_calls': sum(r.get('ai_calls', 0) for r in records),
               'next': ('Ask the user to choose an image provider and model, then retry with the same paths. Never request API keys in chat.' if missing_model else 'Return output paths and status. For questions use context_documents on the same source/output. Never read raw HTML/Base64 or write a converter.')}
+    if project is not None and records:
+        from .knowledge import STORE, adopt, capture_files
+        root = Path(project).resolve()
+        sources = []
+        for record in records:
+            path = Path(record['file'])
+            if path.is_absolute() and path.is_relative_to(root) and not path.relative_to(root).is_relative_to(STORE):
+                sources.append(path)
+        if sources:
+            try:
+                for offset in range(0, len(sources), 100):
+                    result['archive_status'] = capture_files(root, sources[offset:offset + 100], local_only=True)['status']
+                    if result['archive_status'] != 'ready':
+                        break
+                    output_dir = Path(output).resolve()
+                    if output_dir.is_relative_to(root):
+                        for path in sources[offset:offset + 100]:
+                            if mode in ('analyze', 'save-path', 'placeholder'):
+                                try:
+                                    adopt(root, path.relative_to(root), output_dir.relative_to(root))
+                                except ValueError:
+                                    result['archive_conversion'] = 'local_preservation_only'
+            except (OSError, ValueError):
+                result['archive_status'] = 'unavailable'
+    if settings_warning:
+        result['settings_warning'] = 'invalid_saved_preferences'
+    if pending_images and any(r.get('untranscribed_images', 0) for r in records):
+        result['image_analysis'] = 'pending_authorized_model'
+        result['next'] = 'Report the saved Markdown and that image descriptions could not be generated without an authorized model.'
     if has_errors and missing_model:
         result['next'] += ' Some images also failed for other reasons; check file warnings.'
     for record in records:

@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from .storage import atomic_write, config_path
 
-MODES = ('analyze', 'preserve', 'placeholder')
+MODES = ('auto', 'analyze', 'preserve', 'placeholder', 'save-path')
 RUNTIMES = ('opencode', 'codex', 'claude', 'api', 'local')
 LOCAL_PROVIDERS = ('ollama', 'lmstudio', 'openai_compatible')
 EXTERNAL_PROVIDERS = ('openrouter', 'codex', 'claude')
@@ -73,6 +73,8 @@ def validate_preferences(value):
     runtime, provider, model = (value.get(k) for k in ('runtime', 'provider', 'model'))
     if runtime not in RUNTIMES or not isinstance(model, str) or not model.strip() or len(model) > 200:
         raise ValueError('이미지 분석 실행 플랫폼과 정확한 모델을 선택하세요.')
+    if model.strip() == 'auto' and runtime not in ('codex', 'claude', 'opencode'):
+        raise ValueError('현재 자동 모델 선택은 Codex, Claude Code, OpenCode에서 지원합니다.')
     if runtime == 'local':
         if provider not in LOCAL_PROVIDERS or value.get('allow_external_images'):
             raise ValueError('로컬 분석은 로컬 제공자만 사용하며 외부 전송 동의를 저장하지 않습니다.')
@@ -115,7 +117,7 @@ def load_preferences():
 def configure_preferences(image_mode, *, runtime=None, provider=None, model=None,
                           endpoint=None, network_policy=None, allow_external_images=False):
     if image_mode not in MODES:
-        raise ValueError('이미지 처리는 analyze / preserve / placeholder 중 선택하세요.')
+        raise ValueError('이미지 처리는 analyze / preserve / placeholder / save-path 중 선택하세요.')
     if type(allow_external_images) is not bool:
         raise ValueError('외부 전송 동의는 true 또는 false여야 합니다.')
     if image_mode == 'analyze':

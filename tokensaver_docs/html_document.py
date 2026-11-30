@@ -152,7 +152,7 @@ def local_image(source, ref, base):
 
 
 def convert_html(source, output, *, cache_dir, source_root, profiles=None, transcribe_images=False, refresh=False, failed_units=None, refreshed_units=None, image_mode=None, image_model_key=None):
-    if image_mode not in (None, 'analyze', 'preserve', 'placeholder'):
+    if image_mode not in (None, 'analyze', 'preserve', 'placeholder', 'save-path'):
         raise ValueError('이미지 처리 방식은 analyze, preserve, placeholder 중에서 선택하세요.')
     mode = image_mode or ('analyze' if transcribe_images else 'preserve')
     transcribe_images = mode == 'analyze'
@@ -230,7 +230,9 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                         link = Path(os.path.relpath(saved, target.parent)).as_posix()
                         alt = item['alt'].replace('\\', '\\\\').replace('[', '\\[').replace(']', '\\]').replace('\n', ' ') or '이미지'
                         replacement = f'![{alt}]({link})\n\n'
-                        if not transcribe_images:
+                        if mode == 'save-path':
+                            replacement = f'[이미지] `{link}`\n\n'
+                        elif not transcribe_images:
                             message = '이미지 내용 정리 안 함. 내용을 정리하려면 해당 옵션을 선택하세요.'
                             replacement += '> ' + message
                             warnings.append(message)

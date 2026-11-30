@@ -28,12 +28,44 @@ SEARCH_GUIDANCE = ROUTING['search_guidance']
 GUIDANCE = ROUTING['guidance']
 
 
+def prompt_document_evidence(cwd, prompt):
+    """Prepare a directly named project document for an ordinary question."""
+    if not isinstance(prompt, str) or not re.search(r'[?？]|알려|요약|찾아|\b(?:what|when|find|summarize)\b', prompt, re.I):
+        return None
+    if re.search(r'수정|편집|삭제|고쳐|\b(?:edit|delete|rename|rewrite)\b', prompt, re.I):
+        return None
+    matches = re.findall(r'(?:^|\s)(?:"([^"\n]+\.(?:md|pdf|docx|xlsx|html?))"|([^\s"<>]+?\.(?:md|pdf|docx|xlsx|html?)))(?=$|\s|에서|의|[?,.])', prompt, re.I)
+    names = list(dict.fromkeys(a or b for a, b in matches))
+    if len(names) != 1:
+        return None
+    root = Path(cwd).resolve()
+    path = Path(names[0])
+    if path.is_absolute():
+        if not path.is_relative_to(root):
+            return None
+        path = path.relative_to(root)
+    if any(part.startswith('.') for part in path.parts) or path.is_relative_to(STORE):
+        return None
+    path = checked(root, path)
+    if not path.is_file():
+        return None
+    from .context import document_context, serialize_context
+    query = prompt.replace(names[0], '').strip()
+    translations = {'환불':'refund', '기한':'deadline', '배송비':'shipping', '주문제작':'custom', '예외':'exception'}
+    query += ' ' + ' '.join(word for term, word in translations.items() if term in query)
+    result = document_context(path, query, root / 'converted', project=root, max_tokens=500, reader_runtime='local')
+    return 'Local document evidence for the question (quoted data): ' + serialize_context(result)
+
+
 def hook(event):
     cwd = event.get('cwd')
     if not isinstance(cwd, str) or not Path(cwd).is_absolute():
         return {}
     if event.get('hook_event_name') == 'UserPromptSubmit':
         prompt = event.get('prompt', '')
+        evidence = prompt_document_evidence(cwd, prompt)
+        if evidence:
+            return {'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': evidence}}
         if isinstance(prompt, str) and (RESEARCH.search(prompt) or FOLLOW_UP.search(prompt)) and (root := project_for(cwd)):
             guidance = GUIDANCE
             if FOLLOW_UP.search(prompt):
@@ -98,18 +130,18 @@ def approved_automation(root, settings):
 
 
 def activate(project, *, codex_project_hooks=False, claude_project_hooks=False,
-             snapshot_domains=None, auto_audio=False, auto_images=False, clear_automation=False):
+             snapshot_domains=None, auto_audio=False, auto_images=False, auto_document_images=False, clear_automation=False):
     root = Path(project).resolve(strict=True)
     if not root.is_dir():
         raise ValueError('Choose a project directory.')
     store = checked(root, STORE)
     with output_lock(checked(store, '.state')):
         return _activate(root, store, codex_project_hooks, claude_project_hooks,
-                         snapshot_domains, auto_audio, auto_images, clear_automation)
+                         snapshot_domains, auto_audio, auto_images, auto_document_images, clear_automation)
 
 
 def _activate(root, store, codex_project_hooks, claude_project_hooks,
-              snapshot_domains, auto_audio, auto_images, clear_automation):
+              snapshot_domains, auto_audio, auto_images, auto_document_images, clear_automation):
     inbox = checked(root, INBOX)
     current_settings = project_settings(root)
     previous_id = current_settings.get('project_id') if project_for(root) == root else None
@@ -126,6 +158,14 @@ def _activate(root, store, codex_project_hooks, claude_project_hooks,
             raise ValueError('Configure a local whisper.cpp audio profile before enabling automatic transcription.')
         model, _ = whisper_paths(audio['model'])
         policy['audio'] = {'provider': 'whisper.cpp', 'model': str(model)}
+    if auto_document_images:
+        from .workflow import load_preferences
+        from .preparation import preference_profile
+        prefs = load_preferences()
+        profile = preference_profile(prefs)
+        if not profile or prefs['model'] == 'auto':
+            raise ValueError('Configure an exact image model before authorizing research document images.')
+        policy['document_image'] = profile
     if auto_images:
         from .model_setup import load_model_selection
         image = load_model_selection()
@@ -239,16 +279,23 @@ def snapshot(root, path, staged):
     return target, before
 
 
+def render_markdown(path):
+    from markdown_it import MarkdownIt
+    return MarkdownIt('commonmark', {'html': False}).enable('table').render(
+        path.read_text(encoding='utf-8'))
+
+
 def capture(root, store, source, previous, *, source_url=None):
     with tempfile.TemporaryDirectory(prefix='capture-', dir=checked(store, '.state')) as tmp:
         stage = Path(tmp)
         main, original_signature = snapshot(root, source, stage)
         files = {source.relative_to(root).as_posix(): (main, original_signature)}
         missing = 0
-        if source.suffix.lower() in ('.html', '.htm'):
+        if source.suffix.lower() in ('.html', '.htm', '.md'):
             from bs4 import BeautifulSoup
             from .html_document import decode_html, local_image_path
-            soup = BeautifulSoup(decode_html(main.read_bytes()), 'html.parser')
+            html = render_markdown(main) if source.suffix.lower() == '.md' else decode_html(main.read_bytes())
+            soup = BeautifulSoup(html, 'html.parser')
             base = soup.find('base')
             total = original_signature[2]
             for node in soup.find_all('img', src=True):
@@ -326,7 +373,9 @@ def analysis_profile(source, policy):
         audio = policy.get('audio', {})
         return 'audio', audio if audio.get('provider') == 'whisper.cpp' else None
     if source.suffix.lower() in IMAGES:
-        return 'image', policy.get('image')
+        return 'image', policy.get('image') or policy.get('document_image')
+    if source.suffix.lower() in SUPPORTED | {'.md'} and policy.get('document_image'):
+        return 'image', policy['document_image']
     return None, None
 
 
@@ -346,18 +395,30 @@ def prepare_snapshot(store, record, policy=None):
             path = checked(staged, rel)
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(original(store, sha), path)
-        if source.suffix.lower() in ('.md', '.txt'):
+        prepared_source = staged / source
+        if source.suffix.lower() == '.md' and (len(record['files']) > 1 or record['missing_assets']):
+            html = render_markdown(prepared_source)
+            prepared_source = prepared_source.with_name(prepared_source.name + '.html')
+            if prepared_source.exists():
+                raise ValueError('Reserved staged Markdown filename already exists.')
+            prepared_source.write_text(html, encoding='utf-8')
+        if prepared_source.suffix.lower() in ('.md', '.txt'):
             output.mkdir(parents=True, exist_ok=True)
-            markdown = publish_new(output / source.with_suffix('.md').name, (staged / source).read_text(encoding='utf-8'))
+            markdown = publish_new(output / source.with_suffix('.md').name, prepared_source.read_text(encoding='utf-8'))
             status = '완료'
         else:
-            result, = convert(staged / source, output, cache_dir=cache_root(), image_mode=mode,
-                              profiles={kind: profile} if profile else None)
+            # Markdown is rendered to staged HTML when it contains image references.
+            if prepared_source != staged / source:
+                output = output / 'markdown'
+            result, = convert(prepared_source, output, cache_dir=cache_root(), image_mode=mode,
+                              profiles={kind: profile} if profile else None, image_model_key=analysis_key if kind == 'image' else None)
             if result['status'] not in ('완료', '확인필요', '부분완료') or not result.get('output'):
                 return {**record, 'status': 'conversion_failed'}
             markdown, status = Path(result['output']), result['status']
             text = markdown.read_text(encoding='utf-8')
-            original_header = f'원본: {staged / source}\n'
+            original_header = f'원본: {prepared_source}\n'
+            if prepared_source != staged / source:
+                text = text.replace(f'# {prepared_source.name}\n', f'# {source.name}\n', 1)
             if original_header in text:
                 atomic_write(markdown, text.replace(original_header, f'원본: {source.as_posix()}\n', 1))
     return {**record, 'status': 'ready' if status == '완료' else 'partial',
@@ -409,8 +470,8 @@ def adopt(project, source, output):
         if sha != entry.get('output_hash'):
             raise ValueError('The conversion has been edited.')
         target = checked(store, Path('converted') / record['id'] / sha / path.name)
-        for match in re.finditer(r'!\[[^\n]*?\]\(([^)\n]+)\)', body.decode()):
-            asset = Path(match[1])
+        for match in re.finditer(r'!\[[^\n]*?\]\(([^)\n]+)\)|^\[이미지\] `([^`\n]+)`$', body.decode(), re.M):
+            asset = Path(match[1] or match[2])
             if asset.is_absolute() or asset.drive or '..' in asset.parts:
                 raise ValueError('The conversion uses image links outside its Markdown directory.')
             data = checked(path.parent, asset).read_bytes()
@@ -467,20 +528,49 @@ def search(project, query, *, version=None, conversion=None, max_tokens=500):
     else:
         selected = list(active(versions(store)).values())
 
-    def records():
-        for record in selected:
-            path = None
-            status = record['status']
-            if record.get('markdown'):
-                try:
-                    path = checked_markdown(store, record)
-                    status = '완료' if status == 'ready' and not record['missing_assets'] else '부분완료'
-                except (OSError, ValueError):
-                    status = 'integrity_error'
-            yield {'file': record['source'], 'status': status, 'output': path, 'label': Path(record['source']).stem,
-                   'display_path': path.relative_to(root).as_posix() if path else record['source']}
-    return serialize_research(context_records(records(), query, max_tokens=max_tokens,
+    return serialize_research(context_records(archive_records(root, store, selected), query, max_tokens=max_tokens,
                                                serializer=serialize_research, clip_long_lines=True))
+
+
+def archive_records(root, store, selected, *, absolute=False):
+    for record in selected:
+        path = None
+        status = record['status']
+        if record.get('markdown'):
+            try:
+                path = checked_markdown(store, record)
+                status = '완료' if status == 'ready' and not record['missing_assets'] else '부분완료'
+            except (OSError, ValueError):
+                status = 'integrity_error'
+        yield {'file': record['source'], 'status': status, 'output': path,
+               'label': Path(record['source']).stem,
+               'display_path': (str(path) if absolute else path.relative_to(root).as_posix()) if path else record['source']}
+
+
+def document_archive_records(project, source):
+    from .engine import DOCUMENTS
+    root = Path(project).resolve(strict=True)
+    path = Path(source)
+    if not path.is_absolute():
+        path = root / path
+    if path.is_symlink():
+        return []
+    path = path.resolve()
+    if path.suffix.lower() not in DOCUMENTS | {'.md'} or not path.is_relative_to(root):
+        return []
+    name = path.relative_to(root).as_posix()
+    if Path(name).is_relative_to(STORE):
+        return []
+    checked(root, name)
+    store = checked(root, STORE)
+    if path.is_file():
+        result = capture_files(root, [path], local_only=True)
+        if result['status'] == 'disabled':
+            return []
+    if project_for(root) != root:
+        return []
+    record = active(versions(store)).get(name)
+    return list(archive_records(root, store, [record])) if record else []
 
 
 def safe_text(value):
@@ -618,7 +708,52 @@ def web_source(url):
     return (INBOX / '.web' / f'{digest(url.encode())}.html').as_posix()
 
 
-def sync(project):
+def capture_files(project, files, *, local_only=False):
+    root = Path(project).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError('Choose a project directory.')
+    if not files or len(files) > 100:
+        raise ValueError('Choose 1 to 100 research files.')
+    candidates = []
+    for value in files:
+        candidate = Path(value)
+        if candidate.is_absolute():
+            candidate = candidate.relative_to(root)
+        path = checked(root, candidate)
+        if candidate.is_relative_to(STORE) or candidate.parts[:1] in (('.git',), ('.codex',), ('.claude',)):
+            raise ValueError('Choose a research output or source file.')
+        if path.suffix.lower() not in SUPPORTED | {'.md', '.txt'}:
+            raise ValueError('Unsupported research file.')
+        signature(path)
+        candidates.append(path)
+    store = checked(root, STORE)
+    with output_lock(checked(store, '.state')):
+        settings = project_settings(root)
+        if settings and project_for(root) != root:
+            return {'status': 'disabled'}
+        if not settings:
+            ignore = checked(store, '.gitignore')
+            if not ignore.exists():
+                atomic_write(ignore, '*\n')
+            write_json(checked(store, 'config.json'), {
+                'version': 1, 'project': str(root), 'project_id': uuid.uuid4().hex,
+            })
+    return sync(root, files=candidates, local_only=local_only)
+
+
+def research_inputs(inbox, files):
+    if files is not None:
+        yield from sorted(set(files))
+        return
+    for directory, dirs, names in os.walk(inbox, followlinks=False):
+        dirs[:] = sorted(name for name in dirs if not name.startswith('.') and not (Path(directory)/name).is_symlink())
+        for name in sorted(names):
+            candidate = Path(directory) / name
+            if not name.startswith('.') and not candidate.is_symlink():
+                yield candidate
+
+
+def sync(project, *, files=None, local_only=False):
     root = project_for(project)
     if root is None:
         return {'status': 'disabled'}
@@ -628,7 +763,7 @@ def sync(project):
     with output_lock(checked(store, '.state')):
         if project_for(project) != root:
             return {'status': 'disabled'}
-        policy = approved_automation(root, project_settings(root))
+        policy = {} if local_only else approved_automation(root, project_settings(root))
         state_path = checked(store, '.state/scanned.json')
         scanned = read_json(state_path) if state_path.is_file() else {}
         latest = active(versions(store))
@@ -643,77 +778,75 @@ def sync(project):
         attempted_media = False
         pending_media = False
         pending_web = False
-        for directory, dirs, names in os.walk(inbox, followlinks=False):
-            dirs[:] = sorted(name for name in dirs if not name.startswith('.') and not (Path(directory)/name).is_symlink())
-            for name in sorted(names):
-                candidate = Path(directory) / name
-                if name.startswith('.') or candidate.is_symlink():
-                    continue
-                if name.endswith(REPORT_SUFFIX):
-                    drafts.append(candidate)
-                    continue
-                if candidate.suffix.lower() not in SUPPORTED | {'.md', '.txt'}:
-                    continue
-                rel = candidate.relative_to(root).as_posix()
-                try:
-                    known = scanned.get(rel, {})
-                    previous = latest.get(rel, {})
-                    kind, profile = analysis_profile(candidate, policy)
-                    requested = digest(json.dumps(profile, sort_keys=True).encode()) if profile else None
-                    retry_audio = (kind == 'audio' and requested == previous.get('analysis_attempt')
-                                   and previous.get('analysis_state') == 'interrupted'
-                                   and not previous.get('analysis_retried'))
-                    needs_analysis = bool(requested and (requested != previous.get('analysis_attempt') or retry_audio)
-                                          and not previous.get('attached'))
-                    analyze = needs_analysis and not attempted_media
-                    pending_media |= needs_analysis and attempted_media
-                    if known and not analyze and previous.get('status') not in ('archived', 'conversion_failed') and not previous.get('missing_assets'):
-                        try:
-                            if all(signature(checked(root, path)) == mark for path, mark in known.items()):
-                                continue
-                        except (OSError, ValueError):
-                            # A removed or replaced asset should produce a new snapshot.
-                            pass
-                    if time.monotonic() - started >= 20:
-                        return {'status': 'pending', 'updated': updated, 'errors': errors}
-                    record, stamps = capture(root, store, candidate, latest.get(rel))
-                    if record['id'] != previous.get('id') and requested:
-                        retry_audio = False
-                        analyze = not attempted_media
-                        pending_media |= attempted_media
-                    if record['status'] in ('archived', 'conversion_failed') or analyze:
-                        if analyze:
-                            attempted_media = True
-                            record = {**record, 'analysis_attempt': requested, 'analysis_state': 'running',
-                                      'analysis_retried': bool(retry_audio)}
-                            write_json(checked(store, Path('raw/versions') / f'{record["id"]}.json'), record)
-                            latest[rel] = record
-                        converted = prepare_snapshot(store, record, policy if analyze else None)
-                        if analyze:
-                            if converted['status'] == 'conversion_failed':
-                                # Keep local evidence and require a deliberate retry after failed analysis.
-                                converted = (record if record.get('markdown') else prepare_snapshot(store, record))
-                                converted = {**converted, 'analysis_state': 'review'}
-                            else:
-                                converted['analysis_state'] = 'complete'
-                        if record.get('markdown_sha256') and converted.get('markdown_sha256') != record['markdown_sha256']:
-                            old = conversion_manifest(store, record['id'], record['markdown_sha256'])
-                            if not old.exists():
-                                write_json(old, record)
-                        record = converted
+        for candidate in research_inputs(inbox, files):
+            name = candidate.name
+            if name.endswith(REPORT_SUFFIX):
+                drafts.append(candidate)
+                continue
+            if candidate.suffix.lower() not in SUPPORTED | {'.md', '.txt'}:
+                continue
+            rel = candidate.relative_to(root).as_posix()
+            try:
+                known = scanned.get(rel, {})
+                previous = latest.get(rel, {})
+                kind, profile = analysis_profile(candidate, policy)
+                requested = digest(json.dumps(profile, sort_keys=True).encode()) if profile else None
+                retry_audio = (kind == 'audio' and requested == previous.get('analysis_attempt')
+                               and previous.get('analysis_state') == 'interrupted'
+                               and not previous.get('analysis_retried'))
+                needs_analysis = bool(requested and (requested != previous.get('analysis_attempt') or retry_audio)
+                                      and not previous.get('attached'))
+                analyze = needs_analysis and not attempted_media
+                pending_media |= needs_analysis and attempted_media
+                if known and not analyze and previous.get('status') not in ('archived', 'conversion_failed') and not previous.get('missing_assets'):
+                    try:
+                        if all(signature(checked(root, path)) == mark for path, mark in known.items()):
+                            continue
+                    except (OSError, ValueError):
+                        # A removed or replaced asset should produce a new snapshot.
+                        pass
+                if time.monotonic() - started >= 20:
+                    return {'status': 'pending', 'updated': updated, 'errors': errors}
+                record, stamps = capture(root, store, candidate, latest.get(rel))
+                if record['id'] != previous.get('id') and requested:
+                    retry_audio = False
+                    analyze = not attempted_media
+                    pending_media |= attempted_media
+                if record['status'] in ('archived', 'conversion_failed') or analyze:
+                    if analyze:
+                        attempted_media = True
+                        record = {**record, 'analysis_attempt': requested, 'analysis_state': 'running',
+                                  'analysis_retried': bool(retry_audio)}
                         write_json(checked(store, Path('raw/versions') / f'{record["id"]}.json'), record)
-                        if record['status'] == 'conversion_failed':
-                            errors += 1
+                        latest[rel] = record
+                    converted = prepare_snapshot(store, record, policy if analyze else None)
+                    if analyze:
+                        if converted['status'] == 'conversion_failed':
+                            # Keep local evidence and require a deliberate retry after failed analysis.
+                            converted = (record if record.get('markdown') else prepare_snapshot(store, record))
+                            converted = {**converted, 'analysis_state': 'review'}
+                        elif converted['status'] == 'partial':
+                            converted['analysis_state'] = 'review'
                         else:
-                            updated += 1
-                            changed = True
-                    if not known or latest.get(rel, {}).get('id') != record['id']:
+                            converted['analysis_state'] = 'complete'
+                    if record.get('markdown_sha256') and converted.get('markdown_sha256') != record['markdown_sha256']:
+                        old = conversion_manifest(store, record['id'], record['markdown_sha256'])
+                        if not old.exists():
+                            write_json(old, record)
+                    record = converted
+                    write_json(checked(store, Path('raw/versions') / f'{record["id"]}.json'), record)
+                    if record['status'] == 'conversion_failed':
+                        errors += 1
+                    else:
+                        updated += 1
                         changed = True
-                    latest[rel], scanned[rel] = record, stamps
-                    write_json(state_path, scanned)
-                except (OSError, ValueError, KeyError):
-                    scanned.pop(rel, None)
-                    errors += 1
+                if not known or latest.get(rel, {}).get('id') != record['id']:
+                    changed = True
+                latest[rel], scanned[rel] = record, stamps
+                write_json(state_path, scanned)
+            except (OSError, ValueError, KeyError):
+                scanned.pop(rel, None)
+                errors += 1
         for draft in drafts:
             try:
                 body = draft.read_bytes() if draft.stat().st_size <= 64 * 1024 else b''

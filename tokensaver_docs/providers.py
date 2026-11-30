@@ -484,17 +484,108 @@ def generate(path: Path, kind: str, profile: dict) -> dict:
         if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict) or choices[0].get('finish_reason') != 'stop':
             raise ConversionError('전사 응답 잘림 또는 비정상 종료입니다. 입력을 나눠 주세요.')
         return {'text': checked_text(choices[0].get('message', {}).get('content')), 'usage': r.get('usage', {})}
-    return cli_generate(path, provider, model)
+    return cli_generate(path, provider, model, automatic=True) if profile.get('automatic') else cli_generate(path, provider, model)
 
 
-def cli_generate(path: Path, provider: str, model: str) -> dict:
+def automatic_image_model(runtime, *, provider=None):
+    """Select an image model within the runtime explicitly authorized in preferences."""
+    return _automatic_host_model(runtime, provider=provider, modality='image')
+
+
+def automatic_reader_model(runtime, *, provider=None):
+    """Select an available lightweight text model in the chosen host."""
+    if runtime == 'opencode':
+        if provider != 'openrouter':
+            return None
+        try:
+            with tempfile.TemporaryDirectory(prefix='tokensaver-reader-models-') as directory:
+                catalog = subprocess.run(['opencode', 'models', '--standalone'], cwd=directory,
+                                         capture_output=True, text=True, encoding='utf-8', timeout=8, check=True)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        candidates = ('openrouter/liquid/lfm-3-1.7b:free', 'openrouter/nvidia/nemotron-3.5-lightning:free')
+        visible = set(catalog.stdout.splitlines())
+        return next((candidate for candidate in candidates if candidate in visible), None)
+    return _automatic_host_model(runtime, modality='text')
+
+
+def _automatic_host_model(runtime, *, provider=None, modality):
+    if runtime == 'claude':
+        return 'haiku'
+    if runtime == 'opencode':
+        candidate = os.environ.get('TOKENSAVER_DOCS_OPENCODE_AUTO_MODEL', '')
+        if not provider or not candidate.startswith(provider + '/') or len(candidate) > 200:
+            return None
+        try:
+            with tempfile.TemporaryDirectory(prefix='tokensaver-opencode-models-') as directory:
+                result = subprocess.run(['opencode', 'models', '--standalone'], cwd=directory,
+                                        capture_output=True, text=True, encoding='utf-8',
+                                        errors='replace', timeout=8)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return candidate if result.returncode == 0 and candidate in result.stdout.splitlines() else None
+    if runtime != 'codex':
+        return None
+    from queue import Empty, Queue
+    from threading import Thread
+    replies = Queue(maxsize=1)
+
+    def read_models(stream):
+        try:
+            for _ in range(100):
+                line = stream.readline(1024 * 1024)
+                if not line:
+                    break
+                item = json.loads(line)
+                if item.get('id') == 1:
+                    replies.put(item.get('result', {}).get('data', []))
+                    return
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        replies.put([])
+
+    try:
+        with tempfile.TemporaryDirectory(prefix='tokensaver-codex-models-') as directory:
+            with subprocess.Popen(['codex', 'app-server', '-c', 'model_provider="openai"'], cwd=directory,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL) as process:
+                reader = Thread(target=read_models, args=(process.stdout,), daemon=True)
+                reader.start()
+                try:
+                    messages = [
+                        {'id': 0, 'method': 'initialize', 'params': {'clientInfo': {
+                            'name': 'tokensaver_docs', 'version': '1'}}},
+                        {'method': 'initialized'},
+                        {'id': 1, 'method': 'model/list', 'params': {'limit': 50}},
+                    ]
+                    process.stdin.write(''.join(json.dumps(message) + '\n' for message in messages).encode())
+                    process.stdin.flush()
+                    models = replies.get(timeout=5)
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+                    reader.join(timeout=1)
+    except (OSError, Empty):
+        return None
+    if not isinstance(models, list):
+        return None
+    visible = {item.get('model') for item in models if isinstance(item, dict)
+               and isinstance(item.get('model'), str)
+               and isinstance(item.get('inputModalities'), list)
+               and modality in item['inputModalities'] and not item.get('hidden')}
+    return next((model for model in ('gpt-6-luna', 'gpt-5.6-luna') if model in visible), None)
+
+
+def cli_generate(path: Path, provider: str, model: str, *, automatic=False) -> dict:
     with tempfile.TemporaryDirectory(prefix='tokensaver-docs-ai-') as t:
         if provider == 'codex':
             args = ['codex', 'exec', '--model', model, '--sandbox', 'read-only', '--ephemeral',
                     '--ignore-user-config', '--skip-git-repo-check', '--json', '--image', str(path.resolve()), '-']
+            if automatic:
+                args[1:1] = ['--disable', 'shell_tool', '--disable', 'unified_exec']
             data = IMAGE_PROMPT
         else:
-            args = ['claude', '-p', '--model', model, '--bare', '--tools', '', '--strict-mcp-config',
+            args = ['claude', '-p', '--model', model, '--safe-mode' if automatic else '--bare', '--tools', '', '--strict-mcp-config',
                     '--input-format', 'stream-json', '--output-format', 'json', '--no-session-persistence']
             data = json.dumps({'type': 'user', 'message': {'role': 'user', 'content': [
                 {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': base64.b64encode(path.read_bytes()).decode('ascii')}},

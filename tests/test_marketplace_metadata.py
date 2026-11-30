@@ -274,7 +274,7 @@ assert.equal(request.uiConsent,null);
             script = """
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
-const {pagedOpenCodeModels,selectableModelPage}=await import(pathToFileURL(process.argv[1]));
+const {chooseFreeVisionModel,pagedOpenCodeModels,selectableModelPage}=await import(pathToFileURL(process.argv[1]));
 const example={data:[
   {id:'vl-2',providerID:'intranet',name:'Internal VL',enabled:true,
    capabilities:{input:['image','text']}},
@@ -300,6 +300,15 @@ assert.match(clickable.selection_ui.question,/외부 서비스/);
 assert.match(clickable.selection_ui.next,/do not ask the user to retype/);
 const filtered=selectableModelPage(pagedOpenCodeModels(example,{limit:1}));
 assert.equal(filtered.selection_ui.options.at(-1).label,'다음 모델 보기');
+const free = {enabled:true, providerID:'openrouter', capabilities:{input:['image'],output:['text']},
+  cost:[{input:0,output:0,cache:{read:0,write:0}}]};
+assert.equal(chooseFreeVisionModel({data:[
+  {...free,id:'a-wrong-destination',providerID:'opencode'},
+  {...free,id:'b-unknown-cost',cost:[]},
+  {...free,id:'c-paid',cost:[{input:0,output:0.01,cache:{read:0,write:0}}]},
+  {...free,id:'d-disabled',enabled:false},
+  {...free,id:'e-free'},
+]}, 'openrouter'), 'e-free');
 console.log('PASS: host vision catalog and clickable model choices');
 """
             run = subprocess.run(

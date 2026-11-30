@@ -11,14 +11,13 @@ For the GitHub `::path:plugins/opencode` package, **server plugin activation doe
 
 The original ZIP bundle carries its own executable, so its previous activation and internal MCP behavior are preserved. This fix does not modify other plugins in `~/.opencode/plugins/`; errors about unrelated local plugins exporting an invalid default V2 definition need separate diagnosis.
 
-## First-run image model chooser
+## Image conversion settings
 
-For an image-bearing document, choose the image handling method once.
-If analysis is selected, the next form **must** choose one service:
-GPT / Codex, Claude Code, OpenCode, local LLM, or API / OpenRouter.
-Local LLM then offers Ollama, LM Studio or a user-configured private
-OpenAI-compatible endpoint. Only after this real selection does the plugin
-allow model enumeration for that service.
+Conversion starts without a setup form. If vision is unavailable, the tool
+saves Markdown and image assets and reports pending descriptions. Open the
+service and model selector only when changing saved preferences. OpenCode v2
+can select a free image-capable model within an explicitly authorized provider
+when the saved model is set to `auto`.
 
 The OpenCode Git package exports a lightweight **\`./tui\`** part alongside
 its server part. In OpenCode 2 terminal UI, a \`TokenSaver 모델\` form

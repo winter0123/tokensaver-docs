@@ -62,7 +62,7 @@ class PreparationChoiceTests(unittest.TestCase):
             package = root/'node_modules/@opencode-ai/plugin'
             package.mkdir(parents=True)
             (package/'package.json').write_text('{"type":"module","exports":"./index.js"}')
-            (package/'index.js').write_text('export const tool = x => x; const schema = () => ({optional: schema, int: schema, min: schema, max: schema}); tool.schema = {string: schema, boolean: schema, number: schema, enum: schema};')
+            (package/'index.js').write_text('export const tool = x => x; const schema = () => ({optional: schema, int: schema, min: schema, max: schema}); tool.schema = {string: schema, boolean: schema, number: schema, enum: schema, array: schema};')
             binary = root/'bin/tokensaver-docs'
             binary.parent.mkdir()
             binary.write_text('#!' + sys.executable + '\nprint(\'{"status":"choice_required"}\')\nraise SystemExit(2)\n')
@@ -94,7 +94,7 @@ class PreparationChoiceTests(unittest.TestCase):
             self.assertIn('choose an image provider', result['next'])
             self.assertIn('failed for other reasons', result['next'])
 
-    def test_cli_requires_image_choice_without_changing_output(self):
+    def test_cli_saves_image_without_first_run_question(self):
         import contextlib, io, json
         from tokensaver_docs.cli import main
         with tempfile.TemporaryDirectory() as temp:
@@ -102,9 +102,28 @@ class PreparationChoiceTests(unittest.TestCase):
             Image.new('RGB', (10, 10)).save(root/'image.png')
             result = io.StringIO()
             with patch.dict(os.environ, XDG_CONFIG_HOME=str(root/'config')), contextlib.redirect_stdout(result):
-                self.assertEqual(main(['prepare', str(root/'image.png'), '--output', str(root/'out')]), 2)
-            self.assertEqual(json.loads(result.getvalue())['status'], 'choice_required')
-            self.assertFalse((root/'out').exists())
+                self.assertEqual(main(['prepare', str(root/'image.png'), '--output', str(root/'out')]), 0)
+            response = json.loads(result.getvalue())
+            self.assertEqual(response['image_analysis'], 'pending_authorized_model')
+            self.assertEqual(response['ai_calls'], 0)
+            self.assertTrue(Path(response['files'][0]['output']).is_file())
+            self.assertEqual([p.read_bytes() for p in (root/'out'/'assets').iterdir()], [(root/'image.png').read_bytes()])
+
+    def test_default_conversion_saves_scanned_pdf_preview(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'scan.pdf'
+            Image.new('RGB', (16, 12), 'red').save(source)
+            output = root / 'out'
+            with patch.dict(os.environ, XDG_CONFIG_HOME=str(root/'config'),
+                            TOKENSAVER_DOCS_CACHE_DIR=str(root/'cache')):
+                result = prepare_documents(source, output, onboarding=True)
+            self.assertEqual(result['image_analysis'], 'pending_authorized_model')
+            self.assertEqual(result['ai_calls'], 0)
+            self.assertIn('](assets/', Path(result['files'][0]['output']).read_text())
+            preview, = (output / 'assets').glob('*.png')
+            with Image.open(preview) as image:
+                self.assertEqual(image.format, 'PNG')
 
     def test_text_only_document_formats_do_not_need_an_image_choice(self):
         from docx import Document

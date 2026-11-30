@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from tokensaver_docs.knowledge import INBOX, STORE, activate, adopt, hook, search, sync, versions
+from tokensaver_docs.knowledge import INBOX, STORE, activate, adopt, capture_files, hook, search, sync, versions
 
 
 class KnowledgeTests(unittest.TestCase):
@@ -22,6 +22,48 @@ class KnowledgeTests(unittest.TestCase):
         self.addCleanup(cache.stop)
         self.inbox = self.root / INBOX
         self.store = self.root / STORE
+
+    def test_first_question_hook_archives_and_supplies_evidence(self):
+        doc = self.root / 'policy.md'
+        doc.write_text('# Refund policy\nRefund deadline: seven days.')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+        self.assertEqual(hook({**event, 'prompt': 'policy.md 수정해줘'}), {})
+        self.assertFalse((self.root / STORE).exists())
+        reply = hook({**event, 'prompt': 'policy.md에서 환불 기한은 언제야?'})
+        self.assertIn('seven days', reply['hookSpecificOutput']['additionalContext'])
+        self.assertEqual(len(list(versions(self.root / STORE))), 1)
+
+    def test_document_question_archives_source_for_later_sessions(self):
+        from tokensaver_docs.context import document_context
+
+        source = self.root / 'contract.md'
+        source.write_text('# Termination\nNotice is 30 days.\n', encoding='utf-8')
+        output = self.root / 'converted'
+        first = document_context(source, 'notice', output, project=self.root)
+        source.rename(self.root / 'moved.md')
+        repeat = document_context(source, 'notice', output, project=self.root)
+        self.assertEqual(first['excerpts'], repeat['excerpts'])
+        self.assertIn('30 days', search(self.root, 'notice'))
+
+    def test_capture_uses_explicit_files_and_keeps_markdown_images(self):
+        report = self.root / 'report.md'
+        report.write_text('# Research\n\nSeven day return.\n\n![Chart][figure]\n\n[figure]: chart.png\n')
+        chart = self.root / 'chart.png'
+        Image.new('RGB', (8, 8)).save(chart)
+        data = chart.read_bytes()
+        (self.root / 'unrelated.txt').write_text('unrelated')
+        with patch('tokensaver_docs.providers.generate') as generate:
+            self.assertEqual(capture_files(self.root, [report])['status'], 'ready')
+            self.assertEqual(capture_files(self.root, [report])['updated'], 0)
+        generate.assert_not_called()
+        version, = versions(self.store)
+        saved = self.store / version['markdown']
+        report.unlink()
+        chart.unlink()
+        self.assertIn('Seven day return.', saved.read_text())
+        self.assertEqual([asset.read_bytes() for asset in (saved.parent / 'assets').iterdir()], [data])
+        self.assertEqual(set(version['files']), {'report.md', 'chart.png'})
+        self.assertFalse((self.root / '.gitignore').exists())
 
     def test_hook_archives_and_searches_without_model_calls(self):
         self.assertEqual(hook({'cwd':str(self.root), 'hook_event_name':'Stop'}), {})

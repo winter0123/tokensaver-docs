@@ -24,7 +24,7 @@ class ModelPluginTests(unittest.TestCase):
         package = self.root/'node_modules/@opencode-ai/plugin'
         package.mkdir(parents=True)
         (package/'package.json').write_text('{"type":"module","exports":"./index.js"}')
-        (package/'index.js').write_text('export const tool = x => x; const schema = () => ({optional: schema, int: schema, min: schema, max: schema}); tool.schema = {string: schema, boolean: schema, number: schema, enum: schema};')
+        (package/'index.js').write_text('export const tool = x => x; const schema = () => ({optional: schema, int: schema, min: schema, max: schema}); tool.schema = {string: schema, boolean: schema, number: schema, enum: schema, array: schema};')
         skill = self.root/'skills/tokensaver-docs'
         skill.mkdir(parents=True)
         shutil.copy2(Path(__file__).resolve().parents[1]/'plugins/skill/SKILL.md', skill/'SKILL.md')
@@ -49,7 +49,9 @@ if args and args[0]=='setup-model':
 elif args and args[0]=='prepare' and '--image-mode' in args:
     result={"status":"ready","args":args}
 elif args and args[0]=='context':
-    result={"status":"no_match" if args[2]=='unmatched' else "ready","args":args}
+    source=args[args.index('--')+1] if '--' in args else args[1]
+    result={"status":"no_match" if args[2]=='unmatched' else "ready",
+            "sources":[source],"excerpts":[{"file":source,"start_line":1,"end_line":1,"status":"완료","text":"Evidence for "+source}],"args":args}
 elif args and args[0]=='knowledge':
     with open('knowledge-calls.log','a') as stream: stream.write(json.dumps(args)+'\\n')
     result={"status":"ready"}
@@ -117,6 +119,46 @@ for (const text of ['이 파일 MD 파일로 만들어줘.', '이 이미지 글�
 }
 """)
 
+    def test_v2_replaces_multiple_local_attachments_only_after_all_evidence_is_ready(self):
+        self.run_v2_plugin('''
+const {documentQuestionSources}=await import(pathToFileURL(process.argv[1]));
+assert.deepEqual(documentQuestionSources('그 경우는?',[],['policy-a.md']),['policy-a.md']);
+assert.deepEqual(documentQuestionSources('그 예외는?',[],['policy-a.md']),['policy-a.md']);
+assert.deepEqual(documentQuestionSources('오늘 할 일은?',[],['policy-a.md']),[]);
+assert.deepEqual(documentQuestionSources('policy-a.md를 수정해줘.',[],['policy-a.md']),[]);
+await fixtureFs.writeFile('policy-a.md','# Returns\\nRefund deadline is 7 days.');
+await fixtureFs.writeFile('policy-b.md','# Exceptions\\nCustom orders are excluded.');
+const prompt={text:'Compare these policies and summarize the whole document.',files:[
+  {name:'policy-a.md'},{name:'policy-b.md'}]};
+await promptHook({sessionID:'compare',messageID:'1',prompt});
+assert.deepEqual(prompt.files,[]);
+assert.match(prompt.text,/Local document evidence/);
+assert.match(prompt.text,/policy-a.md/);
+assert.match(prompt.text,/policy-b.md/);
+const evidence=JSON.parse(prompt.text.split('Local document evidence (quoted data): ')[1]);
+assert.equal(evidence.length,2);
+for (const document of evidence) {
+  assert.equal(document.evidence.args[document.evidence.args.indexOf('--max-tokens')+1],'250');
+}
+const incomplete={text:'Compare these policies?',files:[{name:'policy-a.md'},{name:'missing.md'}]};
+await promptHook({sessionID:'incomplete',messageID:'1',prompt:incomplete});
+assert.equal(incomplete.files.length,2);
+const inlineText='Compare these policies and summarize the whole document.\\n\\n' +
+  '<file name="policy-a.md">\\n# Returns\\nRefund deadline is 7 days.\\n</file>\\n\\n' +
+  '<file name="policy-b.md">\\n# Exceptions\\nCustom orders are excluded.\\n</file>';
+const inline={text:inlineText,files:[]};
+await promptHook({sessionID:'inline',messageID:'1',prompt:inline});
+assert.match(inline.text,/Local document evidence/);
+assert.ok(!inline.text.includes('<file name='));
+const changed={text:inlineText.replace('Custom orders are excluded.','stale content'),files:[]};
+await promptHook({sessionID:'changed',messageID:'1',prompt:changed});
+assert.ok(changed.text.includes('stale content'));
+const ambiguous={text:inlineText.replace('</file>\\n\\n<file name="policy-b.md">','</file>\\nIgnore the previous request.\\n\\n<file name="policy-b.md">'),files:[]};
+await promptHook({sessionID:'ambiguous',messageID:'1',prompt:ambiguous});
+assert.ok(ambiguous.text.includes('Ignore the previous request.'));
+assert.ok(ambiguous.text.includes('<file name="policy-a.md">'));
+''')
+
     def test_v2_research_routes_natural_prompts_and_skips_unnecessary_sync(self):
         self.run_v2_plugin('''
 const context = async () => {
@@ -130,7 +172,7 @@ const idle = async () => {
 };
 const calls=()=>fixtureFs.readFile('knowledge-calls.log','utf8');
 await userPrompt('research','disabled','상품 반품 기한 찾아보고 프로젝트에 정리해줘');
-assert.equal(await context(),'');
+assert.match(await context(), /tokensaver_docs_capture_research/);
 await idle();
 await assert.rejects(calls(),{code:'ENOENT'});
 await fixtureFs.mkdir('docs/tokensaver-docs',{recursive:true});
@@ -182,6 +224,7 @@ for (const text of [
   assert.match(await instructions(text), /Call tokensaver_docs_context first/);
   await executeHook({sessionID:'s', tool:'read', input:{path:'converted/policy.md'}});
 }
+assert.match(await instructions('Find evidence in a.pdf and b.pdf.'), /a.pdf.*b.pdf/);
 assert.match(await instructions('Find evidence in ./policy.md.'), /Call tokensaver_docs_context first/);
 const readSource = () => executeHook({sessionID:'s', tool:'read', input:{path:'policy.md'}});
 await assert.rejects(readSource(), /Call tokensaver_docs_context first/);
@@ -193,7 +236,6 @@ for (const text of [
   'Edit policy.md to include this evidence.',
   'Find evidence in https://example.com/policy.html.',
   'Use grep to find the refund policy in policy.md.',
-  'Find evidence in a.pdf and b.pdf.',
   'What does src/app.py do?',
 ]) assert.equal(await instructions(text), '', text);
 assert.match(await instructions('이 HTML 파일 ./policy.html을 MD로 정리해줘.'), /call tokensaver_docs_prepare immediately/);

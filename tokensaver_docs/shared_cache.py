@@ -104,12 +104,14 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                     entry = json.loads(entry_path.read_text(encoding='utf-8'))
                     if entry['identity'] != identity or entry['body_hash'] != digest(entry['body'].encode()) or entry['record']['status'] not in ('완료', '확인필요'):
                         raise ValueError()
-                    if image_mode != 'placeholder' and identity['format'] == '.pdf' and any(
+                    if image_mode not in ('preserve', 'placeholder', 'save-path') and identity['format'] == '.pdf' and any(
                         not {'provider', 'model'} <= entry['record']['units'].get(f'page-{page}', {}).keys()
                         for page in identity['pages']
                     ):
                         raise ValueError()
-                    if identity['format'] in ('.docx', '.xlsx') and entry['record'].get('images', 0):
+                    linked_assets = identity['format'] in ('.docx', '.xlsx') or (
+                        identity['format'] == '.pdf' and image_mode in ('preserve', 'analyze', 'save-path'))
+                    if linked_assets and entry['record'].get('images', 0):
                         entry = None
                 except (ValueError, KeyError, TypeError):
                     raise ValueError('공통 캐시 무결성을 확인할 수 없습니다. 기존 결과를 보존했습니다. 명시적으로 재변환하세요.') from None
@@ -126,7 +128,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                     if previous and previous.get('source') != str(path.resolve()):
                         results.append({'file': str(path), 'status': '충돌', 'detail': '기존 결과를 보존했습니다. 다른 출력 폴더를 선택하세요.'})
                         continue
-                    original_link = image_link(path, output, output / relative) if path.suffix.lower() in IMAGES and image_mode != 'placeholder' else ''
+                    original_link = image_link(path, output, output / relative, path_only=image_mode == 'save-path') if path.suffix.lower() in IMAGES and image_mode != 'placeholder' else ''
                     if original_link and file_hash(path) != source_hash:
                         raise ValueError('변환 확인 중 원본이 변경됐습니다. 다시 확인하세요.')
                     if previous.get('shared_key') == key and current.is_file() and previous.get('output_hash') == file_hash(current) and (not original_link or original_link in current.read_text(encoding='utf-8')):

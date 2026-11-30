@@ -17,6 +17,8 @@
 
 <a id="download"></a>
 
+macOS 배포 번들의 Codex 자동 처리는 호스트에서 해당 플러그인의 `UserPromptSubmit` 훅을 검토하고 신뢰한 뒤 사용할 수 있습니다. 예를 들어 “policy.md에서 환불 기한은 언제야?”라고 물으면 프로젝트 파일을 로컬에 보관하고 관련 줄을 대화에 전달합니다. OpenCode의 텍스트 첨부는 첨부 내용과 프로젝트 파일이 일치하고 관련 근거가 있을 때 짧은 발췌로 전달합니다.
+
 ## 다운로드와 설치 — v0.5.7
 
 ZIP 전체를 풀고 설치 프로그램을 한 번 실행하세요. 설치 화면에서 사용할 에이전트를 선택하세요. Python을 따로 설치할 필요가 없습니다.
@@ -64,11 +66,11 @@ curl -fsSL --proto '=https' 'https://github.com/winter0123/tokensaver-docs/relea
 
 > 이 이미지 글자랑 설명 MD 파일로 정리해줘.
 
-에이전트가 첨부 파일을 열 수 있으면 기본 위치와 원본 이름을 사용해 Markdown을 저장하고 결과 위치를 알려줍니다. 이미지 분석을 처음 설정하거나 동의가 필요한 경우에는 화면에 나온 질문에 답하면 됩니다.
+에이전트가 첨부 파일을 열 수 있으면 기본 위치와 원본 이름을 사용해 Markdown을 저장하고 결과 위치를 알려줍니다. 개발 버전은 첫 모델 선택 없이 Markdown과 이미지 파일을 저장합니다. 승인된 이미지 모델이 있으면 이미지 아래에 글자와 설명을 붙입니다.
 
 ## 프로젝트 조사 자료 자동 보관
 
-v0.5.7부터 설치기가 안내하는 명령을 작업 프로젝트에서 한 번 실행하면 자동 보관을 켤 수 있습니다. 이후에는 평소처럼 요청하세요.
+개발 버전에서는 문서 저장을 요청하면 현재 조사에서 생성한 보고서와 확보한 출처 파일을 바로 보관합니다. v0.5.7에서는 설치기가 안내하는 프로젝트 활성화 명령을 사용합니다.
 
 > 반품 정책 찾아보고 프로젝트에 정리해줘.
 
@@ -78,7 +80,19 @@ v0.5.7부터 설치기가 안내하는 명령을 작업 프로젝트에서 한 �
 
 ## 모델 선택·변경
 
-이미지 모델을 바꾸려면 에이전트에게 “이미지 변환 모델 바꿔줘”라고 요청하세요.
+이미지 모델을 바꾸려면 에이전트에게 “이미지 변환 모델 바꿔줘”라고 요청하거나 `tokensaver-docs preferences`를 사용하세요. `--set-mode auto`는 최초 기본 동작으로 돌아갑니다. Codex에서 승인된 범위 안에서 경량 모델을 자동으로 고르게 하려면 다음과 같이 설정합니다.
+
+```sh
+tokensaver-docs preferences --set-mode analyze --runtime codex --provider codex --model auto --network-policy external_allowed --allow-external-images
+```
+
+Claude Code는 `--runtime claude --provider claude`를 사용합니다. OpenCode v2에서는 `--runtime opencode --provider PROVIDER_ID`로 승인된 제공자 중 무료 이미지 모델을 사용합니다. 모델을 실행할 수 없는 경우 이미지 파일과 Markdown을 저장하고 설명 상태를 표시합니다.
+
+## 문서 읽기 모델
+
+문서 질문은 기본으로 로컬 Markdown 검색을 사용합니다. 별도 읽기 모델을 쓰려면 `tokensaver-docs reader --runtime codex --model MODEL` , `--runtime claude --model MODEL`, `--runtime opencode --model PROVIDER/MODEL` 중 하나를 설정하세요. 이 설정을 켜면 질문과 선별된 후보 단락이 지정한 서비스에 전달됩니다. `tokensaver-docs reader --runtime local`로 기본 동작을 복원합니다. Codex와 Claude Code에서는 `--model auto`, OpenCode의 OpenRouter 연결에서는 `--model openrouter/auto`로 근거가 여러 개일 때 경량 모델 자동 선택을 켤 수 있습니다. 기본 로컬 검색은 계속 보조 모델을 호출하지 않습니다. 이미지 분석 설정은 `preferences`에서 다룹니다.
+
+이번 질문에만 읽기 모델을 쓰려면 `context`에 `--reader-runtime`과 `--reader-model`을 전달합니다. 이번 요청만 로컬로 처리하려면 `--reader-runtime local`을 사용합니다. 두 방식 모두 저장한 기본 설정을 유지합니다.
 
 ## 지원 파일
 

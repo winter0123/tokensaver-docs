@@ -37,7 +37,7 @@ def main():
         notices=temp/'third-party'
         notices.mkdir()
         pdfium_dist=distribution('pypdfium2')
-        for package in ('pypdfium2','markdownify','beautifulsoup4','soupsieve','six'):
+        for package in ('pypdfium2','markdownify','markdown-it-py','mdurl','beautifulsoup4','soupsieve','six'):
             try:
                 installed=distribution(package)
             except PackageNotFoundError:

@@ -49,10 +49,11 @@ class PluginPackagingTests(unittest.TestCase):
             self.assertEqual(claude['mcpServers']['tokensaver-docs']['command'], '${CLAUDE_PLUGIN_ROOT}/bin/tokensaver-docs')
             self.assertEqual(claude['mcpServers']['tokensaver-docs']['args'], ['mcp'])
             self.assertEqual(codex['mcpServers']['tokensaver-docs']['type'], 'stdio')
-            self.assertEqual(codex['mcpServers']['tokensaver-docs']['command'], './bin/' + binary.name)
+            self.assertEqual(codex['mcpServers']['tokensaver-docs']['command'], 'sh')
+            self.assertIn('/bin/' + binary.name, codex['mcpServers']['tokensaver-docs']['args'][-1])
             codex_root = output / 'codex'
-            manifest = json.loads((codex_root / 'plugin.json').read_text())
-            interface = manifest['extensions']['com.openai']['interface']
+            manifest = json.loads((codex_root / '.codex-plugin/plugin.json').read_text())
+            interface = manifest['interface']
             self.assertEqual(manifest['name'], 'tokensaver-docs')
             self.assertEqual(interface['displayName'], 'TokenSaver Docs')
             self.assertEqual(interface['shortDescription'], 'Convert and reuse documents')
@@ -66,7 +67,9 @@ class PluginPackagingTests(unittest.TestCase):
                 self.assertEqual(catalog['name'], 'tokensaver-docs-marketplace')
                 self.assertEqual(catalog['plugins'][0]['name'], 'tokensaver-docs')
                 self.assertTrue((output/agent/'skills/tokensaver-docs/SKILL.md').is_file())
-                self.assertFalse((output/agent/'hooks/hooks.json').exists())
+                hooks = json.loads((output/agent/'hooks/hooks.json').read_text())['hooks']
+                self.assertEqual(list(hooks), ['UserPromptSubmit'])
+                self.assertTrue(hooks['UserPromptSubmit'][0]['hooks'][0]['command'].endswith(' knowledge hook'))
             self.assertEqual(len(npm['os']), 1)
             self.assertEqual(len(npm['cpu']), 1)
             sentinel = output / 'sentinel'
@@ -85,5 +88,6 @@ class PluginPackagingTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             codex = json.loads((output / 'codex/mcp.json').read_text())
             claude = json.loads((output / 'claude/.mcp.json').read_text())
-            self.assertEqual(codex['mcpServers']['tokensaver-docs']['command'], './bin/tokensaver-docs.exe')
+            self.assertEqual(codex['mcpServers']['tokensaver-docs']['command'], 'powershell.exe')
+            self.assertIn('/bin/tokensaver-docs.exe', codex['mcpServers']['tokensaver-docs']['args'][-1])
             self.assertEqual(claude['mcpServers']['tokensaver-docs']['command'], '${CLAUDE_PLUGIN_ROOT}/bin/tokensaver-docs.exe')
