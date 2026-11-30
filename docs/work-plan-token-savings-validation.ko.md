@@ -488,3 +488,10 @@
 - 기능 브랜치 HEAD `bcbbd411d08779f9e878fd8a16c86463e6b44955`의 소스 테스트 Actions run `46387697464`가 Ubuntu·macOS·Windows × Python 3.11·3.13 6개 조합 모두 성공했다.
 - 네이티브 번들 Actions run `46387697493`에서 macOS ARM64, macOS Intel, Windows x64 빌드가 모두 성공했고, 후속 `validate-release-assembly`도 성공했다. 세 플랫폼 아티팩트에서 통합 ZIP 3종, 에이전트별 ZIP 9종 및 체크섬을 포함한 preview 아티팩트가 생성됐다. Preview는 공개 릴리스가 아니며 7일 보관이다.
 - 이는 CI에서의 빌드·실행 파일 스모크 테스트·패키지 조립 통과다. 사용자 PC에 설치해 Codex/Claude Code/OpenCode가 실제 등록·로드하는지, 실제 문서 질의가 되는지는 여전히 수동 호스트 검증이다.
+
+
+### 2026-11-30 — Codex 비교기 검증 완료
+
+- 비교기 독립 표본·턴별 계측 검증 커밋 `7cdfe891d742fdd77de262da47ec67a5c5b9c327`의 Actions run `46390852512`가 6개 OS/Python 조합 모두 통과했다.
+- 신규 회귀 테스트는 A~D 조건 간 동일 세션 재사용, 턴별 총 토큰 표본 부족, 필수 입력 토큰 계측 누락을 거부한다. Ubuntu/macOS 각 조합과 Windows에서도 전체 suite 356개가 실행됐고, Windows는 실행 파일 등 환경 의존 테스트 56개를 skip했다. 모든 조합에서 `pip check`도 성공했다.
+- 이 결과는 비교기 검증 통과다. A~D 실제 로그를 확보한 것이 아니므로 실험 실행/절감 결과는 미측정이다.
