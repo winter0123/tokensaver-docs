@@ -139,7 +139,7 @@ def prompt_document_evidence(cwd, prompt, session_id=None):
         return None
     if re.search(r'수정|편집|삭제|고쳐|바꿔|변경|다듬|\b(?:edit|delete|rename|rewrite|fix|correct|revise|replace)\b', prompt, re.I):
         return None
-    matches = re.findall(r'(?:^|\s)(?:"([^"\n]+\.(?:md|txt|pdf|docx|xlsx|html?))"|([^\s"<>]+?\.(?:md|txt|pdf|docx|xlsx|html?)))(?=$|\s|에서|의|[?,.])', prompt, re.I)
+    matches = re.findall(r'(?:^|\s)(?:"([^"\n]+\.(?:md|txt|pdf|docx|xlsx|html?))"|([^\s"<>]+?\.(?:md|txt|pdf|docx|xlsx|html?)))(?=$|\s|에서|의|와|과|및|[?,.])', prompt, re.I)
     names = list(dict.fromkeys(a or b for a, b in matches))
     if not 1 <= len(names) <= 4:
         return None
