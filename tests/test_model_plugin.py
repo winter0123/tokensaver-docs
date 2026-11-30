@@ -117,6 +117,19 @@ const result=JSON.parse(await p.tool.tokensaver_docs_prepare.execute({source:'a.
 assert.deepEqual(result.args,['prepare','a.html','--output','converted','--image-mode','analyze','--model-provider','openrouter','--model','chosen:free','--allow-unverified-model']);
 ''')
 
+    def test_v2_session_request_state_is_bounded_without_losing_recent_sessions(self):
+        self.run_v2_plugin("""
+for (let index = 0; index < 129; index++) {
+  await userPrompt('session-' + index, 'message-' + index, 'report.pdf를 Markdown으로 변환해줘.');
+}
+const stale={sessionID:'session-0',system:[],messages:[]};
+await contextHook(stale);
+assert.doesNotMatch(stale.system.map(item=>item.text).join(' '),/call tokensaver_docs_prepare immediately/);
+const recent={sessionID:'session-128',system:[],messages:[]};
+await contextHook(recent);
+assert.match(recent.system.map(item=>item.text).join(' '),/call tokensaver_docs_prepare immediately/);
+""")
+
     def test_v2_routes_attached_file_make_md_request(self):
         self.run_v2_plugin("""
 for (const text of ['이 파일 MD 파일로 만들어줘.', '이 이미지 글자랑 설명 MD 파일로 정리해줘.', 'このファイルを Markdown にして。', 'この画像の文字と説明を Markdown にまとめて。', '把这个文件转成 Markdown。', '把这张图片里的文字和图片说明整理成 Markdown。']) {
