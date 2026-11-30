@@ -59,6 +59,7 @@ def new_turn(number, boundary):
         "tool_calls": 0,
         "tokensaver_tool_calls": 0,
         "usage_events": 0,
+        "usage_fields_seen": [],
         "usage": dict.fromkeys(FIELDS, 0),
     }
 
@@ -80,6 +81,7 @@ def analyze_rollout(file_path):
     lifecycle_seen = False
     pending_instruction_chars = pending_skill_chars = 0
     host_failures = event_count = 0
+    usage_fields_seen = set()
 
     def open_turn(boundary):
         nonlocal active_turn, pending_instruction_chars, pending_skill_chars
@@ -170,7 +172,7 @@ def analyze_rollout(file_path):
                     if SKILL_MARKER in text:
                         turn["tokensaver_skill_chars"] += len(text)
                 continue
-            if kind in {"function_call", "custom_tool_call"}:
+            if kind in {"function_call", "custom_tool_call", "mcp_tool_call", "command_execution", "web_search_call"}:
                 turn = current_turn()
                 turn["tool_calls"] += 1
                 searchable = " ".join(str(payload.get(key, "")) for key in ("name", "tool_name", "server"))
@@ -189,8 +191,15 @@ def analyze_rollout(file_path):
             if not isinstance(info, dict):
                 anomalies["token_count_without_info"] += 1
                 continue
-            last = usage_values(info.get("last_token_usage"))
-            total = usage_values(info.get("total_token_usage"))
+            last_raw = info.get("last_token_usage")
+            total_raw = info.get("total_token_usage")
+            last = usage_values(last_raw)
+            total = usage_values(total_raw)
+            reported_fields = {
+                key for raw in (last_raw, total_raw)
+                if isinstance(raw, dict) for key in FIELDS if key in raw
+            }
+            usage_fields_seen.update(reported_fields)
             if last is None and total is None:
                 anomalies["token_count_without_usage"] += 1
                 continue
@@ -213,8 +222,10 @@ def analyze_rollout(file_path):
             else:
                 values = last
 
-            add_usage(current_turn()["usage"], values)
-            current_turn()["usage_events"] += 1
+            turn = current_turn()
+            turn["usage_fields_seen"] = sorted(set(turn["usage_fields_seen"]) | reported_fields)
+            add_usage(turn["usage"], values)
+            turn["usage_events"] += 1
 
     totals = dict.fromkeys(FIELDS, 0)
     for turn in turns:
@@ -227,7 +238,8 @@ def analyze_rollout(file_path):
         "event_count": event_count,
         "turn_count": len(turns),
         "host_failure_events": host_failures,
-        "usage_available": any(turn["usage_events"] for turn in turns),
+        "usage_available": bool({"total_tokens", "input_tokens"} & usage_fields_seen),
+        "usage_fields_seen": sorted(usage_fields_seen),
         "totals": totals,
         "turns": turns,
         "anomalies": dict(sorted(anomalies.items())),
@@ -274,7 +286,10 @@ def build_report(files, condition, process_exit_code):
             "turn": index + 1,
             "run_count": len(turns),
             "usage": {
-                key: stats([turn["usage"][key] for turn in turns if turn["usage_events"]])
+                key: stats([
+                    turn["usage"][key] for turn in turns
+                    if turn["usage_events"] and key in turn["usage_fields_seen"]
+                ])
                 for key in FIELDS
             },
         })
@@ -287,11 +302,11 @@ def build_report(files, condition, process_exit_code):
         "errors": errors,
         "summary": {
             "eligible_run_count": len(eligible),
-            "total_tokens": stats([run["totals"]["total_tokens"] for run in eligible]),
-            "input_tokens": stats([run["totals"]["input_tokens"] for run in eligible]),
-            "output_tokens": stats([run["totals"]["output_tokens"] for run in eligible]),
-            "reasoning_output_tokens": stats([run["totals"]["reasoning_output_tokens"] for run in eligible]),
-            "cached_input_tokens": stats([run["totals"]["cached_input_tokens"] for run in eligible]),
+            "total_tokens": stats([run["totals"]["total_tokens"] for run in eligible if "total_tokens" in run["usage_fields_seen"]]),
+            "input_tokens": stats([run["totals"]["input_tokens"] for run in eligible if "input_tokens" in run["usage_fields_seen"]]),
+            "output_tokens": stats([run["totals"]["output_tokens"] for run in eligible if "output_tokens" in run["usage_fields_seen"]]),
+            "reasoning_output_tokens": stats([run["totals"]["reasoning_output_tokens"] for run in eligible if "reasoning_output_tokens" in run["usage_fields_seen"]]),
+            "cached_input_tokens": stats([run["totals"]["cached_input_tokens"] for run in eligible if "cached_input_tokens" in run["usage_fields_seen"]]),
             "per_turn": per_turn,
         },
         "privacy": "Raw prompts, model responses, working-directory paths and tool arguments are excluded.",
