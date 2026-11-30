@@ -90,4 +90,6 @@ write custom shell scripts or read raw HTML/Base64 to work around a failure.
 
 On `model_incompatible`, offer changing the model or rerunning with `image_mode=save-path` to save image files and display only [이미지] and their relative paths.
 
+For a same-session follow-up, reuse the source already associated with the conversation and call `tokensaver_docs_context` for the new question; do not re-prepare or resend the full source. A new chat does not inherit this session source, so use `tokensaver_docs_search_research` or the project archive search tool for saved material.
+
 For an explicit one-request reader model change, pass `reader_runtime` and `reader_model` to the context tool (CLI: `--reader-runtime` and `--reader-model`). Save a default only if requested.
