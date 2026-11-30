@@ -62,7 +62,7 @@ class ReaderMeasurementTests(unittest.TestCase):
             return SimpleNamespace(stdout=json.dumps({
                 'type': 'text',
                 'part': {'text': '[1]'},
-            }) + '\n')
+            }))
 
         with patch('tokensaver_docs.reader.reader_settings', return_value={
             'runtime': 'opencode', 'model': 'openai/gpt-test',
