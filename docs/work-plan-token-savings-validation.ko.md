@@ -26,7 +26,7 @@
 | 5. 모델·이미지 선택 | `[~]` | 기본 로컬 처리, 이미지 모드/저장 경로, 선택/동의, 별도 reader 설정 테스트가 있다. | 실제 일반 사용자 흐름과 reader 포함 총 입출력 토큰·정확도를 함께 비교하지 않았다. |
 | 6. 출시 판정 | `[ ]` | macOS arm64에서 단일 장문 시험과 전체 자동화 테스트가 기록돼 있다. | 조건별 반복, 비문서 대조군, 질문별 원인 분해, 실제 PDF/두 파일/연구/Claude/다른 OS 검증이 남았다. |
 
-현재 `tests` 전체는 300개 통과, 4개 건너뜀으로 기록됐다. 이는 구현 회귀 검사 결과다. 실제 사용성·전송량·누적 토큰 절감을 통과했다는 뜻은 아니다. 저장소 루트에서 전체 pytest 수집 시 별도 구형 `qa/official-docs-20261105/test_audio_url.py`가 `file_to_md` 모듈을 찾지 못해 수집에 실패한다. 본 제품 테스트와 이 구형 QA 경로를 분리해서 추적한다.
+최신 확인된 전체 회귀 실행(커밋 `67ba9c44316cb15bd4530677db29462f817a5405`, Actions run `46387135248`)은 Ubuntu·macOS·Windows × Python 3.11·3.13 6개 조합에서 모두 통과했다. Ubuntu Python 3.11 기준 352개 테스트 실행, 11개 환경 조건 skip이며 `pip check`도 통과했다. 이는 구현 회귀 검사 결과이지 실제 사용성·전송량·누적 토큰 절감을 통과했다는 뜻은 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py` 경로는 현재 기능 브랜치 트리에 존재하지 않아, 해당 수집 오류는 현재 브랜치의 테스트 범위에 포함되지 않는다.
 
 ## 현재까지의 토큰 측정과 해석
 
@@ -468,3 +468,9 @@
 - 계획 4절의 원본 이동 시나리오를 Codex 세션 훅 수준에서 직접 검증하도록 `test_same_session_follow_up_uses_archive_after_original_is_moved`를 추가했다. 첫 질문에서 원본을 archive한 뒤 원본 파일명을 바꾸고, 같은 세션의 후속 질문이 이동 전 archive version을 사용해 답 근거를 반환하는지 확인한다. 근거의 원본 표기는 archive에 기록된 기존 상대경로를 유지하며 새 파일명으로 잘못 바뀌지 않아야 한다.
 - OpenCode 세션 메모리 상한 회귀 테스트 `test_v2_session_request_state_is_bounded_without_losing_recent_sessions`는 Ubuntu·Python 3.11 전체 테스트 실행에서 통과했다([Actions run 46387135248](https://github.com/winter0123/tokensaver-docs/actions/runs/46387135248)). 이 테스트는 129개 세션 입력 후 가장 오래된 세션 상태가 제거되고 최신 상태가 남는지 확인한다.
 - Codex 원본 이동 후속 테스트의 최신 수정 커밋 `df5424cb8f44150118bcef00a682e575153361d8`은 전체 OS/Python 매트릭스 및 네이티브 번들 CI 대기 중이다. 통과 전 완료로 표시하지 않는다.
+
+
+### 2026-11-30 — 회귀 테스트 기준선 현행화
+
+- 현재 기능 브랜치 트리에는 과거 수집 오류를 일으켰던 `qa/official-docs-20261105/test_audio_url.py` 경로가 없다. 따라서 그 오류를 현재 제품 테스트 suite의 지속 실패로 기록하지 않도록 기준선 설명을 수정했다.
+- 최신 확인된 전체 회귀 실행은 6개 OS/Python 조합 모두 성공했다. Ubuntu Python 3.11 기준 352 tests, 11 environment skips 및 `pip check` 성공이다. 실제 호스트 실험 미완료 상태는 그대로 유지한다.
