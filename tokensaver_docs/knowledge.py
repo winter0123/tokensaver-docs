@@ -79,6 +79,8 @@ def session_document_evidence(root, prompt, session_id):
         return None
     try:
         saved = read_json(path)
+        if not isinstance(saved, dict):
+            return None
         pinned = saved.get('sources')
         if not pinned and saved.get('source'):
             pinned = [{
@@ -93,6 +95,8 @@ def session_document_evidence(root, prompt, session_id):
         store = checked(root, STORE)
         selected = []
         for item in pinned:
+            if not isinstance(item, dict):
+                return None
             source = item.get('source', '')
             version = item.get('version', '')
             conversion = item.get('conversion', '')
