@@ -1,0 +1,114 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.analyze_codex_rollout import analyze_rollout, build_report
+
+
+class CodexRolloutTests(unittest.TestCase):
+    def write_events(self, events):
+        handle = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".jsonl", delete=False)
+        self.addCleanup(lambda: Path(handle.name).unlink(missing_ok=True))
+        for event in events:
+            handle.write(json.dumps(event, ensure_ascii=False) + "\n")
+        handle.close()
+        return Path(handle.name)
+
+    @staticmethod
+    def event(kind, payload):
+        return {"type": kind, "payload": payload}
+
+    def test_cumulative_snapshots_are_differenced_and_private_text_is_redacted(self):
+        path = self.write_events([
+            self.event("session_meta", {"id": "session-1", "cli_version": "0.172.0", "cwd": "/private/project"}),
+            self.event("turn_context", {"model": "gpt-6", "developer_instructions": "private instruction"}),
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("response_item", {"type": "message", "role": "user", "content": [
+                {"type": "input_text", "text": "What is the refund period?"}
+            ]}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 100, "cached_input_tokens": 20, "output_tokens": 12, "reasoning_output_tokens": 5, "total_tokens": 112},
+                "total_token_usage": {"input_tokens": 100, "cached_input_tokens": 20, "output_tokens": 12, "reasoning_output_tokens": 5, "total_tokens": 112},
+            }}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "total_token_usage": {"input_tokens": 100, "cached_input_tokens": 20, "output_tokens": 12, "reasoning_output_tokens": 5, "total_tokens": 112},
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("response_item", {"type": "message", "role": "user", "content": [
+                {"type": "input_text", "text": "Local document evidence for the question (quoted data): {\"excerpt\":\"seven days\"}"}
+            ]}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 150, "cached_input_tokens": 30, "output_tokens": 20, "reasoning_output_tokens": 7, "total_tokens": 170},
+                "total_token_usage": {"input_tokens": 150, "cached_input_tokens": 30, "output_tokens": 20, "reasoning_output_tokens": 7, "total_tokens": 170},
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+        report = analyze_rollout(path)
+        self.assertEqual(report["turn_count"], 2)
+        self.assertEqual(report["totals"]["total_tokens"], 170)
+        self.assertEqual(report["turns"][0]["usage"]["total_tokens"], 112)
+        self.assertEqual(report["turns"][1]["usage"]["total_tokens"], 58)
+        self.assertEqual(report["anomalies"]["duplicate_cumulative_snapshot"], 1)
+        self.assertEqual(
+            report["prompt_attribution"]["tokensaver_evidence_chars"],
+            len('{"excerpt":"seven days"}'),
+        )
+        rendered = json.dumps(report)
+        self.assertNotIn("private instruction", rendered)
+        self.assertNotIn("/private/project", rendered)
+        self.assertNotIn("What is the refund period?", rendered)
+        self.assertFalse(report["prompt_attribution"]["exact_component_token_counts_available"])
+
+    def test_turn_context_lengths_are_attached_to_next_turn(self):
+        path = self.write_events([
+            self.event("turn_context", {
+                "developer_instructions": "instructions",
+                "user_instructions": "user instruction",
+            }),
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+        report = analyze_rollout(path)
+        self.assertEqual(
+            report["turns"][0]["persisted_instruction_chars"],
+            len("instructionsuser instruction"),
+        )
+
+    def test_last_response_usage_is_fallback_when_cumulative_usage_is_absent(self):
+        path = self.write_events([
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 30, "output_tokens": 4, "total_tokens": 34}
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+        report = analyze_rollout(path)
+        self.assertEqual(report["totals"]["total_tokens"], 34)
+        self.assertEqual(report["turns"][0]["usage"]["cached_input_tokens"], 0)
+
+    def test_host_failure_or_nonzero_process_exit_excludes_run(self):
+        path = self.write_events([
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 30, "output_tokens": 4, "total_tokens": 34}
+            }}),
+            self.event("event_msg", {"type": "turn_aborted"}),
+        ])
+        report = build_report([path], "A", 0)
+        self.assertEqual(report["summary"]["eligible_run_count"], 0)
+        failed_exit = build_report([path], "A", 1)
+        self.assertEqual(failed_exit["summary"]["eligible_run_count"], 0)
+
+    def test_malformed_lines_make_run_unevaluable(self):
+        path = self.write_events([])
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write("not-json\n")
+        report = build_report([path], "B", 0)
+        self.assertEqual(report["runs"][0]["malformed_line_numbers"], [1])
+        self.assertFalse(report["runs"][0]["evaluable"])
+
+
+if __name__ == "__main__":
+    unittest.main()
