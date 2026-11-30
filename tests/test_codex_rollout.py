@@ -43,7 +43,7 @@ class CodexRolloutTests(unittest.TestCase):
             ]}),
             self.event("event_msg", {"type": "token_count", "info": {
                 "last_token_usage": {"input_tokens": 50, "cached_input_tokens": 10, "output_tokens": 8, "reasoning_output_tokens": 2, "total_tokens": 58},
-                "total_token_usage": {"input_tokens": 150, "cached_input_tokens": 30, "output_tokens": 20, "reasoning_output_tokens": 7, "total_tokens": 170},
+                "total_token_usage": {"input_tokens": 400, "cached_input_tokens": 80, "output_tokens": 30, "reasoning_output_tokens": 10, "total_tokens": 430},
             }}),
             self.event("event_msg", {"type": "task_complete"}),
         ])
@@ -116,6 +116,25 @@ class CodexRolloutTests(unittest.TestCase):
         self.assertIsNone(report["summary"]["output_tokens"])
         self.assertIsNone(report["summary"]["cached_input_tokens"])
         self.assertEqual(report["summary"]["total_tokens"]["median"], 30)
+
+    def test_per_response_usage_remains_valid_when_cumulative_counter_resets(self):
+        path = self.write_events([
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110},
+                "total_token_usage": {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110},
+            }}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 5, "output_tokens": 1, "total_tokens": 6},
+                "total_token_usage": {"input_tokens": 5, "output_tokens": 1, "total_tokens": 6},
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+        report = build_report([path], "A", 0)
+        self.assertEqual(report["runs"][0]["anomalies"]["cumulative_counter_decreased"], 1)
+        self.assertTrue(report["runs"][0]["evaluable"])
+        self.assertEqual(report["runs"][0]["turns"][0]["usage"]["total_tokens"], 116)
+        self.assertEqual(report["summary"]["eligible_run_count"], 1)
 
     def test_turn_context_evidence_is_counted_without_exporting_its_text(self):
         evidence = '{"excerpt":"seven days","path":"/private/policy.md"}'
