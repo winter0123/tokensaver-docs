@@ -87,7 +87,7 @@
 | U3 | 파일명을 다시 말하지 않고 “그럼 부가세/예외는?” 후속 질문 | Codex 세션에서 최대 4개 직접 지정 문서의 보관 버전을 24시간 고정하고 동일 세션 후속 질문에 재사용 | `[~]` 실제 호스트 세션의 근거 누락/중복 및 토큰 미검증 |
 | U4 | 전체 요약 | Python의 섹션별 근거·예산 초과·`next` 테스트와 OpenCode의 `truncated/next` 후속 bounded read 테스트 | `[~]` 실제 모델 답변이 모든 주요 섹션·예외를 반영하는지 미검증 |
 | U5 | 조사 후 보고서/원본을 프로젝트에 저장하고 새 대화에서 검색 | 보고서 캡처·원본 인용·늦은 근거 업데이트 Python 테스트, OpenCode capture tool 및 새 세션 search tool 테스트 | `[~]` 실제 모델이 조사 보고서를 작성하고 답변 정확도·최종 request 비용을 검증하는 종단 흐름 미측정 |
-| U6 | README/MD의 오타를 고치거나 기존 문서를 편집 | 편집 의도에서 자동 변환을 건너뛰는 테스트 | `[~]` 실제 호스트에서 편집 정확도와 부작용 0회 미검증 |
+| U6 | README/MD의 오타를 고치거나 기존 문서를 편집 | Codex 훅과 OpenCode source hook에서 영어·한국어 수정/추가/삽입 의도를 읽기 근거 라우팅에서 제외하는 테스트 | `[~]` 실제 호스트에서 편집 정확도와 부작용 0회 미검증 |
 
 ### 해야 할 작업
 
@@ -96,7 +96,7 @@
 - `[~]` U3 Codex 코드 경로: `UserPromptSubmit.session_id`로 최근 읽기·비교 질문에서 직접 지정한 최대 4개 문서의 보관 버전을 최대 24시간 고정하고, “그럼 부가세/예외는?” 같은 후속 질문에 각 문서의 새 발췌를 전달한다. 세션 ID 원문은 저장하지 않고 해시 키를 사용한다. 실제 Codex 모델 대화에서의 답변 정확도와 비용은 미검증이다.
 - `[~]` U4 코드 경로: whole-document 요약은 section-spanning evidence와 잘림 시 `next`에서 이어 읽도록 안내한다. OpenCode prompt/context 훅 테스트에서 bounded evidence의 `truncated`/`next`를 확인한 뒤 `tokensaver_docs_read`에 정확한 다음 줄을 넘긴다. 실제 모델이 모든 주요 섹션·예외를 빠짐없이 요약하는지는 미검증이다.
 - `[~]` U5 코드 경로: OpenCode에서 조사 보고서와 원본 경로를 `tokensaver_docs_capture_research`에 넘기고, 새 세션에서 `tokensaver_docs_search_research`를 호출하는 테스트가 통과했다. Python 테스트는 exact quote/Markdown 줄 인용, 원본 링크, 늦게 도착한 근거 반영, 이미 고정된 citation 보존 및 사람의 수정본 보호를 확인한다. 실제 모델이 만든 조사 보고서의 품질과 새 대화 답변 정확도는 미측정이다.
-- `[ ]` U6는 자연어 편집 요청에서 문서 보관/이미지 분석/reader 호출이 0회인지 기록한다.
+- `[~]` U6 코드 경로: Codex 직접 훅과 OpenCode 파일 질문 라우터에서 영어 `fix/update/modify/change/add/append/insert/remove` 및 한국어 수정·개정·추가·삽입 표현을 읽기 증거 경로에서 제외하고 회귀 테스트를 통과했다. 실제 호스트에서 문서 보관·이미지 분석·reader 호출이 0회인지와 편집 결과가 정확한지는 미측정이다.
 
 ### 완료 기준
 
@@ -207,6 +207,7 @@
 ### 현재까지 된 것
 
 - `[x]` 일반 문서 질문은 기본적으로 로컬 evidence 경로를 사용하고 별도 reader 모델은 명시 설정/요청 시 사용할 수 있다.
+- `[~]` OpenCode source-hook 테스트에서 일반 문서 질문이 `tokensaver_docs_context`만 호출하고 `reader`, `setup-model`, `--reader-runtime`, `--reader-model`을 호출/전달하지 않는지 확인한다. 실제 Codex·OpenCode 사용자 설정과 청구 토큰은 미측정이다.
 - `[x]` OpenCode 모델 선택 폼, 선택한 모델, 외부 전송 동의, 이번 요청만 허용/기본값 설정을 다루는 테스트가 있다.
 - `[x]` 이미지 호환 모델이 없을 때 `model_incompatible` 상태를 거쳐 모델 선택 또는 `save-path`로 처리하는 코드·테스트가 있다.
 - `[x]` `save-path`는 이미지 파일을 보존하고 Markdown에 `[이미지]` 및 상대 경로를 기록한다. 저장 옵션 재사용 테스트가 있다.
@@ -214,7 +215,7 @@
 
 ### 남은 작업
 
-- `[ ]` 새 사용자/기본 설정에서 일반 PDF·Markdown 질의의 모델 선택 UI·원격 모델 호출이 0회인지 양 호스트에서 확인한다.
+- `[~]` OpenCode 일반 문서 질의는 기본 local context 경로만 선택하는 source-hook 테스트가 있다. 실제 새 사용자/기본 설정에서 일반 PDF·Markdown 질의의 모델 선택 UI·원격 모델 호출이 0회인지 Codex/OpenCode 양 호스트에서 확인해야 한다.
 - `[ ]` 이미지 모델 미지원/실패 흐름에서 실제 UI로 `모델 변경`과 `[이미지]`+경로 저장 선택을 노출한다. 선택을 중복 질문하지 않고 다음 요청까지 설정이 정확히 적용되는지 확인한다.
 - `[ ]` 같은 이미지를 다시 질문할 때 재분석 호출이 0회인지, 파일 변경 때만 새 분석이 발생하는지 세션·파일 해시로 확인한다.
 - `[ ]` 별도 reader를 쓰지 않는 로컬 검색 기준군과 reader 사용군을 같은 문서·질문·호스트에서 비교한다. 비용은 `reader input + reader output + main model input + main model output + reasoning + cache`로 보고한다.
@@ -227,6 +228,14 @@
 - 이미지 외부 전송은 선택된 목적지와 사용자 승인 없이 실행되지 않는다.
 - 모델 미지원 시 사용자에게 가능한 선택이 보이고, 한 번 고른 선택이 요청 범위에 맞게 적용된다.
 - reader는 전체 입력/출력 합계와 품질 기준을 동시에 통과한 작업에만 기본 추천한다.
+
+### 2026-11-30 — U6 편집 의도 라우팅 및 기본 Reader 경로 확인
+
+- Codex 직접 경로 훅과 OpenCode `documentQuestionSources()`의 편집 의도 판별에 영어 `fix/correct/revise/replace/update/modify/change/polish/improve/add/append/insert/extend/remove`와 한국어 수정·편집·삭제·바꾸기·업데이트·개정·추가·덧붙임·삽입 표현을 추가했다. 물음표가 있는 문장형 편집 요청도 읽기 질문으로 처리하지 않는다.
+- OpenCode 회귀 테스트는 `README.md`를 고치거나 새 섹션/문장을 추가하는 영어·한국어 표현을 포함하고, 이러한 요청에는 문서 근거 지침을 주입하지 않도록 확인한다.
+- U6 Code/Docs 테스트 커밋 `9c7858b4fd061f50795d874db950220820741ccd`의 GitHub Actions 6개 조합이 모두 통과했다. [Actions](https://github.com/winter0123/tokensaver-docs/actions/runs/46347938594)
+- 5절 추가 테스트 `test_v2_ordinary_document_question_uses_local_context_without_reader_setup`는 일반 문서 질문이 OpenCode에서 로컬 `tokensaver_docs_context`만 호출하고 Reader/모델 설정/원격 reader 옵션을 추가하지 않는 경계를 검사한다. 이 커밋의 전체 6개 조합 실행은 현재 진행 중이며 결과 확인 뒤 상태를 갱신한다.
+- 한계: 실제 Codex/OpenCode 편집 요청에서 파일 변경이 일어나는지, 이미지 분석·Reader·원격 호출이 0회인지, 일반 문서 응답 품질과 최종 토큰 비용은 실제 사용자 호스트에서 미측정이다.
 
 ## 6. Codex 후속 턴 6,000토큰 차이 원인 분리
 
