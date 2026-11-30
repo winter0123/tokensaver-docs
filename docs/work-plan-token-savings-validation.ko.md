@@ -461,3 +461,10 @@
 - 회귀 테스트 `test_v2_session_request_state_is_bounded_without_losing_recent_sessions`는 129개 세션을 만든 뒤 가장 오래된 세션의 문맥은 제거되고 가장 최근 세션의 변환 지침은 유지되는지 확인한다.
 - 코드 커밋: `9be1359a2cbf0b72a55819284b6fd2910bb5bbbe`; 테스트 커밋: `67ba9c44316cb15bd4530677db29462f817a5405`.
 - 검증 상태: 변경 후 GitHub Actions 결과 대기 중이다. 이 수정은 플러그인 프로세스의 메모리 상한만 보완하며, 실제 OpenCode 호스트의 요청 토큰·응답 품질·실사용 세션 종료 동작을 검증한 것은 아니다.
+
+
+### 2026-11-30 — Codex 보관본의 원본 이동 후 후속 질문 검증 추가
+
+- 계획 4절의 원본 이동 시나리오를 Codex 세션 훅 수준에서 직접 검증하도록 `test_same_session_follow_up_uses_archive_after_original_is_moved`를 추가했다. 첫 질문에서 원본을 archive한 뒤 원본 파일명을 바꾸고, 같은 세션의 후속 질문이 이동 전 archive version을 사용해 답 근거를 반환하는지 확인한다. 근거의 원본 표기는 archive에 기록된 기존 상대경로를 유지하며 새 파일명으로 잘못 바뀌지 않아야 한다.
+- OpenCode 세션 메모리 상한 회귀 테스트 `test_v2_session_request_state_is_bounded_without_losing_recent_sessions`는 Ubuntu·Python 3.11 전체 테스트 실행에서 통과했다([Actions run 46387135248](https://github.com/winter0123/tokensaver-docs/actions/runs/46387135248)). 이 테스트는 129개 세션 입력 후 가장 오래된 세션 상태가 제거되고 최신 상태가 남는지 확인한다.
+- Codex 원본 이동 후속 테스트의 최신 수정 커밋 `df5424cb8f44150118bcef00a682e575153361d8`은 전체 OS/Python 매트릭스 및 네이티브 번들 CI 대기 중이다. 통과 전 완료로 표시하지 않는다.
