@@ -22,7 +22,7 @@ Run `prepare INPUT --project PROJECT` with the current project directory for a l
 
 After saving a requested research document, run `knowledge capture PROJECT REPORT [SOURCE ...]` with the explicit report and source paths from this request. Keep source URLs in the report. For previous research, use `knowledge search PROJECT "query" --max-tokens 500`.
 
-For document questions use `context INPUT "focused query" --max-tokens 1200 --project PROJECT` first, using the active project directory and reusing the archived Markdown. For follow-ups in a new chat about saved documents, use knowledge search in the same project. Cite returned path and line ranges. Limit evidence rather than dumping entire documents.
+For document questions use `context INPUT "focused query" --max-tokens 1200 --project PROJECT` first, using the active project directory and reusing the archived Markdown. For a same-session Codex follow-up to the most recently named document, the hook can reuse that pinned archived version for up to 24 hours; do not ask the user to repeat its filename. For follow-ups in a new chat about saved documents, use knowledge search in the same project. Cite returned path and line ranges. Limit evidence rather than dumping entire documents.
 
 Keep focused clause summaries on their literal evidence. For a whole-document summary, cover evidence across sections and continue from `next` with bounded reads when results are truncated. Do not present partial excerpts as a complete summary or send them through a configured reader model for another narrowing pass.
 
