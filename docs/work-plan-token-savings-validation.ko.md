@@ -186,7 +186,7 @@
 
 ### 롤아웃 로그 분석기 사용법
 
-분석기는 로컬 Codex CLI 세션 로그를 읽고 프롬프트·응답 본문, 작업 디렉터리, 도구 인수를 결과 JSON에 복사하지 않는다. total_token_usage가 있으면 이전 누적값과의 차이로 턴별 사용량을 계산하고, 누적값이 없을 때만 last_token_usage를 사용한다. 동일 누적 스냅샷은 중복 합산하지 않는다.
+분석기는 로컬 Codex CLI 세션 로그를 읽고 프롬프트·응답 본문, 작업 디렉터리, 도구 인수를 결과 JSON에 복사하지 않는다. `last_token_usage`가 있으면 응답별 사용량으로 우선 사용한다. `total_token_usage`는 같은 누적 스냅샷의 중복 여부를 확인하고, `last_token_usage`가 없는 구형 로그에서만 이전 누적값과의 차분을 보조적으로 사용한다. 누적 카운터가 감소해도 `last_token_usage`가 있으면 해당 응답 사용량은 유지하고 이상 징후를 별도 기록한다.
 
     python scripts/analyze_codex_rollout.py \
       --condition A \
