@@ -62,7 +62,7 @@ class ReaderMeasurementTests(unittest.TestCase):
             return SimpleNamespace(stdout=json.dumps({
                 'type': 'text',
                 'part': {'text': '[1]'},
-            }) + '\\n')
+            }) + '\n')
 
         with patch('tokensaver_docs.reader.reader_settings', return_value={
             'runtime': 'opencode', 'model': 'openai/gpt-test',
@@ -73,8 +73,8 @@ class ReaderMeasurementTests(unittest.TestCase):
         self.assertEqual(captured['stdin'], '')
         self.assertEqual(captured['cli_request'], 'Select evidence using the attached request.')
         expected_request = (
-            captured['evidence'] + '\\n' + captured['agent'] +
-            '\\n' + captured['cli_request']
+            captured['evidence'] + '\n' + captured['agent'] +
+            '\n' + captured['cli_request']
         )
         measurement = result['reader_payload_measurement']
         encoder = token_encoder('cl100k_base')
