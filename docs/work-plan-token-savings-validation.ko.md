@@ -181,7 +181,7 @@
 
 - `[x]` 사용자 질문별 분석에서 첫 턴 34,095 절약, 두 번째 질문 6,044 추가, 7회 누적 역전, 10회 누적 21,175 추가라는 관찰이 제기됐다.
 - `[x]` 연결군에 674자 문서 evidence가 한 번, 22,550자 호스트 스킬/환경 문맥이 기록됐다는 단서가 공유됐다.
-- `[~]` scripts/analyze_codex_rollout.py가 Codex CLI rollout JSONL의 세션 누적 토큰을 턴별 차분으로 집계하고, 조건별 반복 실행의 중앙값·범위를 계산한다. 다만 실제 사용자 rollout 원본은 아직 확보·분석하지 않았다.
+- `[~]` scripts/analyze_codex_rollout.py와 전용 테스트 11개를 추가했다. per-response `last_token_usage` 우선, 누적 `total_token_usage` 중복 감지/구형 로그 보조, 필드 누락·실패 세션 제외, 개인정보 비노출을 다룬다. 분석기와 문서 요약 직렬화 보정은 GitHub Actions 6개 OS/Python 조합(Ubuntu·macOS·Windows × 3.11·3.13)에서 통과했다([run 46340334427](https://github.com/winter0123/tokensaver-docs/actions/runs/46340334427)). 실제 사용자 rollout 원본은 아직 확보·분석하지 않았다.
 - `[ ]` 호스트가 추가한 문맥과 TokenSaver가 추가한 문맥의 책임을 분리한 결과가 없다.
 
 ### 롤아웃 로그 분석기 사용법
@@ -293,7 +293,7 @@
 - scripts/analyze_codex_rollout.py와 tests/test_codex_rollout.py를 추가했다. 누적 토큰 차분, 턴별 사용량, 조건별 반복 통계, 로그 오류/중단 구분을 지원한다.
 - 보고서에는 원문 프롬프트·응답·로컬 경로·도구 인수를 넣지 않는다. 집계 토큰의 구성요소별 정확한 분해는 불가능하다고 명시하고, 로그에 남은 일부 문자열 길이만 보조지표로 기록한다.
 - 이 변경은 실제 A~D 실행 결과가 아니다. 사용자의 Codex CLI/데스크톱 세션 로그를 이 환경에서 직접 읽거나 실제 모델 대화를 실행할 수 없으므로 조건별 토큰 비용과 원인은 여전히 미측정이다.
-- 새 테스트 6개를 추가했지만, 이 브랜치 HEAD에는 GitHub Actions 체크가 아직 보고되지 않아 실행 결과는 미확인이다. 실제 Codex 호스트 실험도 수행하지 않았다.
+- Codex rollout 분석기 전용 테스트를 11개까지 확장했고, 핵심 분석기/요약 예산 변경은 GitHub Actions Ubuntu·macOS·Windows × Python 3.11·3.13의 6개 조합에서 통과했다. 결과: https://github.com/winter0123/tokensaver-docs/actions/runs/46340334427. 후속 Codex 훅 등록 테스트와 문서 커밋의 전체 매트릭스는 별도 실행 중이다. 실제 Codex 호스트 실험 및 조건 A~D 원시 로그 분석은 여전히 미실행이다.
 - 다음 작업은 깨끗한 설정으로 A~D 각각 새 대화 3회 이상을 실행하고, 동일 모델·effort·문서·질문 및 설치/훅 신뢰 상태를 기록한 뒤 redacted JSON 결과를 비교하는 것이다.
 
 ### 2026-11-30 — 기준선 기록
