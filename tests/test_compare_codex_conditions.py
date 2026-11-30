@@ -114,7 +114,7 @@ class CodexConditionComparisonTests(unittest.TestCase):
     def test_rejects_a_turn_without_three_total_token_measurements(self):
         reports = {c: make_report(c, 1000) for c in "ABCD"}
         reports["C"]["summary"]["per_turn"][4]["usage"]["total_tokens"]["count"] = 2
-        with self.assertRaisesRegex(ValueError, "lacks total-token usage"):
+        with self.assertRaisesRegex(ValueError, "turn 5 total_tokens usage"):
             build_comparison(reports)
 
     def test_rejects_sessions_missing_required_input_usage(self):

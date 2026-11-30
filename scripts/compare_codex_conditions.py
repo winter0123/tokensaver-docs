@@ -36,6 +36,8 @@ def validate_report(report, condition, expected_turns):
         raise ValueError(f"Condition {condition}: report is incomplete.")
     if report.get("errors") or report.get("invalid_run_count"):
         raise ValueError(f"Condition {condition}: invalid rollout files are present.")
+    if report.get("run_count") != len(runs) or summary.get("eligible_run_count") != len(runs):
+        raise ValueError(f"Condition {condition}: report session counts are inconsistent.")
     if (not summary.get("minimum_independent_runs_met")
             or summary.get("eligible_run_count", 0) < 3
             or len(runs) < 3
@@ -80,8 +82,6 @@ def validate_report(report, condition, expected_turns):
         raise ValueError(f"Condition {condition}: sessions used different models.")
     if len(cli_versions) != 1:
         raise ValueError(f"Condition {condition}: sessions used different CLI versions.")
-    if report.get("run_count") != len(runs) or summary.get("eligible_run_count") != len(runs):
-        raise ValueError(f"Condition {condition}: report session counts are inconsistent.")
     for metric in ("total_tokens", "input_tokens"):
         values = summary.get(metric)
         if (not isinstance(values, dict) or values.get("count") != len(runs)
