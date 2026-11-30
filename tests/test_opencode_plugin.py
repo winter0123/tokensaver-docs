@@ -13,13 +13,16 @@ class OpenCodePluginTests(unittest.TestCase):
         script = r"""
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 const {documentQuestionSources} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
-const path = '/tmp/내 계약서.pdf';
+const path = join(tmpdir(), '내 계약서.pdf');
+const other = join(tmpdir(), 'other.pdf');
 assert.deepEqual(documentQuestionSources('위약금은 얼마야?', [{url: pathToFileURL(path).href}]), [path]);
 assert.deepEqual(documentQuestionSources('그럼 첫 달에는?', [], [path]), [path]);
 assert.deepEqual(documentQuestionSources('오늘 할 일은?', [], [path]), []);
 assert.deepEqual(documentQuestionSources('표지 수정해줘', [{path}]), []);
-assert.deepEqual(documentQuestionSources('가격 비교해줘', [{path}, {path:'/tmp/other.pdf'}]), [path, '/tmp/other.pdf']);
+assert.deepEqual(documentQuestionSources('가격 비교해줘', [{path}, {path:other}]), [path, other]);
 assert.deepEqual(documentQuestionSources('가격은?', [{url:'https://example.com/file.pdf'}]), []);
 const {default: plugin} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
 const session = new Map();
