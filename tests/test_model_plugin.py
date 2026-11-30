@@ -33,6 +33,7 @@ class ModelPluginTests(unittest.TestCase):
         binary.write_text('#!' + sys.executable + '''
 import json, os, sys
 args=sys.argv[1:]
+with open('cli-calls.jsonl','a') as stream: stream.write(json.dumps(args)+'\\n')
 result={"status":"setup_required","question":"Choose a model","args":args}
 if args and args[0]=='setup-model':
     if '--defer' in args:
@@ -185,6 +186,56 @@ console.log(JSON.stringify({original,modelInput}));
         self.assertNotIn('UNIQUE_ORIGINAL_TAIL_', report['modelInput'])
         self.assertNotIn('<file name=', report['modelInput'])
         self.assertIn('Local document evidence', report['modelInput'])
+
+    def test_v2_same_session_follow_up_reuses_source_without_replaying_original(self):
+        output = self.run_v2_plugin("""
+await fixtureFs.writeFile('policy.md',
+  '# Refund policy\\nDeadline is seven days.\\nException: custom orders are excluded.\\n');
+const original = 'What is the refund deadline?\\n\\n' +
+  '<file name="policy.md">\\n# Refund policy\\nDeadline is seven days.\\n' +
+  'Exception: custom orders are excluded.\\n</file>';
+const first = {text:original,files:[]};
+await promptHook({sessionID:'same',messageID:'1',prompt:first});
+assert.ok(first.text.includes('Local document evidence'));
+assert.ok(!first.text.includes('<file name='));
+assert.ok(!first.text.includes('custom orders are excluded.'));
+
+const followUp = {text:'What about the exception?',files:[]};
+await promptHook({sessionID:'same',messageID:'2',prompt:followUp});
+assert.equal(followUp.text,'What about the exception?');
+assert.ok(!followUp.text.includes('Deadline is seven days'));
+const guidance={sessionID:'same',system:[]};
+await contextHook(guidance);
+const instruction=guidance.system.map(item=>item.text).join(' ');
+assert.match(instruction,/tokensaver_docs_context/);
+assert.match(instruction,/policy.md/);
+
+const contextTool=tools.get('tokensaver_docs_context');
+const result=JSON.parse((await contextTool.execute({source:'policy.md',query:'exception'},{sessionID:'same'})).content);
+assert.equal(result.status,'ready');
+
+const newSession={text:'What about the exception?',files:[]};
+await promptHook({sessionID:'different',messageID:'1',prompt:newSession});
+const isolated={sessionID:'different',system:[]};
+await contextHook(isolated);
+assert.equal(isolated.system.length,0);
+
+const unrelated={text:'What is the weather?',files:[]};
+await promptHook({sessionID:'same',messageID:'3',prompt:unrelated});
+const reset={sessionID:'same',system:[]};
+await contextHook(reset);
+assert.equal(reset.system.length,0);
+
+const calls=(await fixtureFs.readFile('cli-calls.jsonl','utf8')).trim().split('\\n').map(JSON.parse);
+assert.equal(calls.filter(args=>args[0]==='context').length,2);
+assert.equal(calls.filter(args=>args[0]==='prepare').length,0);
+console.log(JSON.stringify({first:first.text,followUp:followUp.text,instruction}));
+""")
+        report = json.loads(output.strip().splitlines()[-1])
+        self.assertNotIn('<file name=', report['followUp'])
+        self.assertNotIn('Deadline is seven days', report['followUp'])
+        self.assertIn('tokensaver_docs_context', report['instruction'])
+        self.assertIn('policy.md', report['instruction'])
 
     def test_v2_research_routes_natural_prompts_and_skips_unnecessary_sync(self):
         self.run_v2_plugin('''
