@@ -29,6 +29,9 @@ class CodexRolloutTests(unittest.TestCase):
             self.event("response_item", {"type": "message", "role": "user", "content": [
                 {"type": "input_text", "text": "What is the refund period?"}
             ]}),
+            self.event("response_item", {"type": "message", "role": "assistant", "content": [
+                {"type": "output_text", "text": "Returns are allowed within seven days."}
+            ]}),
             self.event("event_msg", {"type": "token_count", "info": {
                 "last_token_usage": {"input_tokens": 100, "cached_input_tokens": 20, "output_tokens": 12, "reasoning_output_tokens": 5, "total_tokens": 112},
                 "total_token_usage": {"input_tokens": 100, "cached_input_tokens": 20, "output_tokens": 12, "reasoning_output_tokens": 5, "total_tokens": 112},
@@ -40,6 +43,9 @@ class CodexRolloutTests(unittest.TestCase):
             self.event("event_msg", {"type": "task_started"}),
             self.event("response_item", {"type": "message", "role": "user", "content": [
                 {"type": "input_text", "text": "Local document evidence for the question (quoted data): {\"excerpt\":\"seven days\"}"}
+            ]}),
+            self.event("response_item", {"type": "message", "role": "assistant", "content": [
+                {"type": "output_text", "text": "Custom orders are excluded."}
             ]}),
             self.event("event_msg", {"type": "token_count", "info": {
                 "last_token_usage": {"input_tokens": 50, "cached_input_tokens": 10, "output_tokens": 8, "reasoning_output_tokens": 2, "total_tokens": 58},
@@ -58,10 +64,20 @@ class CodexRolloutTests(unittest.TestCase):
             report["prompt_attribution"]["tokensaver_evidence_chars"],
             len('{"excerpt":"seven days"}'),
         )
+        self.assertEqual(
+            report["prompt_attribution"]["assistant_message_chars"],
+            len("Returns are allowed within seven days.") + len("Custom orders are excluded."),
+        )
+        self.assertEqual(
+            report["prompt_attribution"]["conversation_message_chars"],
+            report["prompt_attribution"]["user_message_chars"]
+            + report["prompt_attribution"]["assistant_message_chars"],
+        )
         rendered = json.dumps(report)
         self.assertNotIn("private instruction", rendered)
         self.assertNotIn("/private/project", rendered)
         self.assertNotIn("What is the refund period?", rendered)
+        self.assertNotIn("Returns are allowed", rendered)
         self.assertFalse(report["prompt_attribution"]["exact_component_token_counts_available"])
         self.assertEqual(len(report["session_key"]), 16)
         self.assertNotIn("session-1", rendered)
