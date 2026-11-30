@@ -187,6 +187,8 @@ again after changing the hook command. Do not count registration alone as an
 automatic document-processing success.
 
 
+In Codex, a focused follow-up such as “What about the exception?” can reuse the most recently named document version in the same session for up to 24 hours. The hook stores only a hashed session key, project-relative source path and pinned archive version; unrelated prompts and other sessions do not inherit it. In a new chat, use `knowledge search` because session continuity does not cross chats.
+
 For example, ask “Look up the refund policy and summarize it in this project.”
 The archive preserves plain-text (`.txt`) originals and creates separate Markdown copies for search. A citation links to the submitted file. For agent-authored material, check important claims against the underlying source.
 
