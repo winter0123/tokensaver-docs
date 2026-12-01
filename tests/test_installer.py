@@ -58,7 +58,8 @@ class InstallerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);bundle=self.make_claude_bundle(root)
             catalog=root/'installed/marketplace/.claude-plugin/marketplace.json'
-            for old in (None, '{"previous":"user catalog"}'):
+            valid_previous = json.dumps({'plugins':[{'name':'user-plugin','source':'./plugins/user'}]})
+            for old in (None, valid_previous):
                 if old is not None:
                     catalog.parent.mkdir(parents=True,exist_ok=True)
                     catalog.write_text(old)
