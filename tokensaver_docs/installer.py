@@ -32,6 +32,37 @@ def verify_bundle(bundle):
     return checks
 
 
+def _marketplace_catalog(bundle_catalog, previous, agent, identity):
+    template = json.loads(bundle_catalog)
+    if not isinstance(template, dict) or not isinstance(template.get('plugins'), list):
+        raise ValueError('배포 패키지의 마켓플레이스 설정이 올바르지 않습니다.')
+    bundled_plugin = next((item for item in template['plugins']
+                           if isinstance(item, dict) and item.get('name') == 'tokensaver-docs'), None)
+    if bundled_plugin is None:
+        raise ValueError('배포 패키지에 TokenSaver Docs 플러그인 항목이 없습니다.')
+
+    if previous is None:
+        data = template
+        plugin = bundled_plugin
+    else:
+        data = json.loads(previous)
+        if (not isinstance(data, dict) or data.get('name') != template.get('name')
+                or not isinstance(data.get('plugins'), list)):
+            raise ValueError('기존 마켓플레이스 설정을 안전하게 갱신할 수 없습니다.')
+        existing = [item for item in data['plugins']
+                    if isinstance(item, dict) and item.get('name') == 'tokensaver-docs']
+        plugin = dict(bundled_plugin)
+        for item in existing:
+            plugin.update(item)
+        data['plugins'] = [item for item in data['plugins']
+                           if not (isinstance(item, dict) and item.get('name') == 'tokensaver-docs')]
+        data['plugins'].append(plugin)
+
+    plugin['source'] = ('./plugins/' + identity if agent == 'claude'
+                        else {'source': 'local', 'path': './plugins/' + identity})
+    return json.dumps(data)
+
+
 def install_bundle(bundle, agent, *, destination=None, config_dir=None, register=True, expected_version=None):
     bundle=Path(bundle).resolve();checks=verify_bundle(bundle)
     metadata=json.loads((bundle/'platform.json').read_text())
@@ -71,9 +102,8 @@ def install_bundle(bundle, agent, *, destination=None, config_dir=None, register
             catalog=marketplace/relative
             if marketplace.is_symlink() or catalog.parent.is_symlink() or catalog.is_symlink():raise ValueError('마켓 경로가 올바르지 않습니다.')
             previous=catalog.read_text() if catalog.exists() else None
-            data=json.loads((target/relative).read_text())
-            data['plugins'][0]['source']='./plugins/'+identity if agent=='claude' else {'source':'local','path':'./plugins/'+identity}
-            atomic_write(catalog,json.dumps(data))
+            data=_marketplace_catalog((target/relative).read_text(),previous,agent,identity)
+            atomic_write(catalog,data)
             try:
                 subprocess.run([agent,'plugin','marketplace','add',str(marketplace)],check=True)
                 if agent=='claude':
