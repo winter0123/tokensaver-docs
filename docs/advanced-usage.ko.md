@@ -211,10 +211,13 @@ v2는 프로젝트가 켜진 경우 파일 저장과 작업 종료 이벤트로 
 사실만으로 문서 자동 처리를 성공 판정하지 않습니다.
 
 Codex 등록 상태는 `codex plugin marketplace list`로 마켓플레이스 경로를,
-`codex plugin list --json`으로 설치·활성화 상태를 확인합니다. Codex 앱에서는
-`/plugins`에서 플러그인 상태를, `/hooks`에서 `UserPromptSubmit`과 `Stop`
-이벤트의 TokenSaver 명령을 검토하고 신뢰·활성화합니다. CLI 명령은 등록을 수행하지만
-프로젝트 신뢰와 훅 검토를 대신하지 않습니다.
+`codex plugin list --json`으로 설치·활성화 상태를 확인합니다. Codex 앱의 `/plugins`에서
+TokenSaver Docs가 설치됐는지 확인하고 비활성화 상태라면 선택 후 Space로 활성화합니다.
+그 다음 `/hooks`에서 `UserPromptSubmit`과 `Stop`의 TokenSaver 훅 정의를 검토하고
+신뢰합니다. 플러그인 설치·활성화만으로 플러그인에 포함된 훅이 자동 신뢰되지는 않으며,
+플러그인 훅도 일반 비관리 훅과 같은 검토·신뢰 절차를 거칩니다. 훅 스크립트가 업데이트되면
+다시 검토해야 할 수 있습니다. CLI 명령은 설치·등록을 수행하지만 프로젝트 신뢰와 훅
+검토를 대신하지 않습니다.
 
 Codex의 `UserPromptSubmit` 입력에는 문자열 `prompt`와 세션·프로젝트 정보가
 포함되지만 별도 파일 첨부 목록이나 첨부 경로 필드는 없습니다. `transcript_path`는
