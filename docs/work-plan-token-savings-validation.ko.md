@@ -167,8 +167,8 @@
 
 - `[~]` OpenCode 소스 훅 테스트에서 후속 질문은 `prepare` 재호출 없이 `context` 검색을 호출한다. 같은 문서 질문의 재검색 호출 수와 실제 모델 답변 품질·토큰 비용은 실제 호스트에서 계측해야 한다.
 - `[~]` OpenCode 소스 훅 테스트에서는 첫 질문에서 원문 첨부가 bounded evidence로 한 번 교체되고, 같은 세션 후속 질문에는 원문/이전 발췌를 다시 첨부하지 않고 기존 source를 검색하도록 연결한다. 다른 세션·무관한 질문은 source 연결을 상속하지 않는다. 실제 호스트 request trace와 3회 반복 비용은 미측정이다.
-- `[ ]` 새 대화에서 기존 archive를 찾는다. 원본 재변환 없이 짧은 근거가 만들어지는지 확인한다.
-- `[ ]` 원본 파일을 이동하고 후속 질문을 한다. archive의 출처 경로·인용 줄·파일 식별이 계속 맞는지 확인한다.
+- `[~]` OpenCode U5 경로는 새 session ID에서 `tokensaver_docs_search_research`로 기존 archive를 검색하는 코드와 `test_v2_research_capture_and_fresh_chat_search_use_archive_tools`가 있다. 실제 OpenCode 호스트에서 새 대화의 모델 답변 정확도·원본 재변환 0회는 미검증이다.
+- `[~]` Codex 동일 세션은 원본 파일 이동 후에도 이전 archive version을 참조하는 경로와 `test_same_session_follow_up_uses_archive_after_original_is_moved`가 있다. 실제 Codex 호스트에서 출처 경로·인용 표시가 유지되는지는 미검증이다.
 - `[ ]` 짧은 문서에서는 Markdown 전문 payload와 검색 발췌 payload를 실제 동일 토크나이저로 비교한다. 출처/메타데이터/호스트 안내를 포함한 최종 JSON 바이트도 잰다.
 - `[ ]` 긴 문서와 이미지 포함 문서는 생성된 파일 크기뿐 아니라 모델에게 실제 전달된 input/output/cache/reasoning 토큰을 질문별로 기록한다.
 
@@ -216,11 +216,11 @@
 ### 남은 작업
 
 - `[~]` OpenCode 일반 문서 질의는 기본 local context 경로만 선택하는 source-hook 테스트가 있다. 실제 새 사용자/기본 설정에서 일반 PDF·Markdown 질의의 모델 선택 UI·원격 모델 호출이 0회인지 Codex/OpenCode 양 호스트에서 확인해야 한다.
-- `[ ]` 이미지 모델 미지원/실패 흐름에서 실제 UI로 `모델 변경`과 `[이미지]`+경로 저장 선택을 노출한다. 선택을 중복 질문하지 않고 다음 요청까지 설정이 정확히 적용되는지 확인한다.
+- `[~]` OpenCode 코드 경로는 `model_incompatible` 응답 뒤 `모델 바꾸기` 또는 `save-path`를 native question UI로 표시하고, 완료된 선택을 같은 변환 요청에 이어 적용한다. 관련 UI answer/state 처리 테스트가 있다. 실제 OpenCode 호스트에서 UI 표시·다음 요청 적용·실패 시 재질문 여부는 미검증이다.
 - `[~]` 코드 회귀 테스트: 같은 이미지의 반복 검색은 image provider를 재호출하지 않고, 연결 이미지의 바이트가 바뀌면 과거 설명을 evidence로 재사용하지 않으며 다음 명시적 `prepare` 요청에서 새 해시의 이미지를 한 번 재분석한다. 실제 호스트 UI에서 반복 질문/재분석 횟수를 관측하는 검증은 남아 있다.
 - `[ ]` 별도 reader를 쓰지 않는 로컬 검색 기준군과 reader 사용군을 같은 문서·질문·호스트에서 비교한다. 비용은 `reader input + reader output + main model input + main model output + reasoning + cache`로 보고한다.
 - `[ ]` reader가 필수 예외/조건을 골라내는 정답률도 검수한다. 토큰 감소가 오류 증가와 맞바뀌면 통과시키지 않는다.
-- `[ ]` 자연어로 한 번만 모델을 바꾸는 요청과 “앞으로 기본값을 바꿔” 요청을 구분하고, 다음 전환에서 각각 일회성/영구 설정이 반영되는지 확인한다.
+- `[~]` `model_setup.select_model`은 일회성 선택을 저장하지 않고, 기본값 저장은 별도 확인을 요구한다. OpenCode UI는 `이번에만 허용`과 지속 동의를 구분하며 `workflow_preferences`에 영구 설정을 저장하는 코드·회귀 테스트가 있다. 실제 호스트의 자연어 지시가 정확히 일회성/영구 동작으로 이어지는지는 미검증이다.
 
 ### 완료 기준
 
