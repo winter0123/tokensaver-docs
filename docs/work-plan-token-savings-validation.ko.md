@@ -353,6 +353,16 @@
 - `[~]` OpenCode 같은 세션 후속 질문의 source 재사용과 새 대화 archive 검색 경로 테스트가 통과했다. 실제 호스트의 1/3/10턴 누적 비용과 이동/수정된 원본 흐름은 미측정이다.
 - `[~]` 코드 테스트는 장문 Markdown, 텍스트 PDF 2개, PDF+Markdown, 복수 Markdown, 표/예외, 연결 이미지 변경을 포함한다. 실제 호스트 종단 비교는 미측정이다.
 
+### Codex 실제 호스트 smoke test — 사용자 PC에서 수행
+
+- `[ ]` 최신 `tokensaver-docs-feature-release-preview` 아티팩트에서 본인 Mac CPU에 맞는 통합 ZIP을 내려받고 압축을 푼다. macOS 설치 스크립트 `sh install.command`를 실행하고 Codex를 선택한다(선택 번호 2). Codex CLI가 설치돼 있지 않으면 먼저 Codex CLI를 설치한다.
+- `[ ]` 설치 직후 터미널에서 `codex --version`, `codex plugin marketplace list`, `codex plugin list --json`을 실행해 CLI 버전·등록된 marketplace·TokenSaver의 installed/enabled 상태를 기록한다.
+- `[ ]` Codex를 재시작하고 프로젝트를 연다. `/plugins`에서 TokenSaver Docs가 enabled인지 확인한다. 비활성 상태면 선택 후 Space로 활성화한다. `/hooks`에서 플러그인 번들의 `UserPromptSubmit` 훅을 검토·신뢰한다.
+- `[ ]` 새 대화에서 아래 명시 경로 질문을 실행한다: `docs/advanced-usage.ko.md에서 UserPromptSubmit 입력에 파일 첨부 경로가 없을 때의 제한과 우회 방법을 요약해줘.` 답변에 “명시적 프로젝트 상대경로 또는 TokenSaver 문서 도구”가 포함되는지, 관련 출처 문맥이 누락되지 않는지 확인한다.
+- `[ ]` 같은 대화의 후속 질문 `그럼 다음 문서 질문에서는 파일 경로를 어떻게 지정해야 해?`를 실행해 세션 문서 연결이 유지되는지 확인한다. 새 대화를 열면 세션 연결을 상속하지 않는 점도 별도 확인한다.
+- `[ ]` 기록할 항목: OS/CPU, Codex CLI 버전, plugin list의 TokenSaver 항목, `/plugins` enabled 상태, `/hooks` trust 상태, 첫 질문과 후속 질문의 답변 정확도, 실패/수동 개입 여부. API key·토큰·개인 경로는 결과 공유 전에 제거한다.
+- 이 테스트는 명시 경로가 포함된 Codex 훅 흐름만 검증한다. 경로가 없는 첨부의 자동 발견은 현재 `UserPromptSubmit` 스키마에서 지원하지 않으므로 이 테스트의 통과 기준에 포함하지 않는다.
+
 ### 단계 D — 모델/이미지/플랫폼
 
 - `[~]` 모델 선택/동의 범위, 비전 미지원 fallback, save-path, 이미지 캐시 재사용·해시 변경 재분석, Reader payload 추정 테스트가 통과했다. 실제 UI와 reader+주 모델 청구량 합산 비교는 미측정이다.
