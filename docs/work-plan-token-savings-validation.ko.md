@@ -82,7 +82,7 @@
 
 | ID | 실제 행동 | 현재 자동화 근거 | 상태 |
 |---|---|---|---|
-| U1 | 파일 첨부 후 사실 질문 | OpenCode 첨부 처리 테스트, Codex 경로 훅 테스트 | `[~]` 실제 호스트 모델 요청/응답 확인 필요 |
+| U1 | 파일 첨부 후 사실 질문 | OpenCode 첨부 처리 테스트, Codex 프로젝트 경로 훅 테스트 | `[~]` 실제 호스트 응답 미확인; Codex 훅에 첨부목록 필드가 없어 프롬프트에 경로가 없는 첨부는 훅만으로 자동 식별 불가 |
 | U2 | 두 문서를 비교하고 공통점·차이점·예외 질문 | 복수 Markdown, PDF 2개, PDF+Markdown 및 DOCX+Markdown Codex 복수 경로 근거 테스트 | `[~]` 실제 모델 비교 정확도 미검증 |
 | U3 | 파일명을 다시 말하지 않고 “그럼 부가세/예외는?” 후속 질문 | Codex 세션에서 최대 4개 직접 지정 문서의 보관 버전을 24시간 고정하고 동일 세션 후속 질문에 재사용 | `[~]` 실제 호스트 세션의 근거 누락/중복 및 토큰 미검증 |
 | U4 | 전체 요약 | Python의 섹션별 근거·예산 초과·`next` 테스트와 OpenCode의 `truncated/next` 후속 bounded read 테스트 | `[~]` 실제 모델 답변이 모든 주요 섹션·예외를 반영하는지 미검증 |
@@ -121,7 +121,7 @@
 - U5: 기존 조사 초안·원본 인용·새 대화 검색 및 늦게 도착한 근거 업데이트 테스트를 유지한다. 실제 모델이 만든 보고서와 새 Codex 대화의 종단 흐름은 미검증이다.
 - U6: Codex 직접 경로 훅에서 영어 `fix/correct/revise/replace/update/modify/change/polish/improve/add/append/insert/remove`와 한국어 수정·편집·추가·삽입 표현을 읽기 질문과 구분해 편집 요청에는 문서 근거를 주입하지 않는 테스트를 추가했다.
 - 검증: 커밋 `2df5fa7`의 GitHub Actions는 Ubuntu·macOS·Windows × Python 3.11·3.13 전 조합 통과. 전체 321개 테스트 중 50개는 빌드된 OpenCode 플러그인 등 환경 조건 때문에 skip, 나머지 271개 통과. https://github.com/winter0123/tokensaver-docs/actions/runs/46344159179
-- 남은 부분: 실제 Codex/OpenCode 모델 응답 품질과 도구 선택, 파일명 없는 첨부 첫 질문, 새 대화 U5, 3회 반복 실사용은 미측정이다.
+- 남은 부분: 실제 Codex/OpenCode 모델 응답 품질과 도구 선택, 새 대화 U5, 3회 반복 실사용은 미측정이다. Codex의 파일명·경로가 프롬프트에 없는 첨부는 현재 `UserPromptSubmit` 입력 스키마에 첨부목록 필드가 없어 이 훅 경로로 자동 발견할 수 없으며, 명시적 경로 또는 별도 문서 도구를 사용해야 한다.
 
 ## 3. 첫 원문이 모델에 전달되는 시점
 
@@ -568,3 +568,11 @@
 - 최종 코드·테스트 HEAD `bf6db498a8903a86405eac0ae6d49c6b7a82c67f`의 전체 테스트 run `46550257861`: Ubuntu·macOS·Windows × Python 3.11·3.13 총 6개 조합 모두 통과. [Tests](https://github.com/winter0123/tokensaver-docs/actions/runs/46550257861)
 - 설치기 소스 커밋 `2efa082d5847bf87c8949fbd7dfcf07b5e83081b`의 네이티브 번들 run `46549284911`: macOS ARM64·Intel, Windows x64 빌드, 각 번들 smoke test, OpenCode 준비·읽기 리다이렉션 및 통합 아카이브 조립 모두 통과. 이후 `bf6db49`까지의 차이는 테스트 코드만 포함한다. [Feature branch plugin bundle validation](https://github.com/winter0123/tokensaver-docs/actions/runs/46549284911)
 - 이 테스트는 자동화된 로컬 근거 경로의 회귀 검증이다. 실제 Codex 호스트에서의 훅 승인·실제 모델의 비교 답변 정확도는 아직 확인하지 않았다.
+
+### 2026-12-01 — Codex 훅 API 기반 설치 확인 절차 및 첨부 경로 한계
+
+- 현재 Codex CLI 공식 참조에서 `codex plugin marketplace list`, `codex plugin list --json`, `codex plugin marketplace add`, `codex plugin add` 명령을 확인했다. 앱 UI의 `/plugins`는 설치 상태, `/hooks`는 각 이벤트의 non-managed hook 검토·신뢰·활성화에 사용한다.
+- `UserPromptSubmit` 훅 입력 스키마에는 `prompt`, `cwd`, `session_id` 등은 있지만 별도 첨부 목록이나 첨부 경로 필드는 없다. `transcript_path`는 있을 수 있으나 transcript 형식은 안정된 API가 아니므로 첨부 자동 검색에 의존하지 않는다.
+- 따라서 프롬프트 텍스트에 경로가 없는 Codex 첨부는 현재 프로젝트 경로 훅만으로 자동 식별할 수 없다. 명시적 프로젝트 상대경로 또는 TokenSaver 문서 도구를 사용하는 경로만 지원 범위로 기록한다.
+- 근거: [Codex CLI reference](https://learn.chatgpt.com/docs/cli/reference), [Codex Hooks input/output](https://learn.chatgpt.com/docs/hooks), [UserPromptSubmit JSON schema](https://github.com/openai/codex/blob/main/codex-rs/hooks/schema/generated/user-prompt-submit.command.input.schema.json).
+- 실제 Codex 앱에서 설치·프로젝트 신뢰·`/hooks` 승인 후 새 대화로 동작하는 것은 여전히 사용자 호스트 검증이 필요하다.
