@@ -541,3 +541,13 @@
 
 
 - A~D 비교기는 이제 각 개별 세션의 모델 메타데이터가 정확히 하나의 모델을 가리키는지도 검사한다. 같은 실행 안에서 모델을 전환한 세션은 다른 조건과 동일 모델 비교를 보장할 수 없으므로 거부한다. 관련 회귀 테스트 `test_rejects_a_session_that_switched_models_mid_run`를 추가했다.
+
+
+### 2026-12-01 — 최신 비교기·OpenCode 메모리 변경의 CI 최종 확인
+
+- 최신 소스 기준 HEAD: `9089c7d26dbbcae2f09b4a7de5c7e2b95628f8e9`.
+- 전체 자동화 테스트 run `46540292304`: Ubuntu·macOS·Windows × Python 3.11·3.13 총 6개 조합 모두 통과.
+- 네이티브 번들 run `46540292374`: macOS ARM64, macOS Intel, Windows x64 빌드 및 각 번들 실행 smoke test, OpenCode 준비·읽기 리다이렉션, 통합 릴리스 아카이브 검증까지 모두 통과.
+- CI preview artifacts: 플랫폼별 3개 에이전트 ZIP과 통합 release preview artifact 생성. 이는 공개 릴리스나 사용자 PC 설치 검증이 아니다.
+- 실제 Codex/OpenCode/Claude Code 설치·호스트 등록·새 세션 질의, 실제 모델 답변 정확도, A~D/E 조건별 반복 토큰 측정, OpenCode 1/3/10턴 계측은 미완료로 유지한다. CI 통과를 실제 호스트 사용 검증 또는 토큰 절감 성과로 간주하지 않는다.
+- Actions: [Tests 46540292304](https://github.com/winter0123/tokensaver-docs/actions/runs/46540292304), [Feature branch plugin bundle validation 46540292374](https://github.com/winter0123/tokensaver-docs/actions/runs/46540292374).
