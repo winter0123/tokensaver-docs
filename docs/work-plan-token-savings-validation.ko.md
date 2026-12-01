@@ -583,3 +583,10 @@
 - 플러그인에 번들된 훅도 일반 비관리 훅과 같은 trust-review 절차를 거친다. 설치·활성화 성공이나 훅 설정 파일의 존재만으로 실행 가능하다고 판정하지 않는다. 플러그인 업데이트로 훅 스크립트가 바뀌면 다시 검토해야 할 수 있다.
 - 참고: [Codex developer commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli), [Codex Hooks — plugin-bundled hooks and trust review](https://learn.chatgpt.com/docs/hooks), [Plugin packaging](https://developers.openai.com/plugins/build/plugins).
 - 실제 환경에서 플러그인이 enabled 상태인지, /hooks 검토·신뢰가 완료되는지, UserPromptSubmit/Stop이 새 대화에서 실행되는지는 사용자 Codex 호스트에서 확인해야 한다.
+
+### 2026-12-01 — Codex 번들 훅과 프로젝트 훅의 이벤트 차이
+
+- 패키징 코드(`scripts/package_plugins.py`)를 재확인했다. Codex marketplace 플러그인 번들 `hooks/hooks.json`에는 `UserPromptSubmit`만 포함된다.
+- 별도 프로젝트 설정을 활성화하는 `knowledge enable --codex-project-hooks` 경로는 `.codex/hooks.json`에 `UserPromptSubmit`과 `Stop` 두 이벤트를 등록한다. 두 설치 경로의 이벤트 구성을 같다고 안내하지 않도록 고쳤다.
+- Codex 앱에서는 `/plugins`로 플러그인 설치·활성화, `/hooks`로 훅 정의 검토·신뢰를 각각 확인한다. 프로젝트 훅을 켰다면 프로젝트 `.codex/` 신뢰 여부도 별도 확인한다.
+- 소스 근거: `scripts/package_plugins.py`, `tokensaver_docs/knowledge.py::configure_project_hooks`; 공식 안내: [Codex Hooks](https://learn.chatgpt.com/docs/hooks), [Codex plugin packaging](https://developers.openai.com/plugins/build/plugins).
