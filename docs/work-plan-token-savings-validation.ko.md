@@ -576,3 +576,10 @@
 - 따라서 프롬프트 텍스트에 경로가 없는 Codex 첨부는 현재 프로젝트 경로 훅만으로 자동 식별할 수 없다. 명시적 프로젝트 상대경로 또는 TokenSaver 문서 도구를 사용하는 경로만 지원 범위로 기록한다.
 - 근거: [Codex CLI reference](https://learn.chatgpt.com/docs/cli/reference), [Codex Hooks input/output](https://learn.chatgpt.com/docs/hooks), [UserPromptSubmit JSON schema](https://github.com/openai/codex/blob/main/codex-rs/hooks/schema/generated/user-prompt-submit.command.input.schema.json).
 - 실제 Codex 앱에서 설치·프로젝트 신뢰·`/hooks` 승인 후 새 대화로 동작하는 것은 여전히 사용자 호스트 검증이 필요하다.
+
+### 2026-12-01 — Codex 플러그인 활성화와 훅 신뢰 분리
+
+- Codex 앱에서 /plugins는 플러그인의 설치·활성화 상태를 확인하는 곳이며, 비활성 플러그인은 선택 후 Space로 켠다. /hooks는 훅 정의 자체를 검토하고 신뢰하는 별도 단계다.
+- 플러그인에 번들된 훅도 일반 비관리 훅과 같은 trust-review 절차를 거친다. 설치·활성화 성공이나 훅 설정 파일의 존재만으로 실행 가능하다고 판정하지 않는다. 플러그인 업데이트로 훅 스크립트가 바뀌면 다시 검토해야 할 수 있다.
+- 참고: [Codex developer commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli), [Codex Hooks — plugin-bundled hooks and trust review](https://learn.chatgpt.com/docs/hooks), [Plugin packaging](https://developers.openai.com/plugins/build/plugins).
+- 실제 환경에서 플러그인이 enabled 상태인지, /hooks 검토·신뢰가 완료되는지, UserPromptSubmit/Stop이 새 대화에서 실행되는지는 사용자 Codex 호스트에서 확인해야 한다.
