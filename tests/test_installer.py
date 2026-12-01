@@ -129,6 +129,32 @@ class InstallerTests(unittest.TestCase):
                     install_bundle(bundle,'codex',destination=destination)
             self.assertEqual(catalog.read_text(encoding='utf-8'),original)
 
+    def test_codex_plugin_install_failure_restores_catalog_after_marketplace_add(self):
+        from unittest.mock import patch
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);bundle=self.make_codex_bundle(root);destination=root/'installed'
+            catalog=destination/'marketplace/.agents/plugins/marketplace.json'
+            catalog.parent.mkdir(parents=True)
+            original=json.dumps({
+                'name':'tokensaver-docs-marketplace',
+                'description':'keep marketplace metadata',
+                'plugins':[{'name':'other-plugin','source':{'source':'local','path':'./plugins/other'}}]
+            })
+            catalog.write_text(original,encoding='utf-8')
+            completed=subprocess.CompletedProcess([],0,'','')
+            failure=subprocess.CalledProcessError(1,['codex','plugin','add'])
+            with patch('tokensaver_docs.installer.subprocess.run',
+                       side_effect=[completed,failure]) as run:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    install_bundle(bundle,'codex',destination=destination)
+            self.assertEqual(run.call_count,2)
+            self.assertEqual(run.call_args_list[0].args[0][:4],
+                             ['codex','plugin','marketplace','add'])
+            self.assertEqual(run.call_args_list[1].args[0],
+                             ['codex','plugin','add','tokensaver-docs@tokensaver-docs-marketplace'])
+            self.assertEqual(catalog.read_text(encoding='utf-8'),original)
+
     def test_codex_registration_refuses_unrelated_marketplace_catalog(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp:
