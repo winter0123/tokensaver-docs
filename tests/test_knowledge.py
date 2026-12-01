@@ -222,8 +222,8 @@ class KnowledgeTests(unittest.TestCase):
         document.save(word)
         markdown = docs / 'vat-policy.md'
         markdown.write_text(
-            '# VAT policy\\nVAT is ten percent on standard goods.\\n'
-            'Exception: international orders are zero-rated.\\n', encoding='utf-8')
+            '# VAT policy\nVAT is ten percent on standard goods.\n'
+            'Exception: international orders are zero-rated.\n', encoding='utf-8')
         event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
         reply = hook({
             **event,
