@@ -551,3 +551,12 @@
 - CI preview artifacts: 플랫폼별 3개 에이전트 ZIP과 통합 release preview artifact 생성. 이는 공개 릴리스나 사용자 PC 설치 검증이 아니다.
 - 실제 Codex/OpenCode/Claude Code 설치·호스트 등록·새 세션 질의, 실제 모델 답변 정확도, A~D/E 조건별 반복 토큰 측정, OpenCode 1/3/10턴 계측은 미완료로 유지한다. CI 통과를 실제 호스트 사용 검증 또는 토큰 절감 성과로 간주하지 않는다.
 - Actions: [Tests 46540292304](https://github.com/winter0123/tokensaver-docs/actions/runs/46540292304), [Feature branch plugin bundle validation 46540292374](https://github.com/winter0123/tokensaver-docs/actions/runs/46540292374).
+
+### 2026-12-01 — Codex 마켓플레이스 등록 카탈로그 보존
+
+- Codex 플러그인 설치기가 재설치 때 마켓플레이스 카탈로그를 번들 템플릿으로 통째로 덮어쓰던 경로를 수정했다. 동일 마켓플레이스의 기존 상위 메타데이터와 다른 플러그인은 보존하고 TokenSaver Docs 항목의 설치 경로만 갱신한다.
+- 기존 카탈로그가 다른 마켓플레이스이거나 구조가 잘못된 경우 자동으로 덮어쓰지 않고 중단한다. 등록 명령 실패 시 변경 전 카탈로그를 복원한다.
+- 설치 회귀 테스트에 Codex 성공 등록·반복 설치 멱등성, 다른 플러그인/사용자 메타데이터 보존, 등록 실패 복구, 타 마켓플레이스 덮어쓰기 차단을 추가했다. Claude 등록 실패 롤백 fixture도 실제 마켓플레이스 구조를 사용하도록 정정했다.
+- 코드 커밋 `2efa082d5847bf87c8949fbd7dfcf07b5e83081b`의 전체 테스트 run `46549285107`은 Ubuntu·macOS·Windows × Python 3.11·3.13의 6개 조합 모두 통과했다. [Tests](https://github.com/winter0123/tokensaver-docs/actions/runs/46549285107)
+- 네이티브 번들/실행 파일 검증 run `46549284911`은 현재 진행 중이며 결과가 확정되면 이 기록을 갱신한다. [Feature branch plugin bundle validation](https://github.com/winter0123/tokensaver-docs/actions/runs/46549284911)
+- 한계: Codex CLI 명령은 모의 실행으로 설치기 로직만 검증했다. 실제 Codex CLI의 마켓 등록, 프로젝트 신뢰 선택, `/hooks`의 훅 승인 및 새 대화 질의는 실제 사용자 환경에서 별도로 확인해야 한다.
