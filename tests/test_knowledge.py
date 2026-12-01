@@ -178,9 +178,9 @@ class KnowledgeTests(unittest.TestCase):
             'prompt': 'docs/policy-a.md와 docs/policy-b.md의 예외를 비교해줘?',
         })
         evidence = reply['hookSpecificOutput']['additionalContext']
-        self.assertIn('refund-policy.docx.md', evidence)
-        self.assertIn('vat-policy.md', evidence)
+        self.assertIn('seven days', evidence)
         self.assertIn('custom orders are excluded', evidence)
+        self.assertIn('ten percent', evidence)
         self.assertIn('international orders are zero-rated', evidence)
         self.assertEqual(len(list(versions(self.store))), 2)
 
@@ -230,9 +230,9 @@ class KnowledgeTests(unittest.TestCase):
             'prompt': 'docs/refund-policy.docx와 docs/vat-policy.md의 예외를 비교해줘?',
         })
         evidence = reply['hookSpecificOutput']['additionalContext']
-        self.assertIn('seven days', evidence)
+        self.assertIn('refund-policy.docx.md', evidence)
+        self.assertIn('vat-policy.md', evidence)
         self.assertIn('custom orders are excluded', evidence)
-        self.assertIn('ten percent', evidence)
         self.assertIn('international orders are zero-rated', evidence)
         self.assertEqual(len(list(versions(self.store))), 2)
 
