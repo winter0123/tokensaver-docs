@@ -607,3 +607,11 @@
 - 두 번째 명령에서 예외가 발생해도 설치 전 마켓플레이스 카탈로그가 바이트 단위로 원상 복구되는지, 두 명령이 예상 순서와 인수로 호출되는지 확인한다.
 - 테스트 커밋 `fdf25a78d33c39eac2aea21bbefda3a7b6c1a133`의 Tests run `46551902491`에서 Ubuntu·macOS·Windows × Python 3.11·3.13 전 6개 조합 및 `pip check`가 모두 통과했다. [Tests](https://github.com/winter0123/tokensaver-docs/actions/runs/46551902491)
 - 이 수정은 테스트만 추가했으며 설치기 생산 코드는 앞서 네이티브 빌드·통합 아카이브 검증을 통과한 `2efa082`와 동일하다. 실제 Codex CLI 설치 및 앱에서의 trust/enable 동작은 별도 호스트 시험으로 남는다.
+
+### 2026-12-01 — Codex 호스트 검증 절차와 최신 HEAD CI
+
+- 최신 HEAD `8f71049ca2d05fdc7794edb92f3370f25a5714f3`의 Tests run `46552675504`에서 Ubuntu·macOS·Windows × Python 3.11·3.13 전 6개 조합이 모두 통과했다. [Tests](https://github.com/winter0123/tokensaver-docs/actions/runs/46552675504)
+- 동일 생산 코드(테스트·문서만 후속 변경)의 네이티브 빌드 run `46551902489`에서는 macOS ARM64와 Windows x64 아티팩트가 생성됐고, macOS Intel job은 마지막 OpenCode 통합 검증을 수행 중이다. [Bundle validation](https://github.com/winter0123/tokensaver-docs/actions/runs/46551902489)
+- 현재 생성 아티팩트: `tokensaver-docs-plugins-macOS-ARM64` (ID `15442405038`), `tokensaver-docs-plugins-Windows-X64` (ID `15442515625`). Intel 아티팩트와 통합 미리보기는 해당 run 완료 후 확인한다.
+- 이미 완료된 네이티브 run `46549284911`은 동일한 설치기 생산 코드의 세 플랫폼 빌드와 통합 아카이브 검증을 모두 통과했고, `tokensaver-docs-feature-release-preview` (ID `15441440880`, 2026-12-08 만료)가 생성됐다. 이 미리보기는 이후 테스트/문서 전용 변경 이전의 바이너리이지만, 설치기 생산 코드는 동일하다.
+- 사용자 Codex 호스트 검증 순서와 예상 검증 문구를 위의 `Codex 실제 호스트 smoke test` 절에 추가했다. 실제 설치·플러그인 활성화·훅 신뢰·첫 요청/후속 요청은 여전히 실행 결과를 받아야 완료 처리할 수 있다.
