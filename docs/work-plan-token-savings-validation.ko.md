@@ -558,7 +558,7 @@
 - 기존 카탈로그가 다른 마켓플레이스이거나 구조가 잘못된 경우 자동으로 덮어쓰지 않고 중단한다. 등록 명령 실패 시 변경 전 카탈로그를 복원한다.
 - 설치 회귀 테스트에 Codex 성공 등록·반복 설치 멱등성, 다른 플러그인/사용자 메타데이터 보존, 등록 실패 복구, 타 마켓플레이스 덮어쓰기 차단을 추가했다. Claude 등록 실패 롤백 fixture도 실제 마켓플레이스 구조를 사용하도록 정정했다.
 - 코드 커밋 `2efa082d5847bf87c8949fbd7dfcf07b5e83081b`의 전체 테스트 run `46549285107`은 Ubuntu·macOS·Windows × Python 3.11·3.13의 6개 조합 모두 통과했다. [Tests](https://github.com/winter0123/tokensaver-docs/actions/runs/46549285107)
-- 네이티브 번들/실행 파일 검증 run `46549284911`은 현재 진행 중이며 결과가 확정되면 이 기록을 갱신한다. [Feature branch plugin bundle validation](https://github.com/winter0123/tokensaver-docs/actions/runs/46549284911)
+- 네이티브 번들/실행 파일 검증 run `46549284911`은 macOS ARM64, macOS Intel, Windows x64 3개 빌드와 통합 릴리스 아카이브 검증이 모두 성공했다. [Feature branch plugin bundle validation](https://github.com/winter0123/tokensaver-docs/actions/runs/46549284911)
 - 한계: Codex CLI 명령은 모의 실행으로 설치기 로직만 검증했다. 실제 Codex CLI의 마켓 등록, 프로젝트 신뢰 선택, `/hooks`의 훅 승인 및 새 대화 질의는 실제 사용자 환경에서 별도로 확인해야 한다.
 
 ### 2026-12-01 — Codex DOCX+Markdown 혼합 비교 회귀 테스트
