@@ -611,7 +611,7 @@
 ### 2026-12-01 — Codex 호스트 검증 절차와 최신 HEAD CI
 
 - 최신 HEAD `8f71049ca2d05fdc7794edb92f3370f25a5714f3`의 Tests run `46552675504`에서 Ubuntu·macOS·Windows × Python 3.11·3.13 전 6개 조합이 모두 통과했다. [Tests](https://github.com/winter0123/tokensaver-docs/actions/runs/46552675504)
-- 동일 생산 코드(테스트·문서만 후속 변경)의 네이티브 빌드 run `46551902489`에서는 macOS ARM64와 Windows x64 아티팩트가 생성됐고, macOS Intel job은 마지막 OpenCode 통합 검증을 수행 중이다. [Bundle validation](https://github.com/winter0123/tokensaver-docs/actions/runs/46551902489)
-- 현재 생성 아티팩트: `tokensaver-docs-plugins-macOS-ARM64` (ID `15442405038`), `tokensaver-docs-plugins-Windows-X64` (ID `15442515625`). Intel 아티팩트와 통합 미리보기는 해당 run 완료 후 확인한다.
-- 이미 완료된 네이티브 run `46549284911`은 동일한 설치기 생산 코드의 세 플랫폼 빌드와 통합 아카이브 검증을 모두 통과했고, `tokensaver-docs-feature-release-preview` (ID `15441440880`, 2026-12-08 만료)가 생성됐다. 이 미리보기는 이후 테스트/문서 전용 변경 이전의 바이너리이지만, 설치기 생산 코드는 동일하다.
+- 동일 생산 코드(테스트·문서만 후속 변경)의 네이티브 빌드 run `46551902489`는 macOS ARM64·Intel, Windows x64 빌드 3개와 `validate-release-assembly` 통합 아카이브 검증까지 모두 성공했다. [Bundle validation](https://github.com/winter0123/tokensaver-docs/actions/runs/46551902489)
+- 플랫폼 아티팩트: `tokensaver-docs-plugins-macOS-ARM64` (ID `15442405038`), `tokensaver-docs-plugins-macOS-X64` (ID `15441817553`), `tokensaver-docs-plugins-Windows-X64` (ID `15442515625`).
+- 통합 미리보기 아티팩트 `tokensaver-docs-feature-release-preview` (ID `15442160703`, 약 838 MB)는 2026-12-08 만료다. 이 미리보기는 생산 코드가 현재와 동일한 `fdf25a7` 기준이며, 이후 변경은 문서뿐이다. 최신 HEAD의 테스트도 별도 run에서 완료되면 이 기록을 보완한다.
 - 사용자 Codex 호스트 검증 순서와 예상 검증 문구를 위의 `Codex 실제 호스트 smoke test` 절에 추가했다. 실제 설치·플러그인 활성화·훅 신뢰·첫 요청/후속 요청은 여전히 실행 결과를 받아야 완료 처리할 수 있다.
