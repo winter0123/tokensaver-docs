@@ -210,6 +210,32 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('ten percent', evidence)
         self.assertIn('international orders are zero-rated', evidence)
 
+    def test_codex_prompt_compares_docx_and_markdown_sources(self):
+        from docx import Document
+        docs = self.root / 'docs'
+        docs.mkdir()
+        word = docs / 'refund-policy.docx'
+        document = Document()
+        document.add_heading('Refund policy', level=1)
+        document.add_paragraph('Refund requests are allowed within seven days.')
+        document.add_paragraph('Exception: custom orders are excluded.')
+        document.save(word)
+        markdown = docs / 'vat-policy.md'
+        markdown.write_text(
+            '# VAT policy\\nVAT is ten percent on standard goods.\\n'
+            'Exception: international orders are zero-rated.\\n', encoding='utf-8')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+        reply = hook({
+            **event,
+            'prompt': 'docs/refund-policy.docx와 docs/vat-policy.md의 예외를 비교해줘?',
+        })
+        evidence = reply['hookSpecificOutput']['additionalContext']
+        self.assertIn('seven days', evidence)
+        self.assertIn('custom orders are excluded', evidence)
+        self.assertIn('ten percent', evidence)
+        self.assertIn('international orders are zero-rated', evidence)
+        self.assertEqual(len(list(versions(self.store))), 2)
+
     def test_codex_multi_document_prompt_does_not_send_partial_comparison(self):
         docs = self.root / 'docs'
         docs.mkdir()
