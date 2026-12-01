@@ -83,7 +83,7 @@
 | ID | 실제 행동 | 현재 자동화 근거 | 상태 |
 |---|---|---|---|
 | U1 | 파일 첨부 후 사실 질문 | OpenCode 첨부 처리 테스트, Codex 경로 훅 테스트 | `[~]` 실제 호스트 모델 요청/응답 확인 필요 |
-| U2 | 두 문서를 비교하고 공통점·차이점·예외 질문 | 복수 Markdown, PDF 2개, PDF+Markdown 보관·검색 및 Codex 복수 경로 근거 테스트 | `[~]` 실제 모델 비교 정확도와 DOCX 혼합 조합 미검증 |
+| U2 | 두 문서를 비교하고 공통점·차이점·예외 질문 | 복수 Markdown, PDF 2개, PDF+Markdown 및 DOCX+Markdown Codex 복수 경로 근거 테스트 | `[~]` 실제 모델 비교 정확도 미검증 |
 | U3 | 파일명을 다시 말하지 않고 “그럼 부가세/예외는?” 후속 질문 | Codex 세션에서 최대 4개 직접 지정 문서의 보관 버전을 24시간 고정하고 동일 세션 후속 질문에 재사용 | `[~]` 실제 호스트 세션의 근거 누락/중복 및 토큰 미검증 |
 | U4 | 전체 요약 | Python의 섹션별 근거·예산 초과·`next` 테스트와 OpenCode의 `truncated/next` 후속 bounded read 테스트 | `[~]` 실제 모델 답변이 모든 주요 섹션·예외를 반영하는지 미검증 |
 | U5 | 조사 후 보고서/원본을 프로젝트에 저장하고 새 대화에서 검색 | 보고서 캡처·원본 인용·늦은 근거 업데이트 Python 테스트, OpenCode capture tool 및 새 세션 search tool 테스트 | `[~]` 실제 모델이 조사 보고서를 작성하고 답변 정확도·최종 request 비용을 검증하는 종단 흐름 미측정 |
@@ -115,13 +115,13 @@
 ### 2026-11-30 — U1~U6 코드 경로 추가 검증
 
 - U1: Codex 첫 질문에서 프로젝트 상대경로/절대경로를 인식하고, 프로젝트 밖 경로는 차단하며, 경로가 노출되지 않은 첨부는 추측하지 않는 테스트를 추가했다.
-- U2: Markdown 2개, 텍스트 PDF 2개, PDF+Markdown 보관·검색 및 Codex 직접 Markdown 2개/PDF+Markdown 경로 비교 테스트가 통과했다. 실제 모델 비교 정확도와 DOCX 혼합 조합은 미검증이다.
+- U2: Markdown 2개, 텍스트 PDF 2개, PDF+Markdown 보관·검색 및 Codex 직접 Markdown 2개/PDF+Markdown 경로 비교 테스트가 통과했다. DOCX+Markdown 혼합 경로의 자동 근거 회귀 테스트는 통과했으나 실제 모델 비교 정확도는 미검증이다.
 - U3: Codex `UserPromptSubmit.session_id`를 해시 키로 로컬 보관하고, 최근 직접 지정한 최대 4개 문서의 특정 archive version/conversion을 최대 24시간 고정해 “그럼 부가세/예외는?” 같은 후속 질문에 새 발췌를 전달한다. 동일 버전 재변환/재보관은 발생하지 않고, 무관한 질문·다른 세션·만료·안전하지 않은 경로·손상된 상태 파일을 거부하는 테스트가 통과했다.
 - U4: 기존 전체 문서의 섹션별 예산·잘림 표시 테스트가 유지된다. 모든 섹션과 예외를 실제 모델이 빠짐없이 요약하는 품질 검수는 미실행이다.
 - U5: 기존 조사 초안·원본 인용·새 대화 검색 및 늦게 도착한 근거 업데이트 테스트를 유지한다. 실제 모델이 만든 보고서와 새 Codex 대화의 종단 흐름은 미검증이다.
 - U6: Codex 직접 경로 훅에서 영어 `fix/correct/revise/replace/update/modify/change/polish/improve/add/append/insert/remove`와 한국어 수정·편집·추가·삽입 표현을 읽기 질문과 구분해 편집 요청에는 문서 근거를 주입하지 않는 테스트를 추가했다.
 - 검증: 커밋 `2df5fa7`의 GitHub Actions는 Ubuntu·macOS·Windows × Python 3.11·3.13 전 조합 통과. 전체 321개 테스트 중 50개는 빌드된 OpenCode 플러그인 등 환경 조건 때문에 skip, 나머지 271개 통과. https://github.com/winter0123/tokensaver-docs/actions/runs/46344159179
-- 남은 부분: 실제 Codex/OpenCode 모델 응답 품질과 도구 선택, DOCX 혼합 비교, 파일명 없는 첨부 첫 질문, 새 대화 U5, 3회 반복 실사용은 미측정이다.
+- 남은 부분: 실제 Codex/OpenCode 모델 응답 품질과 도구 선택, 파일명 없는 첨부 첫 질문, 새 대화 U5, 3회 반복 실사용은 미측정이다.
 
 ## 3. 첫 원문이 모델에 전달되는 시점
 
@@ -560,3 +560,11 @@
 - 코드 커밋 `2efa082d5847bf87c8949fbd7dfcf07b5e83081b`의 전체 테스트 run `46549285107`은 Ubuntu·macOS·Windows × Python 3.11·3.13의 6개 조합 모두 통과했다. [Tests](https://github.com/winter0123/tokensaver-docs/actions/runs/46549285107)
 - 네이티브 번들/실행 파일 검증 run `46549284911`은 현재 진행 중이며 결과가 확정되면 이 기록을 갱신한다. [Feature branch plugin bundle validation](https://github.com/winter0123/tokensaver-docs/actions/runs/46549284911)
 - 한계: Codex CLI 명령은 모의 실행으로 설치기 로직만 검증했다. 실제 Codex CLI의 마켓 등록, 프로젝트 신뢰 선택, `/hooks`의 훅 승인 및 새 대화 질의는 실제 사용자 환경에서 별도로 확인해야 한다.
+
+### 2026-12-01 — Codex DOCX+Markdown 혼합 비교 회귀 테스트
+
+- Codex 직접 경로 훅에 `test_codex_prompt_compares_docx_and_markdown_sources`를 추가했다. DOCX와 Markdown을 동시에 지정하면 두 출처 파일이 모두 근거 응답에 포함되고 각 문서의 예외 문구가 보존되며, 보관 버전 2개가 생성되는지 검증한다.
+- 질문은 예외 비교를 요청하므로 환불 기한·세율 등 질문하지 않은 항목까지 반드시 반환하리라고 가정하지 않도록 검증 범위를 조정했다. Markdown fixture의 줄바꿈 인코딩도 CI 실패 로그를 통해 수정했다.
+- 최종 코드·테스트 HEAD `bf6db498a8903a86405eac0ae6d49c6b7a82c67f`의 전체 테스트 run `46550257861`: Ubuntu·macOS·Windows × Python 3.11·3.13 총 6개 조합 모두 통과. [Tests](https://github.com/winter0123/tokensaver-docs/actions/runs/46550257861)
+- 설치기 소스 커밋 `2efa082d5847bf87c8949fbd7dfcf07b5e83081b`의 네이티브 번들 run `46549284911`: macOS ARM64·Intel, Windows x64 빌드, 각 번들 smoke test, OpenCode 준비·읽기 리다이렉션 및 통합 아카이브 조립 모두 통과. 이후 `bf6db49`까지의 차이는 테스트 코드만 포함한다. [Feature branch plugin bundle validation](https://github.com/winter0123/tokensaver-docs/actions/runs/46549284911)
+- 이 테스트는 자동화된 로컬 근거 경로의 회귀 검증이다. 실제 Codex 호스트에서의 훅 승인·실제 모델의 비교 답변 정확도는 아직 확인하지 않았다.
