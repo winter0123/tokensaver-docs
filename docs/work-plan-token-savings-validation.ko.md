@@ -590,3 +590,10 @@
 - 별도 프로젝트 설정을 활성화하는 `knowledge enable --codex-project-hooks` 경로는 `.codex/hooks.json`에 `UserPromptSubmit`과 `Stop` 두 이벤트를 등록한다. 두 설치 경로의 이벤트 구성을 같다고 안내하지 않도록 고쳤다.
 - Codex 앱에서는 `/plugins`로 플러그인 설치·활성화, `/hooks`로 훅 정의 검토·신뢰를 각각 확인한다. 프로젝트 훅을 켰다면 프로젝트 `.codex/` 신뢰 여부도 별도 확인한다.
 - 소스 근거: `scripts/package_plugins.py`, `tokensaver_docs/knowledge.py::configure_project_hooks`; 공식 안내: [Codex Hooks](https://learn.chatgpt.com/docs/hooks), [Codex plugin packaging](https://developers.openai.com/plugins/build/plugins).
+
+### 2026-12-01 — Codex 두 번째 등록 단계 실패 시 카탈로그 롤백
+
+- `test_codex_plugin_install_failure_restores_catalog_after_marketplace_add`를 추가했다. 첫 번째 `codex plugin marketplace add` 호출은 성공하고 두 번째 `codex plugin add tokensaver-docs@tokensaver-docs-marketplace`가 실패하는 상황을 재현한다.
+- 두 번째 명령에서 예외가 발생해도 설치 전 마켓플레이스 카탈로그가 바이트 단위로 원상 복구되는지, 두 명령이 예상 순서와 인수로 호출되는지 확인한다.
+- 테스트 커밋 `fdf25a78d33c39eac2aea21bbefda3a7b6c1a133`의 Tests run `46551902491`에서 Ubuntu·macOS·Windows × Python 3.11·3.13 전 6개 조합 및 `pip check`가 모두 통과했다. [Tests](https://github.com/winter0123/tokensaver-docs/actions/runs/46551902491)
+- 이 수정은 테스트만 추가했으며 설치기 생산 코드는 앞서 네이티브 빌드·통합 아카이브 검증을 통과한 `2efa082`와 동일하다. 실제 Codex CLI 설치 및 앱에서의 trust/enable 동작은 별도 호스트 시험으로 남는다.
