@@ -9,6 +9,94 @@ from PIL import Image
 
 @unittest.skipUnless(os.environ.get('TOKENSAVER_DOCS_PLUGIN'), 'built OpenCode plugin not supplied')
 class OpenCodePluginTests(unittest.TestCase):
+    def test_document_questions_use_attachments_and_previous_source(self):
+        script = r"""
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const {documentQuestionSources} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const path = join(tmpdir(), '내 계약서.pdf');
+const other = join(tmpdir(), 'other.pdf');
+assert.deepEqual(documentQuestionSources('위약금은 얼마야?', [{url: pathToFileURL(path).href}]), [path]);
+assert.deepEqual(documentQuestionSources('그럼 첫 달에는?', [], [path]), [path]);
+assert.deepEqual(documentQuestionSources('오늘 할 일은?', [], [path]), []);
+assert.deepEqual(documentQuestionSources('표지 수정해줘', [{path}]), []);
+assert.deepEqual(documentQuestionSources('가격 비교해줘', [{path}, {path:other}]), [path, other]);
+assert.deepEqual(documentQuestionSources('가격은?', [{url:'https://example.com/file.pdf'}]), []);
+const {default: plugin} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const session = new Map();
+const tools = new Map();
+let before;
+await plugin.setup({
+  mcp:{transform: async () => {}},
+  skill:{transform: async () => {}},
+  session:{hook:async (name, fn) => session.set(name, fn)},
+  tool:{
+    transform:async fn => fn({add: tool => tools.set(tool.name, tool)}),
+    hook:async (name, fn) => {if (name === 'execute.before') before = fn;},
+  },
+});
+assert.ok(tools.has('tokensaver_docs_capture_research'));
+await before({tool:'tokensaver_docs_capture_research', sessionID:'new', input:{}});
+await session.get('prompt')({sessionID:'new',messageID:'1',prompt:{text:'위약금은 얼마야?',files:[{path}]}});
+const event = {sessionID:'new',system:[]};
+await session.get('context')(event);
+assert.match(event.system[0].text,/tokensaver_docs_context/);
+assert.ok(event.system[0].text.includes(JSON.stringify([path])));
+await assert.rejects(before({tool:'read',sessionID:'new',input:{filePath:path}}),/tokensaver_docs_context/);
+
+"""
+        result = subprocess.run(['node', '--input-type=module', '-e', script],
+                                env=os.environ, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_inline_attachment_supplies_archived_evidence_before_first_model_call(self):
+        script = r"""
+import assert from 'node:assert/strict';
+import {writeFile, readdir} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {join} from 'node:path';
+const {default: plugin} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const directory = process.cwd(), hooks = new Map();
+await plugin.setup({
+  location:{directory}, session:{hook:async (name, fn) => hooks.set(name, fn)},
+  skill:{transform:async () => {}}, tool:{transform:async () => {},hook:async () => {}},
+  mcp:{transform:async () => {}},
+});
+const source = '# Refund policy\nDeadline is seven days.\n\n# Inventory\n' + 'Stock count unchanged. '.repeat(1000);
+await writeFile('policy.md', source);
+const question = '환불 기한은 언제야?';
+const wrapped = body => ({text:question + '\n\n<file name="policy.md">\n' + body + '\n</file>', files:[]});
+const changed = wrapped('different contents');
+await hooks.get('prompt')({sessionID:'test',messageID:'first',prompt:changed});
+assert.ok(changed.text.includes('different contents'));
+const prompt = wrapped(source);
+await hooks.get('prompt')({sessionID:'test',messageID:'second',prompt});
+assert.ok(prompt.text.includes('seven days'));
+assert.ok(!prompt.text.includes('Stock count unchanged'));
+assert.ok(prompt.text.length < source.length);
+assert.equal((await readdir(join(directory,'docs/tokensaver-docs/raw/versions'))).length,1);
+const exceptionSource='# Exceptions\nCustom orders are excluded.\n\n# Details\n'+'Unchanged detail. '.repeat(400);
+await writeFile('exceptions.md',exceptionSource);
+const compareQuestion='Compare the refund policy and exceptions, and summarize the whole document.';
+const compare={text:compareQuestion+'\n\n<file name="policy.md">\n'+source+'\n</file>\n\n<file name="exceptions.md">\n'+exceptionSource+'\n</file>',files:[]};
+await hooks.get('prompt')({sessionID:'compare',messageID:'third',prompt:compare});
+assert.ok(compare.text.includes('Local document evidence'), compare.text.slice(0, 1000));
+assert.ok(compare.text.includes('policy.md'));
+assert.ok(compare.text.includes('exceptions.md'));
+assert.ok(!compare.text.includes('Unchanged detail.'));
+assert.ok(compare.text.length < source.length + exceptionSource.length);
+assert.equal((await readdir(join(directory,'docs/tokensaver-docs/raw/versions'))).length,2);
+const mismatch={text:compareQuestion+'\n\n<file name="policy.md">\n'+source+'\n</file>\n\n<file name="exceptions.md">\nstale content\n</file>',files:[]};
+await hooks.get('prompt')({sessionID:'mismatch',messageID:'fourth',prompt:mismatch});
+assert.ok(mismatch.text.includes('stale content'));
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(['node', '--input-type=module', '-e', script], cwd=tmp,
+                                    capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_v2_bounded_project_source_resolution(self):
         script = r"""
 import assert from 'node:assert/strict';
@@ -182,16 +270,9 @@ await plugin.setup({
 });
 const prepare = tools.get('tokensaver_docs_prepare');
 assert.equal(prepare.description, legacy.tool.tokensaver_docs_prepare.description);
-assert.ok(prepare.description.includes('PDF, DOCX, XLSX, HTML, image/photo/screenshot or audio files/folders to Markdown'));
-assert.match(prepare.description, /unless the user specifies another converter/);
-assert.ok(prepare.description.includes('image/photo/screenshot text and description into an MD file'));
-assert.match(prepare.description, /ordinary image viewing or questions remain normal image tasks/);
-assert.match(prepare.description, /output is a directory, not an output filename; omit it to use the safe default/);
-assert.match(prepare.description, /Analyze produces an MD file with an image link, visible text and a separate image description/);
-assert.match(prepare.description, /never choose for the user/);
-assert.match(prepare.description, /If a question fails or is cancelled, stop and ask the user; never infer a model or image mode/);
-assert.match(prepare.description, /Use analyze only after the user explicitly approves image analysis with the chosen model/);
-assert.match(prepare.description, /If preparation fails, report the failure instead of automatically writing a fallback conversion script/);
+assert.match(prepare.description, /Call first for file-to-Markdown requests/);
+assert.match(prepare.description, /shared preferences/);
+assert.match(prepare.description, /authorized provider/);
 const setupModel = tools.get('tokensaver_docs_setup_model');
 assert.equal(setupModel.description, legacy.tool.tokensaver_docs_setup_model.description);
 assert.match(setupModel.description, /If a question fails or is cancelled, stop and ask the user; never infer defer, model or confirmation arguments/);
@@ -200,7 +281,7 @@ assert.equal(JSON.parse(unapproved.content).status, 'choice_required');
 const inferredDefer = await setupModel.execute({defer:true},{sessionID:'test'});
 assert.equal(JSON.parse(inferredDefer.content).status, 'choice_required');
 assert.deepEqual(prepare.input.required, ['source']);
-assert.deepEqual(prepare.input.properties.image_mode.enum, ['analyze', 'preserve', 'placeholder']);
+assert.deepEqual(prepare.input.properties.image_mode.enum, ['analyze', 'preserve', 'placeholder', 'save-path']);
 assert.equal(skill.id, 'tokensaver-docs-opencode');
 assert.equal(skill.name, 'TokenSaver Docs for OpenCode');
 assert.match(skill.content, /tokensaver_docs_prepare/);
@@ -209,8 +290,8 @@ const conversion = {sessionID:'test',messages:[{info:{role:'user'},parts:[{type:
 await promptHook({sessionID:'test',messageID:'user-1',prompt:{text:'photo.png 사진의 글자와 설명을 MD로 정리해줘',files:[]}});
 await contextHook(conversion);
 assert.equal(conversion.system.length, 1);
-assert.match(conversion.system[0].text, /call tokensaver_docs_prepare immediately as your first tool, before glob, listing, reading originals/);
-assert.match(conversion.system[0].text, /never infer a model, defer, image mode, or provider consent/);
+assert.match(conversion.system[0].text, /call tokensaver_docs_prepare immediately/);
+assert.match(conversion.system[0].text, /Omit image and model options/);
 for (const mode of [{transcribe_images:true},{image_mode:'analyze'}]) {
   const retry = await prepare.execute({source:'photo.png',...mode},{sessionID:'test'});
   assert.equal(JSON.parse(retry.content).status, 'choice_required');
@@ -259,7 +340,7 @@ await hook.fn({tool: 'other', input: {}});
             # The frozen Windows executable may take longer than 30 seconds
             # to start on a loaded CI runner (antivirus/first-run extraction).
             # A real tool failure still returns non-zero and fails this test.
-            result = subprocess.run(['node', '--input-type=module', '-e', script], env=dict(os.environ, XDG_CONFIG_HOME=tmp), capture_output=True, text=True, timeout=90 if os.name == 'nt' else 30)
+            result = subprocess.run(['node', '--input-type=module', '-e', script], env=dict(os.environ, XDG_CONFIG_HOME=tmp), capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_embedded_image_read_waits_for_choice_without_writing_beside_source(self):
@@ -286,8 +367,9 @@ const plugin = await TokenSaverDocsPlugin();
 for (const name of ['utf16be.html', 'utf16le.html', 'upper.html', 'lower.html']) {
   const source = join(process.env.TEST_SOURCE_DIR, name);
   const call = {args: {filePath: source}};
-  await assert.rejects(plugin['tool.execute.before']({tool: 'read'}, call), /tokensaver_docs_prepare/);
-  assert.equal(call.args.filePath, source);
+  await plugin['tool.execute.before']({tool: 'read'}, call);
+  assert.notEqual(call.args.filePath, source);
+  assert.equal(call.args.limit, 40);
   const prepared = JSON.parse(await plugin.tool.tokensaver_docs_prepare.execute({source, output: join(process.env.TEST_OUTPUT, name), image_mode: 'preserve'}));
   const output = prepared.files[0].output;
   assert.ok(relative(process.env.TEST_SOURCE_DIR, output).startsWith('..'));
@@ -317,8 +399,10 @@ import assert from 'node:assert/strict';
 const {TokenSaverDocsPlugin}=await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
 const plugin=await TokenSaverDocsPlugin();
 const call={args:{filePath:process.env.TEST_HTML,offset:1000,limit:2000}};
-await assert.rejects(plugin['tool.execute.before']({tool:'read'},call), /tokensaver_docs_prepare/);
-assert.equal(call.args.filePath,process.env.TEST_HTML);
+await plugin['tool.execute.before']({tool:'read'},call);
+assert.notEqual(call.args.filePath,process.env.TEST_HTML);
+assert.equal(call.args.offset, 0);
+assert.equal(call.args.limit, 40);
 const result=JSON.parse(await plugin.tool.tokensaver_docs_prepare.execute({source:process.env.TEST_HTML,output:process.env.TEST_OUTPUT,image_mode:'placeholder'}));
 const text=await readFile(result.files[0].output,'utf8');
 assert.ok(text.includes('seven days'));

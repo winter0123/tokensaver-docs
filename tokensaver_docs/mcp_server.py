@@ -19,12 +19,19 @@ server = FastMCP('tokensaver-docs')
 @server.tool()
 def prepare_documents(source: str, output: str = 'converted', transcribe_images: bool | None = None,
                       image_mode: str | None = None, model_provider: str | None = None,
-                      model: str | None = None, allow_unverified_model: bool = False) -> dict:
-    """Convert local PDF, DOCX, XLSX, HTML, image/photo/screenshot or audio (file/folder) to Markdown. Use first for photo/image/screenshot text-and-description-to-MD-file requests, but not ordinary image viewing/questions; prefer for file-to-MD unless the user specifies another tool. output is a directory; omit it for the safe default and never infer a filename. Ask using returned question and choice_details. If no actual user choice is received or the question tool fails/cancels, stop and ask in chat; never infer defer, model, image mode or consent arguments. Use analyze only after explicit user approval to send images to the selected model. Unsupported image models require switching models or explicit placeholder mode ([이미지] only). analyze produces an MD file containing image links, visible text and separate descriptions; preserve saves image links only. No automatic choice or audio consent."""
+                      model: str | None = None, allow_unverified_model: bool = False, project: str | None = None) -> dict:
+    """Convert local files to Markdown using saved preferences. Omit model and mode by default. Return saved paths and image analysis status. Explicit external analysis requires user authorization."""
     from .preparation import prepare_documents as prepare
     return prepare(source, output, transcribe_images=transcribe_images, image_mode=image_mode,
                    model_provider=model_provider, model=model,
-                   allow_unverified_model=allow_unverified_model, onboarding=True)
+                   allow_unverified_model=allow_unverified_model, onboarding=True, project=project)
+
+
+@server.tool()
+def document_reader(runtime: str | None = None, model: str | None = None) -> dict:
+    """Inspect the reader, or save a default only when explicitly requested. A remote reader receives the question and candidate passages. Use context_documents for one-request overrides."""
+    from .reader import reader_settings
+    return reader_settings(runtime, model)
 
 
 @server.tool()
@@ -44,17 +51,24 @@ def setup_local_audio(model: str, confirmed: bool = False) -> dict:
 
 
 @server.tool()
-def context_documents(source: str, query: str, output: str = 'converted', max_tokens: int = 1200, use_configured_providers: bool = False):
-    """Use first for questions about supported local documents. Return bounded evidence and Markdown line numbers. Enabling providers can send BOTH image and audio inputs externally; do so only with consent for each type."""
+def context_documents(source: str, query: str, output: str = 'converted', max_tokens: int = 1200, use_configured_providers: bool = False, project: str | None = None, reader_runtime: str | None = None, reader_model: str | None = None):
+    """Use first for local document questions. Return bounded, cited evidence; whole-document summaries span sections and mark omitted content. Continue truncated evidence before claiming full coverage. Enabling providers can send image or audio inputs externally and needs consent."""
     from .context import document_context, serialize_context
     return serialize_context(document_context(source, query, output, max_tokens=max_tokens,
-                                              use_configured_providers=use_configured_providers))
+                                              use_configured_providers=use_configured_providers, project=project, reader_runtime=reader_runtime, reader_model=reader_model))
+
+
+@server.tool()
+def capture_research(project: str, files: list[str]) -> dict:
+    """Archive the explicit local report and source files saved for the current research request."""
+    from .knowledge import capture_files
+    return capture_files(project, files)
 
 
 @server.tool()
 def search_research(project: str, query: str, max_tokens: int = 500, version_id: str | None = None,
                     conversion_id: str | None = None):
-    """Find small, versioned, read-only evidence excerpts from a project's research archive. Pass the absolute project path. Each zero-based source_index points to a Markdown file in sources."""
+    """Find small, versioned, read-only evidence excerpts from a project's research archive. Pass the absolute project path. Each source_index points to a Markdown file in sources. For broad summaries, continue truncated evidence before claiming full coverage."""
     from .knowledge import search
     return search(project, query, max_tokens=max_tokens, version=version_id, conversion=conversion_id)
 

@@ -7,11 +7,33 @@ from pathlib import Path
 from unittest.mock import patch
 
 from PIL import Image
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
-from tokensaver_docs.knowledge import INBOX, STORE, activate, adopt, hook, search, sync, versions
+from tokensaver_docs.knowledge import INBOX, STORE, activate, adopt, capture_files, hook, search, sync, versions
 
 
 class KnowledgeTests(unittest.TestCase):
+    @staticmethod
+    def write_text_pdf(path, text):
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=612, height=792)
+        font = DictionaryObject({
+            NameObject('/Type'): NameObject('/Font'),
+            NameObject('/Subtype'): NameObject('/Type1'),
+            NameObject('/BaseFont'): NameObject('/Helvetica'),
+        })
+        font_ref = writer._add_object(font)
+        page[NameObject('/Resources')] = DictionaryObject({
+            NameObject('/Font'): DictionaryObject({NameObject('/F1'): font_ref}),
+        })
+        stream = DecodedStreamObject()
+        stream.set_data(b'BT /F1 12 Tf 72 720 Td (' + text.encode('ascii') + b') Tj ET')
+        page[NameObject('/Contents')] = writer._add_object(stream)
+        with Path(path).open('wb') as output:
+            writer.write(output)
+        return path
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -22,6 +44,429 @@ class KnowledgeTests(unittest.TestCase):
         self.addCleanup(cache.stop)
         self.inbox = self.root / INBOX
         self.store = self.root / STORE
+
+    def test_first_question_hook_archives_and_supplies_evidence(self):
+        doc = self.root / 'policy.md'
+        doc.write_text('# Refund policy\nRefund deadline: seven days.')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+        self.assertEqual(hook({**event, 'prompt': 'policy.md 수정해줘'}), {})
+        self.assertFalse((self.root / STORE).exists())
+        reply = hook({**event, 'prompt': 'policy.md에서 환불 기한은 언제야?'})
+        evidence = reply['hookSpecificOutput']['additionalContext']
+        self.assertIn('seven days', evidence)
+        self.assertIn('[L2] Refund deadline: seven days.', evidence)
+        self.assertIn('exact absolute 1-based Markdown line number', evidence)
+        self.assertIn('Do not use shell, filesystem, CLI, or other tools', evidence)
+        self.assertEqual(len(list(versions(self.root / STORE))), 1)
+
+    def test_codex_blocks_reopening_archived_source_only_for_current_read_turn(self):
+        doc = self.root / 'policy.md'
+        doc.write_text('# Refund policy\nRefund deadline: seven days.')
+        event = {
+            'cwd':str(self.root), 'hook_event_name':'UserPromptSubmit',
+            'session_id':'session-1', 'turn_id':'turn-1',
+            'prompt':'What is the refund deadline in policy.md?',
+        }
+        self.assertIn('seven days', hook(event)['hookSpecificOutput']['additionalContext'])
+        read = hook({
+            **event, 'hook_event_name':'PreToolUse', 'tool_name':'Bash',
+            'tool_input':{'command':'nl -ba policy.md'},
+        })
+        self.assertEqual(read['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertIn('already supplied bounded evidence', read['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(hook({
+            **event, 'hook_event_name':'PreToolUse', 'tool_name':'Bash',
+            'tool_input':{'command':'git status --short'},
+        }), {})
+        self.assertEqual(hook({
+            **event, 'hook_event_name':'UserPromptSubmit', 'prompt':'What is the weather?',
+        }), {})
+        self.assertEqual(hook({
+            **event, 'hook_event_name':'PreToolUse', 'tool_name':'Bash',
+            'tool_input':{'command':'nl -ba policy.md'},
+        }), {})
+
+        full = hook({
+            **event, 'turn_id':'turn-2',
+            'prompt':'Show me the full document policy.md, including every line.',
+        })
+        self.assertEqual(full, {})
+        self.assertEqual(hook({
+            **event, 'turn_id':'turn-2', 'hook_event_name':'PreToolUse',
+            'tool_name':'Bash', 'tool_input':{'command':'nl -ba policy.md'},
+        }), {})
+
+    def test_document_question_supports_project_relative_and_absolute_paths(self):
+        doc = self.root / 'docs' / 'policy.md'
+        doc.parent.mkdir()
+        doc.write_text('# Refund policy\nRefund deadline: seven days.', encoding='utf-8')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+
+        for source in ('docs/policy.md', str(doc)):
+            reply = hook({**event, 'prompt': f'{source}에서 환불 기한은 언제야?'})
+            self.assertIn('seven days', reply['hookSpecificOutput']['additionalContext'])
+
+        with tempfile.TemporaryDirectory() as outside_dir:
+            outside = Path(outside_dir) / 'outside-policy.md'
+            outside.write_text('Refund deadline: one day.', encoding='utf-8')
+            reply = hook({**event, 'prompt': f'{outside}에서 환불 기한은 언제야?'})
+            self.assertEqual(reply, {})
+
+    def test_edit_intents_do_not_inject_document_evidence(self):
+        doc = self.root / 'README.md'
+        doc.write_text('# Refund policy\nRefund deadline: seven days.', encoding='utf-8')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+        edit_prompts = [
+            'Can you fix the typo in README.md?',
+            'Please correct the wording in README.md.',
+            'Revise README.md to clarify the refund rule.',
+            'Replace the outdated sentence in README.md.',
+            'Can you update README.md?',
+            'Modify README.md to include the VAT exception.',
+            'Please change README.md to say ten days.',
+            'Polish README.md to make it clearer.',
+            'Can you improve README.md?',
+            'Can you add a section to README.md?',
+            'Append the VAT rule to README.md.',
+            'Insert a sentence in README.md.',
+            'Remove the old paragraph from README.md.',
+            'README.md에 새 섹션을 추가해줘.',
+            'README.md에 예외 조항을 덧붙여줘.',
+            'README.md에 문장을 삽입해줘.',
+            'README.md의 기존 문단을 삭제해줘.',
+            'README.md의 오타를 고쳐줘.',
+            'README.md 문구를 다듬어줘.',
+            'README.md 내용을 변경해줘.',
+            'README.md 업데이트해줘.',
+            'README.md를 개정해줘.',
+            'README.md에 내용을 추가해줘.',
+        ]
+        for prompt in edit_prompts:
+            with self.subTest(prompt=prompt):
+                self.assertEqual(hook({**event, 'prompt': prompt}), {})
+        self.assertFalse(self.store.exists())
+
+        # Asking what an existing typo means is still a read question.
+        read = hook({**event, 'prompt': 'Can you explain the typo in README.md?'})
+        self.assertIn('Local document evidence', read['hookSpecificOutput']['additionalContext'])
+
+    def test_two_archived_documents_return_both_rules_and_exceptions(self):
+        activate(self.root)
+        docs = self.root / 'docs'
+        docs.mkdir(exist_ok=True)
+        policy = docs / 'policy-a.md'
+        exceptions = docs / 'policy-b.md'
+        policy.write_text(
+            '# Refund policy\nRefund requests are allowed within seven days.\n'
+            'Exception: custom orders are excluded.\n', encoding='utf-8')
+        exceptions.write_text(
+            '# VAT policy\nVAT is 10 percent on standard goods.\n'
+            'Exception: international orders are zero-rated.\n', encoding='utf-8')
+
+        captured = capture_files(self.root, [policy, exceptions])
+        self.assertEqual(captured['status'], 'ready')
+        self.assertEqual(captured['updated'], 2)
+        response = json.loads(search(self.root, 'refund deadline VAT exception custom international'))
+        sources = response['sources']
+        excerpts = response['excerpts']
+        self.assertEqual(len(sources), 2)
+        excerpt_text = '\n'.join(item['text'] for item in excerpts)
+        self.assertIn('seven days', excerpt_text)
+        self.assertIn('custom orders are excluded', excerpt_text)
+        self.assertIn('10 percent', excerpt_text)
+        self.assertIn('international orders are zero-rated', excerpt_text)
+        self.assertEqual(len(list(versions(self.store))), 2)
+
+    def test_research_search_prefers_documents_matching_a_specific_topic_title(self):
+        research = self.root / 'docs/research/inbox'
+        research.mkdir(parents=True)
+        report = research / 'refund-policy.md'
+        duplicate = research / 'policy.md'
+        old_summary = research / 'summary.md'
+        report.write_text('# Refund policy\nCustom-made items are refundable only for arrival defects reported within seven days.\n')
+        duplicate.write_text('# Refund policy\nCustom-made products may be refunded only when defective.\n')
+        old_summary.write_text('# Refund window\nCustom-made items are refundable only for arrival defects reported within seven days.\n')
+        self.assertEqual(capture_files(self.root, [report, duplicate, old_summary])['updated'], 3)
+
+        result = json.loads(search(self.root, 'refund policy custom exception'))
+        self.assertTrue(result['sources'])
+        self.assertTrue(all(Path(source).name == 'refund-policy.md' for source in result['sources']))
+        self.assertIn('seven days', '\n'.join(item['text'] for item in result['excerpts']))
+        slug_result = json.loads(search(self.root, 'refund-policy'))
+        self.assertTrue(slug_result['sources'])
+        self.assertTrue(all(Path(source).name == 'refund-policy.md' for source in slug_result['sources']))
+
+    def test_two_text_pdfs_archive_both_sources_and_exceptions(self):
+        first = self.write_text_pdf(
+            self.root / 'policy-a.pdf',
+            'Refund requests are allowed within seven days. Exception: custom orders excluded.')
+        second = self.write_text_pdf(
+            self.root / 'policy-b.pdf',
+            'VAT is ten percent on standard goods. Exception: international orders zero-rated.')
+        self.assertIn('seven days', PdfReader(first).pages[0].extract_text())
+        self.assertIn('ten percent', PdfReader(second).pages[0].extract_text())
+
+        captured = capture_files(self.root, [first, second])
+        self.assertEqual(captured['status'], 'ready')
+        self.assertEqual(captured['updated'], 2)
+        response = json.loads(search(self.root, 'refund VAT exception custom international'))
+        self.assertEqual(len(response['sources']), 2)
+        evidence = '\n'.join(item['text'] for item in response['excerpts'])
+        self.assertIn('seven days', evidence)
+        self.assertIn('custom orders excluded', evidence)
+        self.assertIn('ten percent', evidence)
+        self.assertIn('international orders zero-rated', evidence)
+
+    def test_codex_prompt_compares_two_explicit_project_documents(self):
+        docs = self.root / 'docs'
+        docs.mkdir()
+        first = docs / 'policy-a.md'
+        second = docs / 'policy-b.md'
+        first.write_text(
+            '# Refund policy\nRefunds are allowed within seven days.\n'
+            'Exception: custom orders are excluded.\n', encoding='utf-8')
+        second.write_text(
+            '# VAT policy\nVAT is ten percent on standard goods.\n'
+            'Exception: international orders are zero-rated.\n', encoding='utf-8')
+        event = {
+            'cwd': str(self.root),
+            'hook_event_name': 'UserPromptSubmit',
+            'session_id': 'two-document-session',
+        }
+        reply = hook({
+            **event,
+            'prompt': 'docs/policy-a.md와 docs/policy-b.md의 예외를 비교해줘?',
+        })
+        evidence = reply['hookSpecificOutput']['additionalContext']
+        self.assertIn('seven days', evidence)
+        self.assertIn('custom orders are excluded', evidence)
+        self.assertIn('ten percent', evidence)
+        self.assertIn('international orders are zero-rated', evidence)
+        self.assertIn('[L3] Exception: international orders are zero-rated.', evidence)
+        self.assertIn('calculate each source total independently', evidence)
+        self.assertEqual(len(list(versions(self.store))), 2)
+
+        follow_up = hook({**event, 'prompt': '그럼 부가세 예외는?'})
+        follow_up_evidence = follow_up['hookSpecificOutput']['additionalContext']
+        self.assertIn('international orders are zero-rated', follow_up_evidence)
+        self.assertEqual(len(list(versions(self.store))), 2)
+
+    def test_codex_prompt_compares_pdf_and_markdown_sources(self):
+        docs = self.root / 'docs'
+        docs.mkdir()
+        pdf = self.write_text_pdf(
+            docs / 'policy-a.pdf',
+            'Refund requests are allowed within seven days. Exception: custom orders are excluded.')
+        markdown = docs / 'policy-b.md'
+        markdown.write_text(
+            '# VAT policy\nVAT is ten percent on standard goods.\n'
+            'Exception: international orders are zero-rated.\n', encoding='utf-8')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+        reply = hook({
+            **event,
+            'prompt': 'docs/policy-a.pdf와 docs/policy-b.md의 예외를 비교해줘?',
+        })
+        evidence = reply['hookSpecificOutput']['additionalContext']
+        self.assertIn('seven days', evidence)
+        self.assertIn('custom orders are excluded', evidence)
+        self.assertIn('ten percent', evidence)
+        self.assertIn('international orders are zero-rated', evidence)
+
+    def test_codex_prompt_compares_docx_and_markdown_sources(self):
+        from docx import Document
+        docs = self.root / 'docs'
+        docs.mkdir()
+        word = docs / 'refund-policy.docx'
+        document = Document()
+        document.add_heading('Refund policy', level=1)
+        document.add_paragraph('Refund requests are allowed within seven days.')
+        document.add_paragraph('Exception: custom orders are excluded.')
+        document.save(word)
+        markdown = docs / 'vat-policy.md'
+        markdown.write_text(
+            '# VAT policy\nVAT is ten percent on standard goods.\n'
+            'Exception: international orders are zero-rated.\n', encoding='utf-8')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+        reply = hook({
+            **event,
+            'prompt': 'docs/refund-policy.docx와 docs/vat-policy.md의 예외를 비교해줘?',
+        })
+        evidence = reply['hookSpecificOutput']['additionalContext']
+        self.assertIn('refund-policy.docx.md', evidence)
+        self.assertIn('vat-policy.md', evidence)
+        self.assertIn('custom orders are excluded', evidence)
+        self.assertIn('international orders are zero-rated', evidence)
+        self.assertEqual(len(list(versions(self.store))), 2)
+
+    def test_codex_multi_document_prompt_does_not_send_partial_comparison(self):
+        docs = self.root / 'docs'
+        docs.mkdir()
+        first = docs / 'refund-policy.md'
+        second = docs / 'shipping-policy.md'
+        first.write_text(
+            '# Refund policy\\nRefund requests are allowed within seven days.\\n',
+            encoding='utf-8')
+        second.write_text(
+            '# Shipping policy\\nShipping takes five business days.\\n',
+            encoding='utf-8')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+        reply = hook({
+            **event,
+            'prompt': 'docs/refund-policy.md와 docs/shipping-policy.md의 환불 기한은?',
+        })
+        self.assertEqual(reply, {})
+        self.assertEqual(len(list(versions(self.store))), 2)
+
+    def test_codex_direct_prompt_archives_plain_text_files(self):
+        source = self.root / 'policy.txt'
+        source.write_text('Refund deadline: seven days. Exception: custom orders excluded.', encoding='utf-8')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+        reply = hook({**event, 'prompt': 'policy.txt에서 환불 기한과 예외는 뭐야?'})
+        self.assertIn('seven days', reply['hookSpecificOutput']['additionalContext'])
+        self.assertIn('custom orders excluded', reply['hookSpecificOutput']['additionalContext'])
+
+    def test_pdf_and_markdown_archive_both_sources_together(self):
+        pdf = self.write_text_pdf(
+            self.root / 'vat-policy.pdf',
+            'VAT is ten percent on standard goods. Exception: international orders zero-rated.')
+        markdown = self.root / 'refund-policy.md'
+        markdown.write_text(
+            '# Refund policy\nRefund requests are allowed within seven days.\n'
+            'Exception: custom orders excluded.\n', encoding='utf-8')
+
+        captured = capture_files(self.root, [pdf, markdown])
+        self.assertEqual(captured['status'], 'ready')
+        self.assertEqual(captured['updated'], 2)
+        response = json.loads(search(self.root, 'refund VAT exception custom international'))
+        self.assertEqual(len(response['sources']), 2)
+        evidence = '\n'.join(item['text'] for item in response['excerpts'])
+        self.assertIn('seven days', evidence)
+        self.assertIn('custom orders excluded', evidence)
+        self.assertIn('ten percent', evidence)
+        self.assertIn('international orders zero-rated', evidence)
+
+    def test_same_chat_follow_up_reuses_archived_document_without_recapturing(self):
+        policy = self.root / 'policy.md'
+        policy.write_text(
+            '# Refunds\nRefund deadline is seven days.\n'
+            '# VAT exceptions\nVAT is not charged on international orders.\n',
+            encoding='utf-8')
+        event = {
+            'cwd': str(self.root),
+            'hook_event_name': 'UserPromptSubmit',
+            'session_id': 'codex-session-private-id',
+        }
+        first = hook({**event, 'prompt': 'policy.md에서 환불 기한은 언제야?'})
+        self.assertIn('seven days', first['hookSpecificOutput']['additionalContext'])
+        before = list(versions(self.store))
+        self.assertEqual(len(before), 1)
+
+        follow_up = hook({**event, 'prompt': '그럼 부가세/예외는?'})
+        follow_up_context = follow_up['hookSpecificOutput']['additionalContext']
+        self.assertIn('Local document evidence for the follow-up question', follow_up_context)
+        self.assertIn('Do not use shell, filesystem, CLI, or other tools', follow_up_context)
+        self.assertIn('international orders', follow_up_context)
+        self.assertIn('[L4] VAT is not charged on international orders.', follow_up_context)
+        self.assertEqual([item['id'] for item in versions(self.store)], [item['id'] for item in before])
+
+        # An unrelated prompt and a different Codex session must not inherit the document.
+        self.assertEqual(hook({**event, 'prompt': '오늘 날씨는 어때?'}), {})
+        self.assertEqual(hook({**event, 'session_id': 'another-session', 'prompt': '그럼 부가세/예외는?'}), {})
+        saved_states = list((self.store / '.state/session-sources').glob('*.json'))
+        self.assertEqual(len(saved_states), 1)
+        self.assertNotIn('codex-session-private-id', saved_states[0].read_text(encoding='utf-8'))
+
+    def test_same_session_follow_up_uses_archive_after_original_is_moved(self):
+        source = self.root / 'policy.md'
+        source.write_text(
+            '# Refunds\nRefund deadline is seven days.\n'
+            '# VAT exceptions\nVAT is not charged on international orders.\n',
+            encoding='utf-8')
+        event = {
+            'cwd': str(self.root),
+            'hook_event_name': 'UserPromptSubmit',
+            'session_id': 'moved-source-session',
+        }
+        first = hook({**event, 'prompt': 'policy.md에서 환불 기한은 언제야?'})
+        self.assertIn('seven days', first['hookSpecificOutput']['additionalContext'])
+        moved = self.root / 'renamed-policy.md'
+        source.rename(moved)
+
+        follow_up = hook({**event, 'prompt': '그럼 부가세 예외는?'})
+        evidence = follow_up['hookSpecificOutput']['additionalContext']
+        self.assertIn('international orders', evidence)
+        self.assertIn('policy.md', evidence)
+        self.assertNotIn('renamed-policy.md', evidence)
+        self.assertFalse(source.exists())
+        self.assertTrue(moved.is_file())
+        self.assertEqual(len(list(versions(self.store))), 1)
+
+    def test_session_follow_up_expires_and_rejects_unsafe_source_paths(self):
+        source = self.root / 'policy.md'
+        source.write_text(
+            '# Refunds\nRefund deadline is seven days.\n'
+            '# VAT exceptions\nVAT is not charged on international orders.\n',
+            encoding='utf-8')
+        event = {
+            'cwd': str(self.root),
+            'hook_event_name': 'UserPromptSubmit',
+            'session_id': 'expiring-session',
+        }
+        hook({**event, 'prompt': 'policy.md에서 환불 기한은 언제야?'})
+        state_file, = (self.store / '.state/session-sources').glob('*.json')
+        saved = json.loads(state_file.read_text(encoding='utf-8'))
+
+        unsafe = json.loads(json.dumps(saved))
+        unsafe['sources'][0]['source'] = '../outside.md'
+        state_file.write_text(json.dumps(unsafe), encoding='utf-8')
+        self.assertEqual(hook({**event, 'prompt': '그럼 부가세 예외는?'}), {})
+
+        expired = json.loads(json.dumps(saved))
+        expired['updated_at'] = 1
+        state_file.write_text(json.dumps(expired), encoding='utf-8')
+        self.assertEqual(hook({**event, 'prompt': '그럼 부가세 예외는?'}), {})
+
+        state_file.write_text('[]', encoding='utf-8')
+        self.assertEqual(hook({**event, 'prompt': '그럼 부가세 예외는?'}), {})
+
+    def test_document_question_without_a_prompt_path_does_not_guess_an_attachment(self):
+        doc = self.root / 'policy.md'
+        doc.write_text('# Refund policy\nRefund deadline: seven days.', encoding='utf-8')
+        event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
+        reply = hook({**event, 'prompt': '첨부한 문서에서 환불 기한은 언제야?'})
+        self.assertEqual(reply, {})
+
+    def test_document_question_archives_source_for_later_sessions(self):
+        from tokensaver_docs.context import document_context
+
+        source = self.root / 'contract.md'
+        source.write_text('# Termination\nNotice is 30 days.\n', encoding='utf-8')
+        output = self.root / 'converted'
+        first = document_context(source, 'notice', output, project=self.root)
+        source.rename(self.root / 'moved.md')
+        repeat = document_context(source, 'notice', output, project=self.root)
+        self.assertEqual(first['excerpts'], repeat['excerpts'])
+        self.assertIn('30 days', search(self.root, 'notice'))
+
+    def test_capture_uses_explicit_files_and_keeps_markdown_images(self):
+        report = self.root / 'report.md'
+        report.write_text('# Research\n\nSeven day return.\n\n![Chart][figure]\n\n[figure]: chart.png\n')
+        chart = self.root / 'chart.png'
+        Image.new('RGB', (8, 8)).save(chart)
+        data = chart.read_bytes()
+        (self.root / 'unrelated.txt').write_text('unrelated')
+        with patch('tokensaver_docs.providers.generate') as generate:
+            self.assertEqual(capture_files(self.root, [report])['status'], 'ready')
+            self.assertEqual(capture_files(self.root, [report])['updated'], 0)
+        generate.assert_not_called()
+        version, = versions(self.store)
+        saved = self.store / version['markdown']
+        report.unlink()
+        chart.unlink()
+        self.assertIn('Seven day return.', saved.read_text())
+        self.assertEqual([asset.read_bytes() for asset in (saved.parent / 'assets').iterdir()], [data])
+        self.assertEqual(set(version['files']), {'report.md', 'chart.png'})
+        self.assertFalse((self.root / '.gitignore').exists())
 
     def test_hook_archives_and_searches_without_model_calls(self):
         self.assertEqual(hook({'cwd':str(self.root), 'hook_event_name':'Stop'}), {})
@@ -34,7 +479,9 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('research.json', hook(prompt)['hookSpecificOutput']['additionalContext'])
         prompt['prompt'] = '저번에 찾아둔 반품 정책의 예외가 뭐였지?'
         follow_up = hook(prompt)['hookSpecificOutput']['additionalContext']
-        self.assertIn('First use search_research', follow_up)
+        self.assertIn('First use tokensaver_docs_search_research', follow_up)
+        self.assertIn('saved report topic/title', follow_up)
+        self.assertIn('Never call tokensaver_docs_read_document', follow_up)
         self.assertIn('FOCUSED KEYWORDS', follow_up)
         self.assertIn('one quoted argument', follow_up)
         original = self.inbox/'policy.txt'
@@ -174,6 +621,25 @@ class KnowledgeTests(unittest.TestCase):
         response = json.loads(search(self.root, 'shipping insurance 배송 기간 예외 해외 운송'))
         self.assertIn('11일 동안 유효', response['excerpts'][0]['text'])
         self.assertIn('해외 운송 제외', response['excerpts'][0]['text'])
+
+    def test_codex_project_hook_registration_is_opt_in_and_does_not_grant_trust(self):
+        settings = self.root / '.codex/hooks.json'
+        activate(self.root)
+        self.assertFalse(settings.exists())
+
+        activate(self.root, codex_project_hooks=True)
+        hooks = json.loads(settings.read_text(encoding='utf-8'))['hooks']
+        for event_name in ('UserPromptSubmit', 'Stop', 'PreToolUse'):
+            handlers = [item for group in hooks[event_name] for item in group['hooks']]
+            self.assertEqual(len(handlers), 1)
+            self.assertIn('knowledge hook', handlers[0]['command'])
+            self.assertEqual(handlers[0]['statusMessage'], 'TokenSaver research')
+        self.assertEqual(hooks['PreToolUse'][0]['matcher'], 'Bash')
+
+        # Writing hook config is not proof that Codex trusts the project or approved the hook.
+        serialized = json.dumps(hooks, ensure_ascii=False).lower()
+        self.assertNotIn('trusted', serialized)
+        self.assertNotIn('approved', serialized)
 
     def test_codex_fallback_keeps_existing_hooks_and_disable_keeps_archive(self):
         from tokensaver_docs.knowledge import deactivate

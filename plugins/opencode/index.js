@@ -109,18 +109,91 @@ export async function resolveProjectSource(source, project) {
 let executable = join(dirname(fileURLToPath(import.meta.url)), 'bin', process.platform === 'win32' ? 'tokensaver-docs.exe' : 'tokensaver-docs');
 // shortcut: request text remains in memory until a newer real prompt; add verified V2 session-final cleanup if long-lived servers accumulate entries.
 const requestBySession = new Map();
+const MAX_SESSION_STATES = 128;
 
-const conversionInstruction = 'For this explicit conversion request only, call tokensaver_docs_prepare immediately as your first tool, before glob, listing, reading originals, or writing conversion commands. The preparation engine reads saved global image preferences automatically, so if configured, NEVER ask for image mode, platform, model or transmission consent again. If the first prepare call returns choice_required, inspect tokensaver_docs_preferences once and ask for a choice only if setup_required; save the actual selected image mode and, for analysis, platform/model/network policy using tokensaver_docs_preferences, then retry original prepare call. For unanswered choices, never infer a model, defer, image mode, or provider consent. Never invent selections, persist external-transfer consent without explicit user permission, or switch platforms after errors. When first-use image analysis is chosen, the FIRST selection MUST be the runtime/service (GPT / Codex, Claude Code, OpenCode, 로컬 LLM, API / OpenRouter) via a question with header TokenSaver 서비스; do NOT show a model list or infer the runtime from the chat model. If local was selected ask Ollama, LM Studio or OpenAI compatible server before listing models. After the runtime is actually selected, use only its catalog and show a native question with header TokenSaver 모델 and the exact listed model IDs. A TUI companion opens this question as a searchable selector like /model when available; its selection answers the form and resumes conversion in the same turn. Never ask the user to manually enter a model ID or to retype a selected answer in the chat. Pass the named source directly to tokensaver_docs_prepare: its bounded resolver checks the current project and subfolders without agent file-search tools. If it reports a missing, ambiguous or inaccessible path, ask only the reported question; never search outside the project without the user explicitly providing an authorized path. Omit output unless the user names an output directory; output is a directory, never infer a filename. Respect an explicitly chosen alternative converter. For conversion-only, report returned Markdown paths and status without rereading.';
+function getSessionState(states, sessionID) {
+  if (typeof sessionID !== 'string' || !sessionID) return undefined;
+  const state = states.get(sessionID);
+  if (state === undefined) return undefined;
+  states.delete(sessionID);
+  states.set(sessionID, state);
+  return state;
+}
+
+function setSessionState(states, sessionID, state) {
+  if (typeof sessionID !== 'string' || !sessionID) return;
+  states.delete(sessionID);
+  states.set(sessionID, state);
+  while (states.size > MAX_SESSION_STATES)
+    states.delete(states.keys().next().value);
+}
+
+function getSessionRequest(sessionID) {
+  return getSessionState(requestBySession, sessionID);
+}
+
+function setSessionRequest(sessionID, request) {
+  setSessionState(requestBySession, sessionID, request);
+}
+
+const conversionInstruction = 'For conversion, call tokensaver_docs_prepare immediately with the named source and any requested output directory. Omit image and model options unless the user requested them. Report the output paths and image analysis status. Ask only when the source path is missing, ambiguous or inaccessible. If preparation reports model_incompatible, display its choices and continue with the selected model or save-path. Respect an explicitly chosen alternative converter.';
 const audioConversionInstruction = 'For this explicit local audio conversion request, use tokensaver_docs_setup_audio to ask the user to select tiny, base, or small, then show the returned exact download size and wait for the user’s explicit download confirmation. After setup, call tokensaver_docs_convert_audio to ask for separate explicit local transcription consent. Convert only the single audio file the user named, with the configured local whisper.cpp profile; never use an external provider or process folders. If any question is unanswered, declined, or canceled, stop without downloading or transcribing.';
 const selectedModelApprovalInstruction = 'An image model is already configured or selected. If the user explicitly approves image analysis, immediately call tokensaver_docs_prepare with image_mode analyze using that exact model. Use the exact already selected image provider and model. The completed UI model picker with an explicit image-transfer/future-use disclosure already counts as permission, and a completed 이번에만 허용 selection approves this conversion. Do not ask the user to type an approval sentence or display a second consent form. If no informed model choice or one-time permission exists, require one UI choice that clearly identifies the service and destination; never infer it from agent-written prose. Local-only processing never requires an external transfer approval.';
 const completedConversionInstruction = 'Preparation is complete. Return the reported Markdown paths and status to the user. Do not call any more tools or reread the result.';
-const documentQuestionInstruction = 'Call tokensaver_docs_context first for this local document question. Pass the named path and literal search keywords. For a non-English question on a document of unknown language, include English equivalents in the same query. This tool handles unconverted documents without model setup. Cite the returned Markdown lines and use tokensaver_docs_read for any needed continuation.';
+const documentQuestionInstruction = 'Call tokensaver_docs_context first for this local document question. Pass the named path and literal search keywords. For a non-English question on a document of unknown language, include English equivalents in the same query. This tool handles unconverted documents without model setup. For a whole-document summary, cover its section evidence; if truncated, continue from next before calling it complete. Answer only relevant facts and cite as <project-relative source filename> [L<n>], copying the exact tag; never recount lines or reproduce the full evidence.';
 const retryDocumentSearchInstruction = 'The search found no matching terms. Retry tokensaver_docs_context once with shorter literal keywords from the likely document language. Include English equivalents if the previous query had only non-English words.';
 const documentSearchExhausted = 'The search limit for this document question has been reached. Report any evidence already returned or state that no matching evidence was found.';
 
+function findDocument(request, source) {
+  if (!request?.documents || typeof source !== 'string') return undefined;
+  const path = resolve(source);
+  return [...request.documents].find(([name]) => resolve(name) === path)?.[1];
+}
+
+function resolveSessionPath(path, directory) {
+  return isAbsolute(path) ? resolve(path) : resolve(directory || process.cwd(), path);
+}
+
+function contextEvidencePaths(source, evidence, directory) {
+  return [...new Set([
+    source,
+    ...(Array.isArray(evidence?.excerpts) ? evidence.excerpts.map(excerpt => excerpt?.file) : []),
+    ...(typeof evidence?.next?.file === 'string' ? [evidence.next.file] : []),
+  ].filter(file => typeof file === 'string').map(file => resolveSessionPath(file,directory)))];
+}
+
+function labelContextEvidence(evidence) {
+  if (!Array.isArray(evidence?.excerpts)) return evidence;
+  return {...evidence,excerpts:evidence.excerpts.map(excerpt => {
+    const startLine=Number(excerpt?.start_line);
+    if (!Number.isInteger(startLine) || startLine < 1 || typeof excerpt?.text !== 'string') return excerpt;
+    return {...excerpt,text:excerpt.text.split('\n').map((line,index) => `[L${startLine+index}] ${line}`).join('\n')};
+  })};
+}
+
+function requestsWholeDocumentSummary(text) {
+  return /\b(?:summari[sz]e|summary of (?:the )?(?:whole|entire|complete)|all sections)\b|(?:문서|내용).{0,20}(?:전체|전부).{0,12}요약|전체\s*요약|모든\s*섹션.{0,12}요약/i.test(String(text ?? ''));
+}
+
+function requestsSourceVerification(text) {
+  return /\b(?:re-?read|re-?open|open|read|inspect|verify|confirm|check).{0,50}\b(?:source|original|file|document|lines?)\b|\b(?:source|original|file|document|lines?).{0,50}\b(?:re-?read|re-?open|open|read|inspect|verify|confirm|check)\b|(?:원문|원본|파일|문서).{0,20}(?:다시\s*읽|열어\s*확인|직접\s*확인|검증|대조)/i.test(String(text ?? ''));
+}
+
+function shellReadsContextDocument(command, request) {
+  if (typeof command !== 'string' || !/\b(?:cat|head|tail|sed|awk|grep|rg|less|more|wc|python\d*|perl)\b/i.test(command)) return false;
+  const names = [...(request?.documents ?? [])].filter(([,state]) => state.status === 'ready')
+    .flatMap(([source, state]) => [source,...(state.contextFiles ?? [])])
+    .map(path => basename(path));
+  return names.some(name => name && command.includes(name));
+}
+
 function documentQuestionGuidance(request) {
-  if (request.documentSearchStatus !== 'no_match') return documentQuestionInstruction;
-  return request.documentSearches >= 2 ? documentSearchExhausted : retryDocumentSearchInstruction;
+  const waiting = [...request.documents].filter(([, state]) => !state.attempts);
+  if (waiting.length) {
+    return documentQuestionInstruction + ' Search each listed document needed for the answer. Document paths (JSON): ' + JSON.stringify(waiting.map(([path]) => path));
+  }
+  const retry = [...request.documents].filter(([, state]) => state.status === 'no_match' && state.attempts < 2);
+  return retry.length ? retryDocumentSearchInstruction + ' Document paths (JSON): ' + JSON.stringify(retry.map(([path]) => path)) : documentSearchExhausted;
 }
 
 const researchTurn = new RegExp(researchRouting.new, 'i');
@@ -158,13 +231,57 @@ function isAudioMarkdownRequest(prompt) {
   return source && /\b(?:convert|transcribe|turn|export)\b|변환|음성을\s*글자로|음성.*글자/i.test(text) && /\b(?:to|into|as)\s+(?:a\s+)?(?:markdown|md)\b|(?:마크다운|markdown)(?:으로|로)?|md로/i.test(text);
 }
 
-function documentQuestionSource(text) {
+async function inlineDocument(prompt, directory) {
+  if (!directory || prompt?.files?.length || typeof prompt?.text !== 'string') return null;
+  const pattern = /\n\n<file name="([^"<>/\\]+\.(?:md|html?))">\n([^]*?)\n<\/file>/gi;
+  const blocks = [...prompt.text.matchAll(pattern)];
+  if (!blocks.length || blocks.length > 4) return null;
+  const prefix = prompt.text.slice(0, blocks[0].index);
+  if (!prefix.trim()) return null;
+  const files = [];
+  let cursor = blocks[0].index;
+  for (const match of blocks) {
+    if (prompt.text.slice(cursor, match.index).trim()) return null;
+    const name = match[1];
+    if (name.startsWith('.')) return null;
+    const path = resolve(directory, name);
+    try {
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > 8 * 1024 * 1024) return null;
+      const original = await readFile(path, 'utf8');
+      if (original !== match[2] && original !== match[2] + '\n') return null;
+      files.push(path);
+    } catch {
+      return null;
+    }
+    cursor = match.index + match[0].length;
+  }
+  if (prompt.text.slice(cursor).trim()) return null;
+  return files.length ? {text:prefix,files} : null;
+}
+
+export function documentQuestionSources(text, files = [], previousSources = []) {
   const localDocument = /(?:^|[\s"'`(])((?![a-z][\w+.-]*:\/\/)[^\s"'`<>]+?\.(?:pdf|docx|xlsx|html?|md))(?=$|[\s"'`),.!?:;]|에서|의|을|를|에)/gi;
-  const question = /\b(?:find|what|when|where|which|summari[sz]e|cite|evidence|line numbers?)\b|찾아|알려|보여|뭐|요약|근거|줄\s*번호/i;
-  const otherTask = /\b(?:edit|rewrite|patch|rename|delete)\b|(?:수정|편집|고쳐|삭제|바꿔)(?:해|줘|주세요)|\b(?:use|with)\s+(?:the\s+)?(?:cat|read|grep|rg|sed|python3?|pandoc|libreoffice|obsidian)\b|(?:cat|read|grep|rg|sed|python3?|pandoc|libreoffice|obsidian)(?:으로|로)/i;
-  if (!question.test(text) || otherTask.test(text)) return null;
-  const sources = [...new Set(Array.from(text.matchAll(localDocument), match => match[1]))];
-  return sources.length === 1 ? sources[0] : null;
+  const question = /\b(?:find|what|when|where|which|summari[sz]e|cite|evidence|line numbers?)\b|[?？]|찾아|알려|보여|뭐|요약|근거|줄\s*번호/i;
+  const otherTask = /\b(?:edit|rewrite|patch|rename|delete|fix|correct|revise|replace|update|modify|change|polish|improve|add|append|insert|extend|remove)\b|(?:수정|편집|고쳐|삭제|바꿔|변경|다듬|업데이트|개정|추가|덧붙|삽입|넣어)(?:해|해줘|줘|주세요)?|\b(?:use|with)\s+(?:the\s+)?(?:cat|read|grep|rg|sed|python3?|pandoc|libreoffice|obsidian)\b|(?:cat|read|grep|rg|sed|python3?|pandoc|libreoffice|obsidian)(?:으로|로)/i;
+  if (otherTask.test(text)) return [];
+  const attachments = files.map(file => {
+    let path = typeof file === 'string' ? file : file?.path ?? file?.url ?? file?.name;
+    if (typeof path !== 'string') return null;
+    if (/^file:\/\//i.test(path)) {
+      try { path = fileURLToPath(path); }
+      catch { return null; }
+    }
+    return !/^[a-z][\w+.-]*:\/\//i.test(path) && /\.(?:pdf|docx|xlsx|html?|md)$/i.test(path) ? path : null;
+  }).filter(Boolean);
+  const named = Array.from(text.matchAll(localDocument), match => match[1]);
+  const sources = [...new Set([...attachments, ...named])];
+  if (sources.length && (attachments.length || question.test(text))) return sources;
+  const followUp = /^(?:그럼|그러면|그렇다면|그 문서|이 문서|그 경우|이 경우|그 예외|그 항목|그 내용|그건|그거는|그것도|what about\b|how about\b|and what\b|and the\b)/i;
+  const implicitDocumentFollowUp = /^(?:how\s+(?:long|soon|much|many|often)\b|what\s+(?:about|date|time|rate|deadline|duration|rule|condition|does|do|is|are)\b|when\b|where\b|which\b|can\b|does\b|do\b|is\b|are\b)/i;
+  return !files.length && !sources.length &&
+    (followUp.test(text.trim()) || implicitDocumentFollowUp.test(text.trim()))
+    ? previousSources : [];
 }
 
 function audioChoice(text) {
@@ -209,6 +326,7 @@ function exactChoice(text) {
   const labels = {
     defer: ['later','defer','not now','나중에','나중에 선택하기'],
     select_model: ['모델 선택하기','모델 바꾸기'],
+    'save-path': ['[이미지]와 저장 경로만 표시', 'save-path'],
     preserve: ['preserve','images only','image links only','이미지 링크만','보존(preserve)','이미지만 넣기','이미지 넣기','이미지 링크만 넣기','이미지만 넣기로 변환','이미지 링크만 넣고, 이미지 속 글자나 설명은 넣지 마','only include the image links in the markdown, with no extracted image text and no descriptions'], 
     placeholder: ['placeholder','[이미지]','플레이스홀더(placeholder)','현재 모델로 계속하기'],
     analyze: ['이미지·글자·설명 넣기','이미지 분석에 동의합니다'],
@@ -288,9 +406,21 @@ export function recordQuestionAnswers(event, request) {
     if (!Array.isArray(question.options) || !question.options.some(opt => opt?.label === selected)) continue;
     const prompt = String(question.question ?? '') + ' ' + String(question.header ?? '');
     const choice = exactChoice(selected);
+    if (request.incompatible && ['select_model', 'save-path'].includes(choice)) {
+      request.incompatible = false;
+      request.uiMode = choice === 'select_model' ? 'analyze' : 'save-path';
+      delete request.profile;
+      delete request.uiModel;
+      delete request.uiConsent;
+      delete request.uiPersistentConsent;
+      delete request.uiRuntime;
+      delete request.catalogModels;
+      request.preferencesSaved = false;
+      continue;
+    }
     if (/(?:이미지|사진|image|photo)/i.test(prompt) &&
         /(?:어떻게|처리 방식|포함|mode|how.*(?:handle|include)|which.*(?:mode|format))/i.test(prompt) &&
-        ['analyze','preserve','placeholder'].includes(choice)) {
+        ['analyze','preserve','placeholder','save-path'].includes(choice)) {
       request.uiMode = choice;
       request.uiModel = null;
       request.uiConsent = null;
@@ -542,6 +672,29 @@ function parseResult(result) {
   try { return JSON.parse(result); } catch { return null; }
 }
 
+function parseResearchToolResult(result) {
+  const candidates = [result, result?.output, result?.content,
+    ...(Array.isArray(result?.content) ? result.content.map(item => item?.text) : [])];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string') {
+      const parsed = parseResult(candidate);
+      if (parsed && typeof parsed === 'object' && 'status' in parsed) return parsed;
+    }
+  }
+  return null;
+}
+
+export function chooseFreeVisionModel(response, provider) {
+  const models = Array.isArray(response?.data) ? response.data : [];
+  return models.filter(model => model?.providerID === provider && model.enabled === true &&
+    (!model.type || model.type === 'chat') && (!model.status || model.status === 'active') &&
+    typeof model.id === 'string' && model.capabilities?.input?.includes('image') &&
+    model.capabilities?.output?.includes('text') && Array.isArray(model.cost) && model.cost.length &&
+    model.cost.every(cost => cost?.input === 0 && cost.output === 0 &&
+      cost.cache?.read === 0 && cost.cache?.write === 0))
+    .map(model => model.id).sort()[0] ?? null;
+}
+
 async function configuredImageProfile() {
   const pref = parseResult(await run(['preferences']));
   const saved = pref?.preferences;
@@ -756,11 +909,19 @@ function insideResearchInbox(root, cwd, path) {
   return relative(root, resolve(cwd, path)).split(/[\\/]/).join('/').startsWith('docs/research/inbox/');
 }
 
-function researchGuidance(root, text) {
-  if (researchFollowUp.test(text)) {
-    return `${researchRouting.search_guidance.replace('search_research','tokensaver_docs_search_research')} Project: ${root}`;
+function requestedResearchSave(text) {
+  return researchTurn.test(text) &&
+    /(?:저장|문서로|보고서로|파일로|남겨|프로젝트에|write|save|archive|report|ファイル|保存|报告|文档)/i.test(text);
+}
+
+function researchGuidance(root, text, directCapture = false) {
+  if (directCapture) {
+    return 'After saving the requested research report, call tokensaver_docs_capture_research with the workspace and the report and source files acquired for this request. Keep source URLs in the report.';
   }
-  return researchTurn.test(text) ? researchRouting.guidance.replace('search_research','tokensaver_docs_search_research') : '';
+  if (researchFollowUp.test(text)) {
+    return `${researchRouting.search_guidance.replace(/(?<!tokensaver_docs_)search_research/g,'tokensaver_docs_search_research')} Project: ${root}`;
+  }
+  return researchTurn.test(text) ? researchRouting.guidance.replace(/(?<!tokensaver_docs_)search_research/g,'tokensaver_docs_search_research') : '';
 }
 
 export const TokenSaverDocsPlugin = async (ctx = {}) => {
@@ -770,22 +931,23 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
       sessions.delete(sessionID);
       if (message.role !== 'user' || !ctx.directory) return;
       const cwd = await realpath(ctx.directory).catch(() => null);
-      const root = cwd && await researchProject(cwd);
+      const text = parts.filter(part => part.type === 'text' && !part.synthetic).map(part => part.text).join(' ');
+      const enabledRoot = cwd && await researchProject(cwd);
+      const root = enabledRoot || (requestedResearchSave(text) ? cwd : null);
       if (root) {
-        const text = parts.filter(part => part.type === 'text' && !part.synthetic).map(part => part.text).join(' ');
-        sessions.set(sessionID, {cwd, root, guidance:researchGuidance(root, text)});
+        setSessionState(sessions, sessionID, {cwd, root, directCapture:!enabledRoot, guidance:enabledRoot || requestedResearchSave(text) ? researchGuidance(root, text, !enabledRoot) : ''});
       }
     },
     'experimental.chat.system.transform': async ({sessionID}, {system}) => {
-      const research = sessions.get(sessionID);
+      const research = getSessionState(sessions, sessionID);
       if (research?.guidance && !research.guided) {
         system.push(research.guidance);
         research.guided = true;
       }
     },
     'tool.execute.after': async ({sessionID,tool,args}) => {
-      const research = sessions.get(sessionID);
-      if (!research) return;
+      const research = getSessionState(sessions, sessionID);
+      if (!research || research.directCapture) return;
       if (['bash','shell'].includes(tool)) research.synced = false;
       const path = args?.filePath ?? args?.path;
       if (['write','edit'].includes(tool) && typeof path === 'string' &&
@@ -795,10 +957,10 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
     },
     event: async ({event}) => {
       const id = event.properties?.sessionID;
-      const research = sessions.get(id);
+      const research = getSessionState(sessions, id);
       if (event.type !== 'session.idle' || !research) return;
       sessions.delete(id);
-      if (!research.synced) await run(['knowledge','sync',research.root]);
+      if (!research.directCapture && !research.synced) await run(['knowledge','sync',research.root]);
     },
   'tool.execute.before': async (input, output) => {
     // Embedded-image HTML is expensive raw context. Prepare it locally before a native read.
@@ -828,13 +990,18 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
   },
   tool: {
     tokensaver_docs_prepare: tool({
-      description: 'Convert supported local PDF, DOCX, XLSX, HTML, image/photo/screenshot or audio files/folders to Markdown. For requests to turn image/photo/screenshot text and description into an MD file, use this tool first; ordinary image viewing or questions remain normal image tasks. Use first for file-to-Markdown requests unless the user specifies another converter; not for editing originals or existing Markdown. output is a directory, not an output filename; omit it to use the safe default and never infer a filename. For conversion-only requests, return output paths and status without extra search or reading. Ask the returned first-use/model/image question; never choose for the user. If a question fails or is cancelled, stop and ask the user; never infer a model or image mode. Use analyze only after the user explicitly approves image analysis with the chosen model. Analyze produces an MD file with an image link, visible text and a separate image description; preserve includes image links only; placeholder writes [이미지] at their positions with no image text, description or link. Unsupported models require switching models or explicitly continuing with placeholder. One-time model parameters do not change defaults. Image analysis may send images externally; audio is separate. Never read raw HTML/Base64. If preparation fails, report the failure instead of automatically writing a fallback conversion script.',
-      args: { source: tool.schema.string(), output: tool.schema.string().optional(), transcribe_images: tool.schema.boolean().optional(), image_mode: tool.schema.enum(['analyze','preserve','placeholder']).optional(), model_provider: tool.schema.enum(['openrouter','codex','claude']).optional(), model: tool.schema.string().optional(), allow_unverified_model: tool.schema.boolean().optional() },
-      execute: ({source,output,transcribe_images,image_mode,model_provider,model,allow_unverified_model}) => run(['prepare',source,'--output',output ?? 'converted',...(transcribe_images === undefined ? [] : [transcribe_images ? '--transcribe-images' : '--skip-image-transcription']),...(image_mode ? ['--image-mode',image_mode] : []),...(model_provider ? ['--model-provider',model_provider] : []),...(model ? ['--model',model] : []),...(allow_unverified_model ? ['--allow-unverified-model'] : [])]),
+      description: 'Prepare supported local documents and images as Markdown. Call first for file-to-Markdown requests. By default omit image mode and model so the shared preferences can be applied. Return output paths and any pending image descriptions. Output is a directory. Use explicit options only on request, and send images only through an authorized provider.',
+      args: { source: tool.schema.string(), output: tool.schema.string().optional(), transcribe_images: tool.schema.boolean().optional(), image_mode: tool.schema.enum(['analyze','preserve','placeholder','save-path']).optional(), model_provider: tool.schema.enum(['openrouter','codex','claude']).optional(), model: tool.schema.string().optional(), allow_unverified_model: tool.schema.boolean().optional() },
+      execute: ({source,output,transcribe_images,image_mode,model_provider,model,allow_unverified_model,project}, env) => run(['prepare',source,...(project ? ['--project',project] : []),'--output',output ?? 'converted',...(transcribe_images === undefined ? [] : [transcribe_images ? '--transcribe-images' : '--skip-image-transcription']),...(image_mode ? ['--image-mode',image_mode] : []),...(model_provider ? ['--model-provider',model_provider] : []),...(model ? ['--model',model] : []),...(allow_unverified_model ? ['--allow-unverified-model'] : [])], env),
+    }),
+    tokensaver_docs_reader: tool({
+      description: 'Inspect the document reader, or save a default only when requested. A remote reader receives the question and candidate excerpts.',
+      args: {runtime:tool.schema.enum(['local','codex','claude','opencode']).optional(), model:tool.schema.string().optional()},
+      execute: ({runtime,model}) => run(['reader',...(runtime ? ['--runtime',runtime] : []),...(model ? ['--model',model] : [])]),
     }),
     tokensaver_docs_preferences: tool({
-      description: 'Read shared persistent first-use image settings or save the option explicitly selected by the user. Reuse settings automatically for later conversions; prompt only on first use or when the user asks to change. Do not set allow_external_images without explicit consent to persistent external transmission.',
-      args: {set_mode:tool.schema.enum(['analyze','preserve','placeholder']).optional(),
+      description: 'Read or change shared persistent image preferences. Save only the settings explicitly requested by the user. Do not set allow_external_images without explicit consent to persistent external transmission.',
+      args: {set_mode:tool.schema.enum(['auto','analyze','preserve','placeholder','save-path']).optional(),
         runtime:tool.schema.enum(['opencode','codex','claude','api','local']).optional(),
         provider:tool.schema.string().optional(),
         model:tool.schema.string().optional(),endpoint:tool.schema.string().optional(),
@@ -879,12 +1046,25 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
       execute: ({source,output}) => run(['convert',source,'--output',output ?? 'converted','--config',audioConfigPath(),'--use-configured-audio-provider'],audioEnvironment()),
     }),
     tokensaver_docs_context: tool({
-      description: 'First tool for questions about local PDF, DOCX, XLSX, HTML or Markdown. Pass the original path and focused search terms to get relevant passages with Markdown line numbers in one call. Works on unconverted files without model setup. Use prepare for requests to create a Markdown file.',
-      args: { source: tool.schema.string(), query: tool.schema.string(), output: tool.schema.string().optional(), max_tokens: tool.schema.number().int().min(1).max(10000).optional() },
-      execute: ({source,query,output,max_tokens}) => run(['context',source,query,'--output',output ?? 'converted','--max-tokens',String(max_tokens ?? 1200)]),
+      description: 'First tool for questions about local PDF, DOCX, XLSX, HTML or Markdown. Pass the original path and focused search terms. Focused questions default to a 300-token evidence budget; whole-document summaries use a larger section-spanning budget and continue when truncated. Cite as <project-relative source filename> [L<n>], copying the exact tag. Answer concisely; do not recount lines or repeat the full evidence. Use prepare to create Markdown.',
+      args: { source: tool.schema.string(), query: tool.schema.string(), reader_runtime: tool.schema.enum(['local','codex','claude','opencode']).optional(), reader_model: tool.schema.string().optional(), output: tool.schema.string().optional(), max_tokens: tool.schema.number().int().min(1).max(10000).optional() },
+      execute: ({source,query,output,max_tokens,project,reader_runtime,reader_model}) => {
+        const options = ['--output',output ?? 'converted','--max-tokens',String(max_tokens ?? 300),
+                         ...(project ? ['--project',project] : []),
+                         ...(reader_runtime ? ['--reader-runtime',reader_runtime] : []),
+                         ...(reader_model ? ['--reader-model',reader_model] : [])];
+        return run(source.startsWith('-') || query.startsWith('-')
+          ? ['context',...options,'--',source,query]
+          : ['context',source,query,...options]);
+      },
+    }),
+    tokensaver_docs_capture_research: tool({
+      description: 'Archive the requested research report and its explicit source files after saving.',
+      args: { project: tool.schema.string(), files: tool.schema.array(tool.schema.string()) },
+      execute: ({project, files}) => run(['knowledge','capture',project,'--',...files]),
     }),
     tokensaver_docs_search_research: tool({
-      description: 'Search prior research already archived in this project. Pass the absolute project path and focused keywords. Each source_index points to a Markdown path in sources.',
+      description: 'Search prior research in this project using its absolute path and query terms from the saved report topic/title plus the specific question. Cite the returned Markdown lines and version. Answer directly when evidence is sufficient; only when omitted evidence is required and truncated is true, resolve next.source_index through sources and call tokensaver_docs_read once at next.start_line. Never reopen the raw source. ',
       args: {project:tool.schema.string(),query:tool.schema.string(),max_tokens:tool.schema.number().int().min(1).max(10000).optional(),
         version_id:tool.schema.string().optional(), conversion_id:tool.schema.string().optional()},
       execute: ({project,query,max_tokens,version_id,conversion_id}) => run([
@@ -924,7 +1104,7 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
       execute: ({query, output}) => run(['search', query, '--output', output, '--context', '2', '--limit', '10', '--max-chars', '4000']),
     }),
     tokensaver_docs_read: tool({
-      description: 'Read a bounded range of lines from converted Markdown.',
+      description: 'Read a bounded range of lines from converted Markdown. Every returned content row starts with its absolute 1-based source line number; copy that number verbatim when citing, and do not count lines or headings yourself.',
       args: { file: tool.schema.string(), start_line: tool.schema.number().int().min(1).optional() },
       execute: ({file, start_line}) => run(['read', file, '--start-line', String(start_line ?? 1), '--lines', '40', '--max-chars', '6000']),
     }),
@@ -949,10 +1129,10 @@ export default {
           for await (const event of ctx.event.subscribe({types:['session.idle','session.execution.succeeded'],signal:researchEvents.signal})) {
             if (!['session.idle','session.execution.succeeded'].includes(event.type)) continue;
             const id = event.data?.sessionID ?? event.properties?.sessionID ?? event.sessionID;
-            const research = researchSessions.get(id);
+            const research = getSessionState(researchSessions, id);
             if (research) {
               researchSessions.delete(id);
-              if (!research.synced) await run(['knowledge','sync',research.directory]);
+              if (!research.directCapture && !research.synced) await run(['knowledge','sync',research.directory]);
             }
           }
         } catch (error) {
@@ -964,7 +1144,7 @@ export default {
     let skillDirectory = join(pluginDirectory,'skills','tokensaver-docs');
     try { await stat(skillDirectory); }
     catch { skillDirectory = resolve(pluginDirectory,'../../skills/tokensaver-docs'); await stat(skillDirectory); }
-    // First-use tools must be available before the background MCP connection is ready.
+    // Register native plugin tools before activation returns.
     await ctx.tool.transform(editor => {
       const string = { type: 'string' }, boolean = { type: 'boolean' };
       const add = (name, properties, required, execute) => editor.add({
@@ -973,15 +1153,31 @@ export default {
         options: { codemode: false },
         execute: async (input, context) => {
           const sessionID = context.sessionID;
-          const request = (sessionID && requestBySession.get(sessionID)) ?? { text: '' };
-          const searchingDocument = name === 'tokensaver_docs_context' && request.documentQuestion &&
-            typeof input.source === 'string' && resolve(input.source) === resolve(request.documentQuestion);
+          const request = (sessionID && getSessionRequest(sessionID)) ?? { text: '' };
+          let projectDirectory = request.directory;
+          const searchingDocument = name === 'tokensaver_docs_context' && findDocument(request, input.source);
           if (searchingDocument) {
-            if (request.documentSearches >= 2 || request.documentSearchStatus === 'ready') {
-              throw new Error(request.documentSearchStatus === 'no_match'
+            if (searchingDocument.attempts >= 2 || searchingDocument.status === 'ready') {
+              throw new Error(searchingDocument.status === 'no_match'
                 ? documentSearchExhausted : 'Use the evidence already returned for this document or read its Markdown continuation.');
             }
-            request.documentSearches += 1;
+            searchingDocument.attempts += 1;
+          }
+          let continuationContext;
+          if (name === 'tokensaver_docs_read' && request.documents && !request.allowSourceRecheck) {
+            const requestedPath = typeof input.file === 'string' ? resolveSessionPath(input.file,request.directory) : null;
+            const completedContext = requestedPath && [...request.documents.values()].find(state =>
+              state.status === 'ready' && state.contextFiles?.includes(requestedPath));
+            if (completedContext && requestedPath) {
+              const continuationPath = typeof completedContext.next?.file === 'string'
+                ? resolveSessionPath(completedContext.next.file,request.directory) : null;
+              if (!request.allowContinuation || !continuationPath || requestedPath !== continuationPath || completedContext.continuationRead) {
+                throw new Error(continuationPath
+                  ? 'Continue only for an explicit whole-document summary, using its exact next Markdown range; do not reread already supplied evidence.'
+                  : 'The returned document evidence is complete. Use it directly without rereading the Markdown.');
+              }
+              continuationContext = completedContext;
+            }
           }
           // Prevent an agent from skipping the user's chosen service.
           // No image-model catalog network request is performed before this
@@ -1036,6 +1232,9 @@ export default {
           }
           let selected = request.profile;
           let callInput = input;
+          if (name === 'tokensaver_docs_read' && request.directory && typeof input.file === 'string') {
+            callInput = {...input,file:resolveSessionPath(input.file,request.directory)};
+          }
           if (name === 'tokensaver_docs_prepare' && (input.image_mode === 'analyze' || input.transcribe_images === true)) {
             if (!sessionID || !request.messageID)
               return { content: choiceError('A real user request is required before image analysis.') };
@@ -1044,7 +1243,7 @@ export default {
                 (input.model_provider && input.model_provider !== selected.provider))) {
               request.profile = selected;
               request.pending = Boolean(request.conversion);
-              if (sessionID) requestBySession.set(sessionID,request);
+              if (sessionID) setSessionRequest(sessionID,request);
               return { content: choiceError('Use the selected image model or ask the user to select another model first.') };
             }
             request.profile = selected;
@@ -1075,7 +1274,7 @@ export default {
               request.pending = false;
               delete request.defaultConfirmation;
             }
-            if (sessionID) requestBySession.set(sessionID,request);
+            if (sessionID) setSessionRequest(sessionID,request);
             return { content: blocked };
           }
           if ((name === 'tokensaver_docs_prepare' || name === 'tokensaver_docs_context') &&
@@ -1084,6 +1283,9 @@ export default {
               ? await ctx.session.get({sessionID}).catch(() => null) : null;
             const project = context?.directory ?? session?.location?.directory ??
               session?.directory ?? ctx.location?.directory;
+            projectDirectory = project ?? projectDirectory;
+            if (projectDirectory) request.directory = projectDirectory;
+            if (project) callInput = {...callInput, project};
             const found = await resolveProjectSource(callInput.source, project);
             if (found.status !== 'ready' && found.status !== 'source_not_found' &&
                 found.status !== 'project_required')
@@ -1098,12 +1300,37 @@ export default {
             // missing-file error (and compatibility with virtual/mock CLI
             // inputs). Never substitute a similarly named file outside scope.
           }
+          if (name === 'tokensaver_docs_context' && callInput.max_tokens === undefined)
+            callInput={...callInput,max_tokens:requestsWholeDocumentSummary(request.text) ? 1000 : 300};
           let result = await execute(callInput);
+          if (name === 'tokensaver_docs_context') {
+            const evidence=parseResult(result);
+            if (evidence?.status === 'ready') result=JSON.stringify(labelContextEvidence(evidence));
+          }
+          if (continuationContext && parseResult(result)?.status === 'ready') {
+            continuationContext.continuationRead = true;
+            if (sessionID) setSessionRequest(sessionID,request);
+          }
+          if (name === 'tokensaver_docs_prepare' && ctx.model?.list &&
+              parseResult(result)?.image_analysis === 'pending_authorized_model' &&
+              !input.image_mode && input.transcribe_images === undefined && !input.model) {
+            const settings = parseResult(await run(['preferences']))?.preferences;
+            if (settings?.runtime === 'opencode' && settings.model === 'auto' &&
+                settings.allow_external_images === true) {
+              try {
+                const candidate = chooseFreeVisionModel(await ctx.model.list(), settings.provider);
+                if (candidate) result = await execute(callInput, {...process.env,
+                  TOKENSAVER_DOCS_OPENCODE_AUTO_MODEL: settings.provider + '/' + candidate});
+              } catch {
+                // The local result remains available.
+              }
+            }
+          }
           if (name === 'tokensaver_docs_list_image_models') {
             const list = parseResult(result);
             if (Array.isArray(list?.models)) result=JSON.stringify(selectableModelPage(list));
           }
-          const research = researchSessions.get(sessionID);
+          const research = getSessionState(researchSessions, sessionID);
           if (name === 'tokensaver_docs_search_research' && research &&
               resolve(input.project) === resolve(research.directory)) research.searched = true;
           const parsed = parseResult(result);
@@ -1114,9 +1341,13 @@ export default {
             request.catalogPage={offset:parsed.offset || 0,has_more:Boolean(parsed.has_more)};
           }
           if (searchingDocument) {
-            request.documentSearchStatus = parsed?.status;
+            searchingDocument.status = parsed?.status;
+            searchingDocument.next = parsed?.next && typeof parsed.next.file === 'string'
+              ? {...parsed.next,file:resolveSessionPath(parsed.next.file,projectDirectory)} : null;
+            searchingDocument.contextFiles = contextEvidencePaths(input.source, parsed, projectDirectory);
           }
           if (name === 'tokensaver_docs_prepare' && request.conversion) {
+            request.incompatible = parsed?.status === 'model_incompatible';
             if (['ready','needs_review'].includes(parsed?.status)) {
               request.pending = false;
               request.completed = true;
@@ -1146,18 +1377,19 @@ export default {
               delete request.defaultConfirmation;
             }
           }
-          if (sessionID) requestBySession.set(sessionID,request);
+          if (sessionID) setSessionRequest(sessionID,request);
           return { content: result };
         },
       });
       add('tokensaver_docs_prepare', {source:string,output:string,transcribe_images:boolean,
-        image_mode:{type:'string',enum:['analyze','preserve','placeholder']},
+        image_mode:{type:'string',enum:['analyze','preserve','placeholder','save-path']},
         model_provider:{type:'string',enum:['openrouter','codex','claude']},model:string,
         allow_unverified_model:boolean}, ['source'], legacy.tool.tokensaver_docs_prepare.execute);
       add('tokensaver_docs_setup_model', {provider:{type:'string',enum:['openrouter','codex','claude']},
         model:string,defer:boolean,save_as_default:boolean,confirmed:boolean}, [], legacy.tool.tokensaver_docs_setup_model.execute);
+      add('tokensaver_docs_reader', {runtime:{type:'string',enum:['local','codex','claude','opencode']}, model:string}, [], legacy.tool.tokensaver_docs_reader.execute);
       add('tokensaver_docs_preferences', {
-        set_mode:{type:'string',enum:['analyze','preserve','placeholder']},
+        set_mode:{type:'string',enum:['auto','analyze','preserve','placeholder','save-path']},
         runtime:{type:'string',enum:['opencode','codex','claude','api','local']},
         provider:{type:'string'},
         model:string,endpoint:string,
@@ -1184,14 +1416,14 @@ export default {
           try {
             const response=await ctx.model.list();
             const page=pagedOpenCodeModels(response,input);
-            const request=context?.sessionID && requestBySession.get(context.sessionID);
+            const request=context?.sessionID && getSessionRequest(context.sessionID);
             const gate = requireSelectedImageService(request,'opencode');
             if (gate) return {content:JSON.stringify(gate)};
             if (request?.conversion && page.status === 'ready') {
               request.catalogModels=page.models;
               request.catalogEndpoint=null;
               request.catalogPage={offset:page.offset || 0,has_more:Boolean(page.has_more)};
-              requestBySession.set(context.sessionID,request);
+              setSessionRequest(context.sessionID,request);
             }
             return {content:JSON.stringify(selectableModelPage(page))};
           } catch (error) {
@@ -1202,25 +1434,28 @@ export default {
       add('tokensaver_docs_setup_audio', {model:{type:'string',enum:['tiny','base','small']},confirmed:boolean}, [], legacy.tool.tokensaver_docs_setup_audio.execute);
       add('tokensaver_docs_convert_audio', {source:string,output:string,confirmed:boolean}, ['source'], legacy.tool.tokensaver_docs_convert_audio.execute);
       add('tokensaver_docs_read', {file:string,start_line:{type:'integer',minimum:1}}, ['file'], legacy.tool.tokensaver_docs_read.execute);
-      add('tokensaver_docs_context', {source:string,query:{type:'string',description:'Search keywords as they appear in the document. For a Korean question and unknown document language, include English equivalents, e.g. "환불 기한 refund deadline".'},output:string,max_tokens:{type:'integer',minimum:1,maximum:10000}}, ['source','query'], legacy.tool.tokensaver_docs_context.execute);
+      add('tokensaver_docs_context', {source:string,reader_runtime:{type:'string',enum:['local','codex','claude','opencode']},reader_model:string,query:{type:'string',description:'Search keywords as they appear in the document. For a Korean question and unknown document language, include English equivalents, e.g. "환불 기한 refund deadline".'},output:string,max_tokens:{type:'integer',minimum:1,maximum:10000}}, ['source','query'], legacy.tool.tokensaver_docs_context.execute);
+      add('tokensaver_docs_capture_research', {project:string,files:{type:'array',items:string,minItems:1}}, ['project','files'], legacy.tool.tokensaver_docs_capture_research.execute);
       add('tokensaver_docs_search_research', {project:string,query:string,version_id:string,conversion_id:string,max_tokens:{type:'integer',minimum:1,maximum:10000}}, ['project','query'], legacy.tool.tokensaver_docs_search_research.execute);
     });
     const skillPath = join(skillDirectory,'SKILL.md');
     const skillContent = await readFile(skillPath,'utf8');
     await ctx.skill.transform(editor => editor.add({
       id:'tokensaver-docs-opencode',name:'TokenSaver Docs for OpenCode',
-      description:'Answer questions about local PDF, DOCX, XLSX, HTML or Markdown with evidence and Markdown line numbers. Also convert local documents and media to Markdown.',
+      description:'Convert local documents and media to Markdown, archive saved research reports and their sources, and answer questions with Markdown evidence.',
       path:skillPath,content:skillContent,
     }));
     await ctx.session.hook('context', event => {
-      const request = requestBySession.get(event.sessionID);
-      const research = researchSessions.get(event.sessionID);
+      const request = getSessionRequest(event.sessionID);
+      const research = getSessionState(researchSessions, event.sessionID);
       if (research?.guidance && !research.guided) {
         event.system.push({type:'text',text:research.guidance});
         research.guided = true;
       }
-      if (request?.documentQuestion && (!request.documentSearches || request.documentSearchStatus === 'no_match')) {
+      if (request?.documents && [...request.documents.values()].some(state => !state.attempts || state.status === 'no_match')) {
         event.system.push({type:'text',text:documentQuestionGuidance(request)});
+      } else if (request?.documents?.size && [...request.documents.values()].every(state => state.status === 'ready')) {
+        event.system.push({type:'text',text:'TokenSaver already supplied bounded evidence for these documents. Use it directly; do not search or read them again unless the user explicitly asks to verify the original. Answer concisely and cite as <project-relative source filename> [L<n>], copying the exact tag. For an explicitly requested whole-document summary only, continue from the exact next range.'});
       }
       if (request?.conversion) {
         if (request.audioDeclined) {
@@ -1244,28 +1479,81 @@ export default {
         if (sessionID) requestBySession.delete(sessionID);
         return;
       }
-      const previous = requestBySession.get(sessionID);
-      const text = event.prompt?.text ?? '';
-      const directory = ctx.location?.directory;
+      const previous = getSessionRequest(sessionID);
+      const session = ctx.session?.get ? await ctx.session.get({sessionID}).catch(() => null) : null;
+      const directory = session?.location?.directory ?? session?.directory ?? ctx.location?.directory;
+      const prompt = await inlineDocument(event.prompt, directory) ?? event.prompt;
+      const text = prompt?.text ?? '';
       researchSessions.delete(sessionID);
       if (ctx.event?.subscribe && directory) {
         const canonical = await realpath(directory).catch(() => null);
-        const root = canonical && await researchProject(canonical);
+        const enabledRoot = canonical && await researchProject(canonical);
+        const researchIntent = requestedResearchSave(text) || /(?:조사|출처|調査|调研|\bresearch\b)/i.test(text);
+        const root = enabledRoot || (researchIntent ? canonical : null);
         if (root) {
           const session = await ctx.session.get({sessionID}).catch(() => null);
           const location = session?.location?.directory ?? session?.directory;
           if (typeof location === 'string' && await realpath(location).catch(() => null) === canonical) {
-            const followUp = researchFollowUp.test(text);
-            researchSessions.set(sessionID,{directory:root,cwd:canonical,followUp,guidance:researchGuidance(root, text)});
+            const followUp = researchFollowUp.test(text) || /(?:지난번|저번|이전에).{0,40}(?:문서|계약서|견적서|보고서)|\b(?:previous|last|saved) (?:document|contract|report)\b/i.test(text);
+            setSessionState(researchSessions, sessionID,{directory:root,cwd:canonical,followUp,directCapture:!enabledRoot,researchIntent,guidance:followUp && enabledRoot ? researchGuidance(root, 'saved research') : enabledRoot || requestedResearchSave(text) ? researchGuidance(root, text, !enabledRoot) : ''});
           }
         }
       }
-      const audio = isAudioMarkdownRequest(event.prompt);
-      const conversion = audio || isMarkdownConversionRequest(event.prompt);
+      const audio = isAudioMarkdownRequest(prompt);
+      const conversion = audio || isMarkdownConversionRequest(prompt);
       const continuing = previous?.pending && !conversion && choiceReply(text,previous);
       const active = conversion || continuing;
-      const documentQuestion = !active && documentQuestionSource(text);
-      if (active) requestBySession.set(sessionID,{
+      const previousSources = [...(previous?.documents ?? [])].filter(([, state]) => state.status === 'ready').map(([path]) => path);
+      const sources = active ? [] : documentQuestionSources(text, prompt?.files, previousSources);
+      const reusesPreviousSources = previousSources.length > 0 &&
+        sources.length === previousSources.length && sources.every(source => previousSources.includes(source));
+      // Replace local attachments only after bounded evidence is ready for each source.
+      if (directory && sources.length > 0 && sources.length <= 4 &&
+          (prompt?.files?.length === sources.length || reusesPreviousSources)) {
+        const root = await realpath(directory).catch(() => null);
+        const documents = [];
+        if (root) for (const source of sources) {
+          const path = resolve(directory, source);
+          const canonical = await realpath(path).catch(() => null);
+          if (!canonical || !canonical.startsWith(root + (process.platform === 'win32' ? '\\' : '/')) ||
+              (await lstat(path)).isSymbolicLink() || canonical !== resolve(root, relative(directory, path))) {
+            documents.length = 0;
+            break;
+          }
+          const hints = [['환불','refund'],['기한','deadline'],['예외','exception'],['배송비','shipping'],['주문제작','custom']];
+          const query = [text,...hints.filter(([term]) => text.includes(term)).map(([,term]) => term)].join(' ');
+          const maxTokens = requestsWholeDocumentSummary(text)
+            ? Math.max(500, Math.floor(1000 / sources.length)) : 300;
+          const evidence = parseResult(await run(['context','--project',root,'--reader-runtime','local','--max-tokens',String(maxTokens),'--',canonical,query]));
+          if (evidence?.status !== 'ready' || !evidence.excerpts?.length) {
+            documents.length = 0;
+            break;
+          }
+          documents.push({source:canonical,evidence:labelContextEvidence(evidence)});
+        }
+        if (reusesPreviousSources && documents.length !== sources.length) {
+          requestBySession.delete(sessionID);
+          return;
+        }
+        if (documents.length === sources.length) {
+            event.prompt.files = [];
+            event.prompt.text = text + '\nLocal document evidence (converted Markdown lines):\n' + documents.map(({source,evidence}) => {
+              const sourcePath=relative(root,source).split(/[\\/]/).join('/');
+              const excerpts=evidence.excerpts.map(excerpt => excerpt.text).join('\n');
+              const next=requestsWholeDocumentSummary(text) && evidence.truncated && evidence.next
+                ? `\n[Continue at ${relative(root,evidence.next.file).split(/[\\/]/).join('/')} line ${evidence.next.start_line}]` : '';
+              return `${sourcePath}\n${excerpts}${next}`;
+            }).join('\n\n');
+            setSessionRequest(sessionID,{text,messageID:event.messageID,allowContinuation:requestsWholeDocumentSummary(text),allowSourceRecheck:requestsSourceVerification(text),documents:new Map(documents.map(({source,evidence}) => [source,{
+              attempts:1,status:'ready',next:evidence.next && typeof evidence.next.file === 'string'
+                ? {...evidence.next,file:resolveSessionPath(evidence.next.file,root)} : null,
+              contextFiles:contextEvidencePaths(source,evidence,root),
+              directory:root,
+            }]))});
+            return;
+        }
+      }
+      if (active) setSessionRequest(sessionID,{
         text,messageID:event.messageID,conversion:true,pending:continuing || conversion,
         audio:audio || Boolean(continuing && previous?.audio),
         audioStage:audio ? 'model' : continuing ? previous?.audioStage : undefined,
@@ -1276,7 +1564,7 @@ export default {
         audioRequestedSource:audio ? await requestedAudioSource(event.prompt) : continuing ? previous?.audioRequestedSource : undefined,
         files:event.prompt?.files ?? [],
         profile:continuing ? previous?.profile : undefined,
-        uiMode:continuing ? previous?.uiMode : undefined,
+        uiMode:continuing && previous?.incompatible && exactChoice(text) === 'select_model' ? 'analyze' : continuing ? previous?.uiMode : undefined,
         uiModel:continuing ? previous?.uiModel : undefined,
         uiConsent:continuing ? previous?.uiConsent : undefined,
         uiPersistentConsent:continuing ? previous?.uiPersistentConsent : undefined,
@@ -1288,19 +1576,19 @@ export default {
         preferencesSaved:continuing ? previous?.preferencesSaved : undefined,
         defaultConfirmation:continuing ? previous?.defaultConfirmation : undefined,
       });
-      else if (documentQuestion) requestBySession.set(sessionID,{text,messageID:event.messageID,documentQuestion,documentSearches:0});
+      else if (sources.length) setSessionRequest(sessionID,{text,messageID:event.messageID,directory,allowContinuation:requestsWholeDocumentSummary(text),allowSourceRecheck:requestsSourceVerification(text),documents:new Map(sources.map(path => [path, {attempts:0}]))});
       else requestBySession.delete(sessionID);
     });
     await ctx.tool.hook('execute.before', event => {
       if (event.tool !== 'question') return;
-      const request=requestBySession.get(event.sessionID);
+      const request=getSessionRequest(event.sessionID);
       const replacement=normalizeImageWizardQuestion(event.input,request);
       if (replacement) event.input=replacement;
     });
     // Completed question UI options are the user's answer, not a request to
     // type it again. Persist the first-run choice immediately and reuse it.
     await ctx.tool.hook('execute.after', async event => {
-      const request = requestBySession.get(event.sessionID);
+      const request = getSessionRequest(event.sessionID);
       if (!request?.conversion) return;
       recordQuestionAnswers(event, request);
       if (event.tool === 'question' && event.status === 'completed' && !request.preferencesSaved) {
@@ -1332,22 +1620,45 @@ export default {
           }
         }
       }
-      requestBySession.set(event.sessionID, request);
+      setSessionRequest(event.sessionID, request);
     });
-    // Register the optional internal MCP bridge only when its binary is ready.
-    // Native V2 document tools work without it and can bootstrap on first use.
-    if (installedExecutable) {
-      await ctx.mcp.transform(editor => {
-        editor.set('tokensaver-docs', { type: 'local', command: [installedExecutable, 'mcp'], codemode: false });
-      });
-    }
+    // OpenCode uses native plugin tools only. Do not register an internal MCP
+    // server that duplicates tools and delays every new project's startup.
     if (ctx.event?.subscribe) {
       // Save before short-lived CLI clients tear down the server's idle event stream.
       await ctx.tool.hook('execute.after', async event => {
-        const research = researchSessions.get(event.sessionID);
+        const research = getSessionState(researchSessions, event.sessionID);
         const path = event.input?.path ?? event.input?.filePath;
         if (!research) return;
+        const researchSearchTool = event.tool === 'tokensaver_docs_search_research';
+        if (event.status === 'completed' && researchSearchTool &&
+            typeof event.input?.project === 'string' && resolve(event.input.project) === research.directory) {
+          research.searched = true;
+          research.searchCount = (research.searchCount ?? 0) + 1;
+          research.searchResult = parseResearchToolResult(event.result);
+          research.continuationUsed = false;
+        }
+        if (event.status === 'completed' && research.searched &&
+            event.tool === 'tokensaver_docs_read' &&
+            research.continuationPath &&
+            resolve(research.cwd, event.input?.file ?? event.input?.path ?? '') === research.continuationPath &&
+            Number(event.input?.start_line ?? event.input?.offset ?? 1) === research.continuationLine) {
+          research.continuationUsed = true;
+        }
         if (['bash','shell'].includes(event.tool)) research.synced = false;
+        if (typeof path !== 'string') return;
+        if (research.researchIntent && !research.followUp && !insideResearchInbox(research.directory, research.cwd, path)) {
+          if (event.status !== 'completed' || event.tool !== 'write' || typeof path !== 'string') return;
+          const report = resolve(research.cwd, path);
+          const relativePath = relative(research.directory, report);
+          const components = relativePath.split(/[\\/]/);
+          if (isAbsolute(relativePath) || components.some(part => part === '..' || part.startsWith('.')) ||
+              !/\.(?:md|txt)$/i.test(report) ||
+              /^(?:readme|changelog|license|agents|claude)\./i.test(basename(report))) return;
+          await run(['knowledge', 'capture', research.directory, report]);
+          return;
+        }
+        if (research.directCapture) return;
         if (event.status !== 'completed' || !['write','edit'].includes(event.tool) || typeof path !== 'string') return;
         if (insideResearchInbox(research.directory, research.cwd, path)) {
           research.synced = parseResult(await run(['knowledge','sync',research.directory]))?.status === 'ready';
@@ -1355,32 +1666,87 @@ export default {
       });
     }
     await ctx.tool.hook('execute.before', async event => {
-      // MCP read-only names come from mcp_server.py; conversion/settings use guarded native tools only.
-      const safeMcp = new Set(['list_free_models','outline_document','search_documents','read_document','search_research']);
-      const mcpName = event.tool.startsWith('tokensaver-docs_') ? event.tool.slice('tokensaver-docs_'.length) : null;
       const nativeName = event.tool.startsWith('tokensaver_docs_') ? event.tool.slice('tokensaver_docs_'.length) : null;
-      if ((mcpName !== null && !safeMcp.has(mcpName)) ||
-          (nativeName !== null && !['prepare','preferences','list_image_models','opencode_models','setup_model','setup_audio','convert_audio','read','context',...safeMcp].includes(nativeName)))
-        throw new Error('Use guarded native tokensaver_docs_prepare, tokensaver_docs_setup_audio, or tokensaver_docs_convert_audio; duplicate MCP conversion/settings routes are disabled.');
-      const request = requestBySession.get(event.sessionID);
-      if (event.tool === 'tokensaver_docs_prepare' && request?.documentQuestion &&
-          typeof event.input?.source === 'string' && resolve(event.input.source) === resolve(request.documentQuestion)) {
+      if (nativeName !== null && !['prepare','preferences','reader','list_image_models','opencode_models','setup_model','setup_audio','convert_audio','read','context','capture_research','search_research'].includes(nativeName))
+        throw new Error('This operation is not exposed by the OpenCode plugin. Use its native TokenSaver Docs tools.');
+      const request = getSessionRequest(event.sessionID);
+      if (event.tool === 'tokensaver_docs_prepare' && findDocument(request, event.input?.source)) {
         throw new Error(documentQuestionGuidance(request));
       }
       const readPath = event.input?.path ?? event.input?.filePath ?? event.input?.file;
-      const research = researchSessions.get(event.sessionID);
-      if (research?.guidance && research.followUp && !research.searched &&
-          ['read','grep','tokensaver_docs_read'].includes(event.tool) && typeof readPath === 'string') {
+      const research = getSessionState(researchSessions, event.sessionID);
+      const researchSearchTool = event.tool === 'tokensaver_docs_search_research';
+      const researchReadTool = ['read','grep','tokensaver_docs_read'].includes(event.tool);
+      if (research?.guidance && research.followUp && researchSearchTool && research.searched) {
+        const previous = research.searchResult;
+        if ((research.searchCount ?? 0) >= 2 || (previous?.status === 'ready' && !previous.truncated))
+          throw new Error('Research archive search is complete. Answer from the returned evidence without another search.');
+      }
+      if (research?.guidance && research.followUp && research.searched && researchReadTool) {
+        const result = research.searchResult;
+        const next = result?.truncated && result?.next && Array.isArray(result.sources)
+          ? result.sources[result.next.source_index] : null;
+        const expectedPath = typeof next === 'string' ? resolve(research.directory, next) : null;
+        const requestedPath = typeof readPath === 'string' ? resolve(research.cwd, readPath) : null;
+        const requestedLine = Number(event.input?.start_line ?? event.input?.offset ?? 1);
+        if (!expectedPath || research.continuationUsed || requestedPath !== expectedPath ||
+            requestedLine !== Number(result.next.start_line)) {
+          throw new Error('Use the returned research excerpts directly. At most one exact bounded continuation from next is allowed.');
+        }
+        if (event.input && typeof event.input === 'object' && 'file' in event.input)
+          event.input = {...event.input,file:expectedPath};
+        else if (event.input && typeof event.input === 'object' && 'path' in event.input)
+          event.input = {...event.input,path:expectedPath};
+        research.continuationUsed = true;
+      }
+      if (research?.guidance && research.followUp && researchSearchTool && (research.searchCount ?? 0) >= 2)
+        throw new Error('At most two focused archive searches are allowed for one follow-up question.');
+      if (research?.guidance && research.followUp && ['bash','shell'].includes(event.tool) &&
+          /\b(?:cat|head|tail|sed|awk|grep|rg|less|more|wc|python\d*|perl|find)\b/i.test(event.input?.command ?? '')) {
+        throw new Error('Search archived research before using filesystem or shell tools.');
+      }
+      if (research?.guidance && research.followUp && typeof readPath === 'string' &&
+          ['read','grep','tokensaver_docs_read'].includes(event.tool)) {
         const local = relative(research.directory, resolve(research.cwd, readPath)).split(/[\\/]/).join('/');
-        if (['docs/research/inbox','docs/tokensaver-docs'].some(prefix => local === prefix || local.startsWith(prefix + '/'))) {
-          throw new Error('Use tokensaver_docs_search_research first for this project research question.');
+        if (local.startsWith('docs/tokensaver-docs/raw/')) {
+          throw new Error('Use archived Markdown evidence or its bounded continuation for this question.');
         }
       }
-      if (request?.documentQuestion && (!request.documentSearches || request.documentSearchStatus === 'no_match')) {
-        const namedRead = ['read','grep','tokensaver_docs_read'].includes(event.tool) && typeof readPath === 'string' &&
-          resolve(readPath) === resolve(request.documentQuestion);
+      if (research?.guidance && research.followUp && !research.searched) {
+        const archivedFollowUp = 'Use tokensaver_docs_search_research first for this project question.';
+        if (['outline','search'].includes(nativeName)) {
+          throw new Error(archivedFollowUp);
+        }
+        if (['read','grep','tokensaver_docs_read'].includes(event.tool)) throw new Error(archivedFollowUp);
+      }
+      if (request?.documents && !request.allowSourceRecheck && typeof readPath === 'string' &&
+          ['read','grep'].includes(event.tool)) {
+        const requestedPath = resolveSessionPath(readPath,request.directory);
+        const completedContext = [...request.documents.values()].find(state =>
+          state.status === 'ready' && state.contextFiles?.includes(requestedPath));
+        if (completedContext) {
+          const continuationPath = typeof completedContext.next?.file === 'string'
+            ? resolveSessionPath(completedContext.next.file,request.directory) : null;
+          const offset = event.input?.offset ?? event.input?.start_line;
+          if (!request.allowContinuation || !continuationPath || requestedPath !== continuationPath ||
+              Number(offset) !== completedContext.next.start_line || completedContext.continuationRead) {
+            throw new Error(continuationPath
+              ? 'Continue only for an explicit whole-document summary, using its exact next Markdown range; do not reread already supplied evidence.'
+              : 'The returned document evidence is complete. Use it directly without rereading the Markdown.');
+          }
+          completedContext.continuationRead = true;
+        }
+      }
+      if (request?.documents && !request.allowSourceRecheck && ['shell','bash'].includes(event.tool) &&
+          shellReadsContextDocument(event.input?.command, request)) {
+        throw new Error('Use the document evidence already returned; do not reopen it through a shell command.');
+      }
+      if (request?.documents && [...request.documents.values()].some(state => !state.attempts || state.status === 'no_match')) {
+        const readDocument = findDocument(request, readPath);
+        const namedRead = ['read','grep','tokensaver_docs_read'].includes(event.tool) && readDocument &&
+          (!readDocument.attempts || readDocument.status === 'no_match');
         const namedShell = event.tool === 'shell' && typeof event.input?.command === 'string' &&
-          event.input.command.includes(basename(request.documentQuestion));
+          [...request.documents.keys()].some(path => event.input.command.includes(basename(path)));
         if (namedRead || namedShell) throw new Error(documentQuestionGuidance(request));
       }
       if (request?.completed)

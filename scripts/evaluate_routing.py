@@ -126,6 +126,24 @@ def evaluate(path, *, process_exit_code=None, supported_request=True, verified_t
               'malformed_event_lines': malformed, 'malformed_tool_results': 0,
               'host_errors': host_errors,
               'tokensaver_result_counts': dict.fromkeys(('ready', 'needs_review', 'partial', 'no_files', 'other'), 0)}
+    report['document_workflow_calls'] = {'context': 0, 'archive_search': 0, 'capture': 0}
+    report['first_document_tool'] = None
+    for call in calls.values():
+        name = call.get('name', '')
+        if not isinstance(name, str) or not name:
+            continue
+        name = name.lower().replace('-', '_')
+        stages = {'context': ('context', 'context_documents'),
+                  'archive_search': ('search_research',), 'capture': ('capture_research',)}
+        stage = next((stage for stage, tools in stages.items()
+                      if 'tokensaver_docs' in name and any(name.endswith('_' + tool) for tool in tools)), None)
+        if stage:
+            report['document_workflow_calls'][stage] += 1
+        if report['first_document_tool'] is None:
+            if stage or _tokensaver(name):
+                report['first_document_tool'] = stage or 'prepare'
+            elif name in READ_TOOLS:
+                report['first_document_tool'] = 'host_read'
     for call_id, call in calls.items():
         name = call.get('name', '')
         if not isinstance(name, str) or not name:

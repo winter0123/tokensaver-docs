@@ -2,9 +2,68 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from tokensaver_docs.context import document_context
+from tokensaver_docs.context import document_context, serialize_context
 
 class ContextTests(unittest.TestCase):
+    def test_broad_summary_returns_cited_evidence_across_sections_within_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'policy.md'
+            source.write_text(
+                '# Overview\nThis policy covers ordinary and custom orders.\n\n'
+                '# Deadlines\nCustomers have seven days after delivery.\nCustom orders are excluded.\n\n'
+                '# Exceptions\nCustom orders are excluded.\n\n'
+                '# Shipping\nReturn shipping costs 4 USD.\n', encoding='utf-8')
+            result = document_context(source, '문서 전체를 요약해줘', root / 'out', max_tokens=500)
+            excerpts = result['excerpts']
+            self.assertEqual(result['status'], 'ready')
+            self.assertEqual(len(excerpts), 4)
+            self.assertEqual([item['start_line'] for item in excerpts], [1, 4, 8, 11])
+            self.assertIn('seven days', str(excerpts))
+            self.assertIn('Custom orders are excluded.', excerpts[1]['text'])
+            self.assertIn('Custom orders are excluded', str(excerpts))
+            self.assertFalse(result['truncated'])
+            from unittest.mock import patch
+            with patch('tokensaver_docs.reader.select_evidence', side_effect=AssertionError('broad summaries stay local and unfiltered')):
+                document_context(source, '문서 전체를 요약해줘', root / 'out', reader_runtime='opencode', reader_model='provider/model')
+
+    def test_broad_summary_marks_omitted_sections_instead_of_calling_them_complete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'long.md'
+            source.write_text(''.join(f'# Section {i}\nEvidence {i}.\n\n' for i in range(40)), encoding='utf-8')
+            result = document_context(source, 'Summarize the whole document', root / 'out', max_tokens=200)
+            self.assertTrue(result['excerpts'])
+            self.assertTrue(result['truncated'])
+            self.assertIsNotNone(result['next'])
+            self.assertTrue(all(item['file'] == 'long.md' for item in result['excerpts']))
+            self.assertEqual(result['next']['file'], 'long.md')
+            self.assertLessEqual(len(__import__('tiktoken').get_encoding('cl100k_base').encode(serialize_context(result))), 200)
+
+    def test_focused_clause_summary_stays_on_matching_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'policy.md'
+            source.write_text('# Refunds\nRefunds are allowed within seven days.\n\n'
+                              '# Shipping\nReturn shipping costs 4 USD.\n', encoding='utf-8')
+            result = document_context(source, 'Summarize only the refund clause', root / 'out')
+            self.assertEqual(result['status'], 'ready')
+            self.assertIn('seven days', str(result['excerpts']))
+            self.assertNotIn('shipping costs', str(result['excerpts']))
+            self.assertFalse(result['truncated'])
+
+    def test_broad_summary_respects_tiny_character_budgets(self):
+        from tokensaver_docs.context import context_records
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / ('long-' + 'x' * 170 + '.md')
+            source.write_text('# Title\nhello\nexception\n', encoding='utf-8')
+            record = [{'file':str(source),'output':str(source),'status':'완료'}]
+            result = context_records(record, '전체 요약', max_chars=100)
+            self.assertLessEqual(len(json.dumps(result, ensure_ascii=False)), 100)
+            self.assertEqual(result['status'], 'budget_exceeded')
+            with self.assertRaisesRegex(ValueError, '출력 예산'):
+                context_records(record, '전체 요약', max_chars=1)
+
     def test_no_match_search_hint_respects_small_response_budget(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -117,14 +176,23 @@ class ContextTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); image = root/'image.png'; Image.new('RGB',(8,8),'red').save(image)
             source = root/'page.html'; source.write_text('<p>Intro</p><img src="image.png">')
-            response = json.dumps({'image_text':'notice', 'image_description':'red triangle'})
-            with patch.dict('os.environ', {'TOKENSAVER_DOCS_CACHE_DIR':str(root/'cache')}), patch('tokensaver_docs.preparation.load_profiles', return_value={'image':{'provider':'codex','model':'x'}}), patch('tokensaver_docs.providers.generate', return_value={'text':response}) as generate:
+            responses = [
+                {'text': json.dumps({'image_text':'notice', 'image_description':'red triangle'})},
+                {'text': json.dumps({'image_text':'notice', 'image_description':'blue circle'})},
+            ]
+            with patch.dict('os.environ', {'TOKENSAVER_DOCS_CACHE_DIR':str(root/'cache')}), patch('tokensaver_docs.preparation.load_profiles', return_value={'image':{'provider':'codex','model':'x'}}), patch('tokensaver_docs.providers.generate', side_effect=responses) as generate:
                 prepare_documents(source, root/'out', transcribe_images=True)
                 Image.new('RGB',(8,8),'blue').save(image)
                 result = document_context(source, 'triangle', root/'out')
                 self.assertEqual(generate.call_count, 1)
                 self.assertEqual(result['status'], 'partial')
                 self.assertNotIn('red triangle', str(result['excerpts']))
+
+                refreshed = prepare_documents(source, root/'out', transcribe_images=True)
+                self.assertEqual(generate.call_count, 2)
+                refreshed_text = Path(refreshed['files'][0]['output']).read_text(encoding='utf-8')
+                self.assertIn('blue circle', refreshed_text)
+                self.assertNotIn('red triangle', refreshed_text)
 
     def test_late_match_and_exception_fit_in_bounded_context(self):
         with tempfile.TemporaryDirectory() as tmp:

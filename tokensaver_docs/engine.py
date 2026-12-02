@@ -76,10 +76,10 @@ def output_lock(output: Path):
                 fcntl.flock(f, fcntl.LOCK_UN)
 
 
-def units(path: Path, folder: Path, vision_pages: set[int], chunk_seconds: int):
+def units(path: Path, folder: Path, vision_pages: set[int], chunk_seconds: int, *, embedded_pdf_images=False):
     suffix = path.suffix.lower()
     if suffix in DOCUMENTS:
-        yield from extract(path, folder, vision_pages)
+        yield from extract(path, folder, vision_pages, embedded_pdf_images=embedded_pdf_images)
     elif suffix in IMAGES:
         yield from image_units('image', '이미지 전사', path, folder)
     elif suffix in AUDIO:
@@ -94,7 +94,7 @@ def resolve_image_mode(image_mode, transcribe_images):
     if transcribe_images is not None and type(transcribe_images) is not bool:
         raise ValueError('이미지 내용 정리 선택은 true 또는 false여야 합니다.')
     if image_mode is not None:
-        if image_mode not in ('analyze', 'preserve', 'placeholder'):
+        if image_mode not in ('analyze', 'preserve', 'placeholder', 'save-path'):
             raise ValueError('이미지 처리 방식이 올바르지 않습니다.')
         legacy = 'analyze' if transcribe_images else 'preserve'
         if transcribe_images is not None and image_mode != legacy:
@@ -108,6 +108,8 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
             transcribe_images: bool | None = None, source_root: Path | None = None,
             image_mode: str | None = None, image_model_key: str | None = None) -> list[dict]:
     image_mode = resolve_image_mode(image_mode, transcribe_images)
+    if image_mode == 'analyze' and image_model_key is None and (profile := (profiles or {}).get('image')):
+        image_model_key = digest(json.dumps(profile, sort_keys=True).encode())
     if image_mode is not None:
         transcribe_images = image_mode == 'analyze'
     if cache_dir is not None:
@@ -142,7 +144,9 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
 def format_version(path: Path) -> int:
     if path.suffix.lower() == '.docx':
         return 3
-    if path.suffix.lower() in IMAGES | {'.pdf'}:
+    if path.suffix.lower() == '.pdf':
+        return 3
+    if path.suffix.lower() in IMAGES:
         return 2
     if path.suffix.lower() == '.xlsx':
         with zipfile.ZipFile(path) as archive:
@@ -151,12 +155,15 @@ def format_version(path: Path) -> int:
     return 1
 
 
-def image_link(source: Path, output: Path, target: Path) -> str:
+def image_link(source: Path, output: Path, target: Path, *, path_only=False) -> str:
     from .html_document import checked_folder, store_image
     assets = checked_folder(output / 'assets', output)
     saved = store_image(assets, source.read_bytes())
+    relative = Path(os.path.relpath(saved, target.parent)).as_posix()
+    if path_only:
+        return f'[이미지] `{relative}`\n\n'
     alt = source.name.replace('\\', '\\\\').replace('[', '\\[').replace(']', '\\]').replace('\n', ' ').replace('\r', ' ')
-    return '![' + alt + '](' + Path(os.path.relpath(saved, target.parent)).as_posix() + ')\n\n'
+    return '![' + alt + '](' + relative + ')\n\n'
 
 
 def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
@@ -198,7 +205,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 effective = {kind: profiles[kind]} if kind in profiles else {}
                 source_image_link = ''
                 if path.suffix.lower() in IMAGES and image_mode != 'placeholder':
-                    source_image_link = image_link(path, output, target)
+                    source_image_link = image_link(path, output, target, path_only=image_mode == 'save-path')
                 local_files = None
                 if kind == 'audio' and effective.get(kind, {}).get('provider') == 'whisper.cpp':
                     model_path, binary = providers.whisper_paths(effective[kind]['model'])
@@ -216,7 +223,9 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 if local_files:
                     signature_data['local_files'] = local_files
                 signature = digest(json.dumps(signature_data, sort_keys=True).encode())
-                reassemble_assets = bool(path.suffix.lower() in ('.docx', '.xlsx') and previous and previous.get('images', 0))
+                linked_assets = path.suffix.lower() in ('.docx', '.xlsx') or (
+                    path.suffix.lower() == '.pdf' and image_mode in ('preserve', 'analyze', 'save-path'))
+                reassemble_assets = bool(linked_assets and previous and previous.get('images', 0))
                 if unit_store is not None and not reassemble_assets and not refresh and previous and previous.get('status') in ('완료','확인필요') and current.is_file() and previous.get('output_hash') == file_hash(current):
                     if previous.get('signature') == signature or (shared_key and previous.get('shared_key') == shared_key):
                         results.append({'file':str(path), 'output':str(current), 'status':previous['status'], 'ai_calls':0, 'cached':True, **{k: previous[k] for k in ('images', 'untranscribed_images', 'image_configuration_required', 'image_errors', 'image_mode') if k in previous}})
@@ -239,16 +248,33 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                     parts.append('## 원본 이미지\n\n' + source_image_link)
                 with tempfile.TemporaryDirectory(prefix='tokensaver-docs-media-') as temporary:
                     folder = Path(temporary)
+                    unit_options = {'embedded_pdf_images': True} if (
+                        path.suffix.lower() == '.pdf' and image_mode in ('preserve', 'analyze', 'save-path')) else {}
                     conversion_units = ([{'id': 'image', 'title': '이미지', 'kind': 'image'}]
-                                        if image_mode == 'placeholder' and path.suffix.lower() in IMAGES
-                                        else units(path, folder, vision_pages, chunk_seconds))
+                                        if image_mode in ('placeholder', 'save-path') and path.suffix.lower() in IMAGES
+                                        else units(path, folder, vision_pages, chunk_seconds, **unit_options))
                     for unit in conversion_units:
                         key = unit['id']
                         unit_link = ''
+                        rendered_page = None
                         if unit.get('kind') == 'image':
+                            if image_mode == 'save-path' and source_image_link:
+                                images += 1
+                                untranscribed += 1
+                                continue
                             images += 1
                             if image_mode != 'placeholder' and path.suffix.lower() in ('.docx', '.xlsx') and unit.get('original_image'):
-                                unit_link = image_link(unit['original_image'], output, target)
+                                unit_link = image_link(unit['original_image'], output, target, path_only=image_mode == 'save-path')
+                            if 'pdf_page' in unit and image_mode in ('preserve', 'analyze', 'save-path'):
+                                try:
+                                    rendered_page = media.pdf_image(path, unit['pdf_page'], folder)
+                                    unit_link = image_link(rendered_page, output, target, path_only=image_mode == 'save-path')
+                                except (ValueError, RuntimeError, OSError):
+                                    untranscribed += 1
+                                    image_errors += 1
+                                    failures.append('실패')
+                                    parts.append(f"## {unit['title']}\n\n[확인 필요: PDF 페이지 이미지를 만들 수 없습니다.]\n")
+                                    continue
                             if image_mode == 'placeholder':
                                 untranscribed += 1
                                 warnings.append('이미지 내용 정리 안 함: 이미지 위치만 표시했습니다.')
@@ -257,7 +283,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                             if transcribe_images is False:
                                 untranscribed += 1
                                 warnings.append('이미지 내용 정리 안 함')
-                                parts.append(f"## {unit['title']}\n\n{unit_link}[이미지 내용 정리 안 함]\n")
+                                parts.append(f"## {unit['title']}\n\n{unit_link if image_mode == 'save-path' else unit_link + '[이미지 내용 정리 안 함]'}\n")
                                 continue
                         stored = record['units'].get(key)
                         warning = unit.get('warning', '')
@@ -285,7 +311,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                         raise providers.ConversionError('이 명령줄 연결은 오디오 직접 입력을 지원하지 않습니다.')
                                     asset = media.audio_chunk(unit['path'], unit['start'], unit['end'], folder / f'{key}.wav')
                                 elif 'pdf_page' in unit:
-                                    asset = media.pdf_image(path, unit['pdf_page'], folder)
+                                    asset = rendered_page or media.pdf_image(path, unit['pdf_page'], folder)
                                 else:
                                     asset = media.normalize_image(unit['path'], folder / f'{key}.png')
                                 image_key = file_hash(asset) if kind == 'image' and path.suffix.lower() in ('.docx', '.xlsx') else None

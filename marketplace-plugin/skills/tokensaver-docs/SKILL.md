@@ -1,6 +1,6 @@
 ---
 name: tokensaver-docs
-description: Prepare local documents, images and audio as reusable Markdown; answer focused questions with bounded context.
+description: ALWAYS use for questions, comparisons, summaries, or fact-finding about attached or local documents, including follow-ups. Convert documents to reusable Markdown, capture saved research reports and sources, and search past research for cited evidence.
 ---
 
 # TokenSaver Docs — marketplace package
@@ -9,23 +9,33 @@ This Git-sourced package is a **SKILL + CLI** plugin for Codex and Claude Code. 
 
 Locate this installed `SKILL.md` and resolve the plugin root as its grandparent directory (`skills/tokensaver-docs/SKILL.md` → plugin root). Do not assume the current working directory.
 
+## Automatic document routing
+
+Do this automatically; the user does not need to mention TokenSaver Docs. When the user asks a question about, compares, summarizes, or asks to find facts in a local document, run `context` on the named file before answering and cite its returned path and line ranges. For an attached document, use its local path when the host exposes one. Do not read a whole local document into the model when bounded context can answer the request. If the host exposes attachment content but no local path, answer from the attachment and do not claim that it was archived or converted. For a same-session Codex follow-up, use the hook-provided evidence when present; otherwise use the saved project context without asking the user to repeat a known filename.
+
+When the user asks to convert a file, create Markdown, or save a research report, run the matching preparation or capture command without waiting for a product/tool name. Do not run document-reading commands for ordinary code edits or non-document conversation.
+
 - macOS: `sh "<plugin-root>/scripts/run.sh" COMMAND [ARGS...]`
 - Windows: `powershell.exe -NoProfile -File "<plugin-root>\scripts\run.ps1" COMMAND [ARGS...]`
 
-The first invocation downloads the pinned `v0.5.6` native archive from the official TokenSaver Docs GitHub Release, verifies its SHA-256 against the published checksums, and stores the binary in per-user cache. **Inform the user before first download and obtain approval when necessary.** No manual MCP registration or runtime PATH setup is needed. A new version requires updating the pinned release in the launchers. Supported binaries: macOS arm64/x64 and Windows x64. Linux is not covered by binary bootstrap. Network access, execution policy and download size can affect first use.
-
-## First-run conversion preferences
-
-Before the first image-bearing conversion, inspect the common native preference store with `preferences`. If the status is `setup_required`, show the image modes exactly once. Save the user's choice with `preferences --set-mode preserve` or `preferences --set-mode placeholder`; future `prepare INPUT` calls automatically reuse it without asking again, across projects and agent hosts. Only change saved preferences on the user's explicit request. Both modes run locally without a model.
-
-For image analysis, first let the user select Codex, Claude Code, OpenRouter API or a local Ollama/LM Studio/OpenAI-compatible service and then an exact supported model. For a local model run `list-image-models --provider ollama`, followed by `preferences --set-mode analyze --runtime local --provider ollama --model MODEL --network-policy local_only`. With user-approved private IP endpoints use `internal_only`. With external APIs, name the provider/model and ask for explicit **persistent future image transmission** approval before storing `--allow-external-images --network-policy external_allowed`. Never transfer images to an unapproved external service, ask for API keys in chat, or silently change models. OpenCode's host model runs via its own archived CLI invocation with exact provider/model selection and scoped explicit external-image consent; never claim local network isolation from a host model label.
+The first invocation downloads the pinned `v0.5.8` native archive from the official TokenSaver Docs GitHub Release, verifies its SHA-256 against the published checksums, and stores the binary in per-user cache. **Inform the user before first download and obtain approval when necessary.** No manual MCP registration or runtime PATH setup is needed. A new version requires updating the pinned release in the launchers. Supported binaries: macOS arm64/x64 and Windows x64. Linux is not covered by binary bootstrap. Network access, execution policy and download size can affect first use.
 
 ## Conversion
 
-When asked to convert a supported local file/folder, run `prepare INPUT`. Only specify `--output DIR` if the output folder was given. Interpret the returned JSON status and questions; never assume model selection or consent. For images, ask whether to analyze (image + text/description; may send to a provider), preserve (images only), or use placeholder (text-only placeholder). Run `prepare INPUT --image-mode analyze|preserve|placeholder` with model flags only after the user chooses. Do not read raw binaries into context, invent image descriptions, choose providers automatically or overwrite originals.
+Run `prepare INPUT --project PROJECT` with the current project directory for a local file or folder conversion. Pass `--output DIR` only for a requested directory. Use saved preferences automatically and report the returned paths and any pending image descriptions. On a fresh install, call preparation directly without a model or image-mode question. Use `preferences` to change defaults only on request. External image analysis requires authorization for the selected destination.
 
-For document questions use `context INPUT "focused query" --max-tokens 1200` first, reusing the cached Markdown. Cite returned path and line ranges. Limit evidence rather than dumping entire documents.
+## Research saved to files
 
-For archived research use `knowledge search PROJECT "query" --max-tokens 500`. Activating project capture with `knowledge enable PROJECT` requires explicit user approval: do not add hooks silently.
+After saving a requested research document, run `knowledge capture PROJECT REPORT [SOURCE ...]` with the explicit report and source paths from this request. Keep source URLs in the report. For previous research, use `knowledge search PROJECT "query" --max-tokens 500`.
+
+For document questions use `context INPUT "focused query" --max-tokens 1200 --project PROJECT` first, using the active project directory and reusing the archived Markdown. For a same-session Codex follow-up, the hook can reuse up to four project documents explicitly named in the last read/compare question, pinned to their archived versions for up to 24 hours; do not ask the user to repeat their filenames. A comparison question can name two or more files, and the hook retrieves bounded evidence from each source. For follow-ups in a new chat about saved documents, use knowledge search in the same project. Cite returned path and line ranges. Limit evidence rather than dumping entire documents.
+
+Keep focused clause summaries on their literal evidence. For a whole-document summary, cover evidence across sections and continue from `next` with bounded reads when results are truncated. Do not present partial excerpts as a complete summary or send them through a configured reader model for another narrowing pass.
 
 If the command fails, report the precise cause; do not fall back to unverified downloading or executing code. Installing this marketplace package does not modify legacy `tokensaver-docs-marketplace` entries. Avoid enabling both legacy and new plugin copies at once.
+
+On `model_incompatible`, offer changing the model or rerunning with `--image-mode save-path` to save image files and display only [이미지] and their relative paths.
+
+If the user explicitly asks to configure a separate document-reading model, use `reader --runtime HOST --model MODEL`. Tell the user that the selected service receives the question and candidate passages. Use `reader --runtime local` to restore local evidence search.
+
+For an explicit one-request reader model change, pass `reader_runtime` and `reader_model` to the context tool (CLI: `--reader-runtime` and `--reader-model`). Save a default only if requested.

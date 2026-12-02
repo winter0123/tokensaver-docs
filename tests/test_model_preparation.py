@@ -21,14 +21,14 @@ class ModelPreparationTests(unittest.TestCase):
         self.source.write_text('<p>Before</p><img src="a.png"><p>After</p>')
         self.output = self.root/'out'
 
-    def test_first_use_asks_for_a_model_only_after_choosing_image_analysis(self):
+    def test_first_use_preserves_images_without_prompting(self):
         with patch('tokensaver_docs.providers.generate') as generate:
             result = prepare_documents(self.source, self.output, onboarding=True)
             analysis = prepare_documents(self.source, self.output, image_mode='analyze', onboarding=True)
-        self.assertEqual(result['status'], 'choice_required')
-        self.assertIn('이미지만 넣기', result['choices'])
+        self.assertEqual(result['status'], 'needs_review')
+        self.assertEqual(result['image_analysis'], 'pending_authorized_model')
         self.assertEqual(analysis['status'], 'configuration_required')
-        self.assertFalse(self.output.exists())
+        self.assertTrue(Path(result['files'][0]['output']).is_file())
         generate.assert_not_called()
 
     def test_first_use_converts_text_without_model_setup(self):
@@ -46,6 +46,17 @@ class ModelPreparationTests(unittest.TestCase):
         self.assertEqual(result['status'], 'model_incompatible')
         self.assertIn('[이미지]', json.dumps(result, ensure_ascii=False))
         self.assertFalse(self.output.exists())
+        generate.assert_not_called()
+
+    def test_save_path_keeps_image_bytes_without_inference(self):
+        with patch('tokensaver_docs.providers.generate') as generate:
+            result = prepare_documents(self.source, self.output, image_mode='save-path')
+        markdown = Path(result['files'][0]['output'])
+        asset, = (self.output / 'assets').iterdir()
+        self.assertEqual(asset.read_bytes(), (self.root / 'a.png').read_bytes())
+        body = markdown.read_text()
+        self.assertIn(f'[이미지] `assets/{asset.name}`', body)
+        self.assertNotIn('![', body)
         generate.assert_not_called()
 
     def test_placeholder_needs_no_model_or_inspection(self):

@@ -172,10 +172,22 @@ capture, removes managed project hooks and clears optional automation approvals.
 
 | Host | How to capture |
 | --- | --- |
-| Codex | Run the printed activation command and review the project hooks in `/hooks`. With the source CLI, add `--codex-project-hooks`. |
+| Codex | Run the printed activation command and review the `UserPromptSubmit`, `PreToolUse`, and `Stop` project hooks in `/hooks`. With the source CLI, add `--codex-project-hooks`. |
 | Claude Code | Run the printed activation command. With the source CLI, add `--claude-project-hooks` to register local project settings. |
 | OpenCode v1/v2 | The plugin uses session and file-write hooks when the project is enabled. |
 | Manual | Run `tokensaver-docs knowledge sync .` with the installed executable path if needed. |
+
+A configured hook is not automatically trusted. Writing `.codex/hooks.json` only
+registers the command; it does not approve the project or the hook. In a fresh
+project, distinguish (1) plugin not installed, (2) project hook registered,
+(3) project trusted but a new/changed hook still awaiting review, and (4) hook
+reviewed and enabled in Codex. Until the relevant trust and hook review steps
+are complete, Codex may skip the hook. Check `/hooks` after installation and
+again after changing the hook command. Do not count registration alone as an
+automatic document-processing success.
+
+
+In Codex, a focused follow-up such as “What about the exception?” can reuse up to four project documents explicitly named in the last read/compare question, pinned to their archived versions for up to 24 hours. The hook stores only a hashed session key, project-relative source paths and pinned archive versions; unrelated prompts and other sessions do not inherit them. In a new chat, use `knowledge search` because session continuity does not cross chats. You can name two or more files directly in a comparison question; the hook retrieves bounded evidence from each source without sending the full originals.
 
 For example, ask “Look up the refund policy and summarize it in this project.”
 The archive preserves plain-text (`.txt`) originals and creates separate Markdown copies for search. A citation links to the submitted file. For agent-authored material, check important claims against the underlying source.

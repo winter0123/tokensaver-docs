@@ -19,6 +19,27 @@ class WorkflowPreferencesTests(unittest.TestCase):
         stub.start()
         self.addCleanup(stub.stop)
 
+    def test_authorized_auto_uses_one_model_and_reuses_generated_description(self):
+        from PIL import Image
+        root = self.config.parent
+        image = root / 'source.png'
+        Image.new('RGB', (8, 8)).save(image)
+        output = root / 'out'
+        configure_preferences('analyze', runtime='codex', provider='codex', model='auto',
+                              network_policy='external_allowed', allow_external_images=True)
+        with patch.object(preparation, 'cache_root', return_value=root/'cache'), \
+                patch('tokensaver_docs.providers.automatic_image_model', return_value='light-vision'), \
+                patch('tokensaver_docs.providers.generate', return_value={
+                    'text': json.dumps({'image_text': 'Text', 'image_description': 'Caption'})
+                }) as generate:
+            first = preparation.prepare_documents(image, output, onboarding=True)
+            second = preparation.prepare_documents(image, output, onboarding=True)
+        self.assertEqual(first['status'], 'ready')
+        self.assertEqual(Path(first['files'][0]['output']).resolve(), Path(second['files'][0]['output']).resolve())
+        self.assertIn('Caption', Path(second['files'][0]['output']).read_text())
+        generate.assert_called_once()
+        self.assertEqual(generate.call_args.args[2]['model'], 'light-vision')
+
     def test_local_mode_saved_once_and_applied_on_later_request(self):
         self.assertEqual(current_preferences()['status'], 'setup_required')
         configure_preferences('preserve')
@@ -52,6 +73,11 @@ class WorkflowPreferencesTests(unittest.TestCase):
         self.assertTrue(result['files'])
         self.assertTrue(Path(result['files'][0]['output']).exists())
         self.assertEqual(result['files'][0]['ai_calls'],0)
+
+    def test_save_path_persists_without_an_image_model(self):
+        configure_preferences('save-path')
+        self.assertEqual(load_preferences(), {'version': 1, 'image_mode': 'save-path'})
+        self.assertEqual(current_preferences()['status'], 'configured')
 
     def test_placeholder_reused_and_change_only_on_user_request(self):
         configure_preferences('placeholder')

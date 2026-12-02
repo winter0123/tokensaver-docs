@@ -8,11 +8,27 @@ import subprocess
 import sys
 import tempfile
 import hashlib
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from importlib.metadata import PackageNotFoundError, distribution
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def download_with_retries(url):
+    """Retry transient network failures; never retry an HTTP error response."""
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                return response.read()
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt == 4:
+                raise
+            time.sleep(2 ** attempt)
 
 
 def main():
@@ -30,14 +46,14 @@ def main():
         vocabulary=temp/'tiktoken-cache'
         vocabulary.mkdir()
         url='https://openaipublic.blob.core.windows.net/encodings/cl100k_base.tiktoken'
-        with urllib.request.urlopen(url,timeout=30) as response:data=response.read()
+        data = download_with_retries(url)
         if hashlib.sha256(data).hexdigest()!='223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7':
             raise ValueError('Unexpected tokenizer vocabulary')
         (vocabulary/hashlib.sha1(url.encode()).hexdigest()).write_bytes(data)
         notices=temp/'third-party'
         notices.mkdir()
         pdfium_dist=distribution('pypdfium2')
-        for package in ('pypdfium2','markdownify','beautifulsoup4','soupsieve','six'):
+        for package in ('pypdfium2','markdownify','markdown-it-py','mdurl','beautifulsoup4','soupsieve','six'):
             try:
                 installed=distribution(package)
             except PackageNotFoundError:

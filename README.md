@@ -19,6 +19,8 @@ Click your OS button to download, then choose your agent in the installer.
 
 <a id="download"></a>
 
+In the packaged Codex plugin, review and trust the plugin’s `UserPromptSubmit` hook to enable automatic local evidence for questions about a named project document. OpenCode can replace an inline text attachment with cited excerpts when it matches the project file and the search returns relevant evidence.
+
 ## Download and install — v0.5.7
 
 Extract the entire ZIP and run the installer once. Select the installed Codex, Claude Code, or OpenCode agents to register. No separate Python is needed.
@@ -66,11 +68,11 @@ Attach a file or image to your chat and ask in your own words.
 
 > Put the text in this image and a description of it into a Markdown file.
 
-When your agent can open the attachment, the tool uses the original name and a default destination, then tells you where it saved the Markdown. Answer any first-use image model or analysis prompts shown by the agent.
+When your agent can open the attachment, the tool uses the original name and a default destination, then tells you where it saved the Markdown. The development version saves Markdown and image assets without first-run model selection. It adds descriptions when an authorized model is available.
 
 ## Automatic project research archive
 
-Since v0.5.7, you can enable the archive once per project using the command printed by the installer. After that, ask normally.
+The development version archives the current report and explicit source files as soon as the agent saves them. In v0.5.7, use the project activation command printed by the installer.
 
 > Look up the return policy and summarize it in this project.
 
@@ -78,7 +80,7 @@ When an enabled agent saves research materials, TokenSaver keeps **versioned ori
 
 Public web snapshots from approved sites, local audio transcription, and automatic image analysis are optional per project. [Setup and advanced usage](docs/advanced-usage.md#project-research-archive) · [Verification results](docs/current-status.md#v051-public-preview)
 
-## First-run image preferences (development source; not in v0.5.7 binaries)
+## Image conversion preferences (development source; not in v0.5.7 binaries)
 
 The forthcoming native CLI can save conversion preferences once in a shared user
 configuration file (`conversion-preferences.json` next to the existing TokenSaver
@@ -89,6 +91,7 @@ A text-only document never requires a model call.
 
 ```sh
 tokensaver-docs preferences
+tokensaver-docs preferences --set-mode auto
 tokensaver-docs preferences --set-mode preserve
 tokensaver-docs preferences --set-mode placeholder
 tokensaver-docs list-image-models --provider ollama

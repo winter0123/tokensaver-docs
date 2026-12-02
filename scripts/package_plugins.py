@@ -48,6 +48,18 @@ def main():
         target = root / 'skills' / 'tokensaver-docs'
         target.mkdir(parents=True)
         shutil.copy2(ROOT / 'plugins/skill/SKILL.md', target / 'SKILL.md')
+        if platform in ('codex', 'claude'):
+            variable = 'PLUGIN_ROOT' if platform == 'codex' else 'CLAUDE_PLUGIN_ROOT'
+            command = '"${' + variable + '}/bin/' + name + '" knowledge hook'
+            hooks = {'UserPromptSubmit': [
+                {'hooks': [{'type': 'command', 'command': command, 'timeout': 30}]}
+            ]}
+            if platform == 'codex':
+                hooks['PreToolUse'] = [{
+                    'matcher': 'Bash',
+                    'hooks': [{'type': 'command', 'command': command, 'timeout': 30}],
+                }]
+            write_json(root / 'hooks/hooks.json', {'hooks': hooks})
         if platform == 'claude':
             write_json(root / '.claude-plugin/plugin.json', {'name': 'tokensaver-docs', 'version': __version__, 'description': 'TokenSaver Docs: prepare documents once and retrieve bounded evidence.', 'author': {'name': 'winter0123', 'url': 'https://github.com/winter0123'}})
             write_json(root / '.claude-plugin/marketplace.json', {'name': 'tokensaver-docs-marketplace', 'description': 'TokenSaver Docs document context plugins for coding agents.', 'owner': {'name': 'winter0123', 'url': 'https://github.com/winter0123'}, 'plugins': [{'name': 'tokensaver-docs', 'source': './'}]})
@@ -57,24 +69,40 @@ def main():
             (root / icon).parent.mkdir()
             shutil.copy2(ROOT / 'assets/plugin/tokensaver-docs.svg', root / icon)
             subtitle = 'Convert and reuse documents'
-            write_json(root / 'plugin.json', {
-                '$schema': 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+            write_json(root / '.codex-plugin/plugin.json', {
+                'hooks': './hooks/hooks.json', 'skills': './skills/', 'mcpServers': './mcp.json',
                 'name': 'tokensaver-docs',
                 'version': __version__,
                 'description': subtitle,
                 'author': {'name': 'winter0123', 'url': 'https://github.com/winter0123'},
-                'extensions': {'com.openai': {'interface': {
+                'interface': {
                     'displayName': 'TokenSaver Docs',
                     'shortDescription': subtitle,
                     'logo': './' + icon,
                     'composerIcon': './' + icon,
-                }}},
+                },
             })
-            write_json(root / 'mcp.json', {'$schema': 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json', 'mcpServers': {'tokensaver-docs': {'type': 'stdio', 'command': './bin/' + name, 'args': ['mcp']}}})
+            # Codex compatibility manifests expose hooks, but do not expand plugin-root
+            # variables in MCP commands. Resolve the bundled executable at launch.
+            suffix = f'plugins/cache/tokensaver-docs-marketplace/tokensaver-docs/{__version__}/bin/{name}'
+            if name.endswith('.exe'):
+                command = 'powershell.exe'
+                launch_args = ['-NoProfile', '-NonInteractive', '-Command',
+                        "$base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }; "
+                        f"& (Join-Path $base '{suffix}') mcp; exit $LASTEXITCODE"]
+            else:
+                command = 'sh'
+                launch_args = ['-c', 'exec "${CODEX_HOME:-$HOME/.codex}/' + suffix + '" mcp']
+            write_json(root / 'mcp.json', {'mcpServers': {'tokensaver-docs': {
+                'type': 'stdio', 'command': command, 'args': launch_args, 'env_vars': ['CODEX_HOME']}}})
             write_json(root / '.agents/plugins/marketplace.json', {'name': 'tokensaver-docs-marketplace', 'plugins': [{'name': 'tokensaver-docs', 'source': {'source': 'local', 'path': './'}, 'policy': {'installation': 'AVAILABLE', 'authentication': 'ON_INSTALL'}, 'category': 'Productivity'}]})
         else:
-            for item in ('index.js', 'package.json', 'README.md', 'runtime.js', 'research-routing.json'):
+            for item in ('index.js', 'tui.js', 'package.json', 'README.md', 'runtime.js', 'research-routing.json'):
                 shutil.copy2(ROOT / 'plugins/opencode' / item, root / item)
+            shutil.copy2(
+                ROOT / 'plugins/opencode/skills/tokensaver-docs/SKILL.md',
+                target / 'SKILL.md',
+            )
             (root / 'scripts').mkdir(exist_ok=True)
             for script in ('run.sh', 'run.ps1'):
                 shutil.copy2(ROOT / 'plugins/opencode/scripts' / script, root / 'scripts' / script)
