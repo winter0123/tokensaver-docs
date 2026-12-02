@@ -10,13 +10,27 @@ def inspect_events(path):
     for line in Path(path).read_text().splitlines():
         event=json.loads(line)  # Damaged or combined logs must fail verification.
         if event.get('type')!='tool_use':continue
-        part=event['part'];state=part['state']
-        if part['tool'] in ('shell','execute','bash','read','glob','grep','webfetch'):
-            raise ValueError('Host used a CLI/code fallback')
-        if part['tool'].endswith('_prepare_documents') or part['tool']=='tokensaver_docs_prepare':
-            if state['status']!='completed':raise ValueError('Preparation tool did not complete')
+        part=event.get('part')
+        if not isinstance(part,dict) or not isinstance(part.get('tool'),str):
+            raise ValueError('Malformed host tool event')
+        tool=part['tool']
+        if tool not in ('tokensaver-docs_prepare_documents','tokensaver_docs_prepare'):
+            if tool in ('shell','execute','bash','read','glob','grep','webfetch'):
+                raise ValueError('Host used a CLI/code fallback')
+            raise ValueError('Host used an unexpected tool or MCP fallback')
+        state=part.get('state')
+        if not isinstance(state,dict) or state.get('status')!='completed':
+            raise ValueError('Preparation tool did not complete')
+        try:
             result=json.loads(state['output'])
-            calls.append({'tool':part['tool'],'status':result['status'],'ai_calls':result.get('ai_calls')})
+        except (KeyError,TypeError,json.JSONDecodeError) as exc:
+            raise ValueError('Preparation tool returned invalid JSON') from exc
+        if not isinstance(result,dict) or not isinstance(result.get('status'),str):
+            raise ValueError('Preparation tool returned an invalid result')
+        ai_calls=result.get('ai_calls')
+        if isinstance(ai_calls,bool) or not isinstance(ai_calls,int) or ai_calls<0:
+            raise ValueError('Preparation tool returned an invalid AI-call count')
+        calls.append({'tool':tool,'status':result['status'],'ai_calls':ai_calls})
     return calls
 
 
