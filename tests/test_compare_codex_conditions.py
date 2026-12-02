@@ -28,9 +28,11 @@ def make_report(condition, total, *, cli_version="0.172.0", model="gpt-6"):
             "models": [model],
             "cli_version": cli_version,
             "usage_fields_seen": ["total_tokens", "input_tokens"],
+            "totals": {"total_tokens": total, "input_tokens": total // 2},
             "turns": [{
                 "usage_events": 1,
                 "usage_fields_seen": ["total_tokens", "input_tokens"],
+                "usage": {"total_tokens": total // 10, "input_tokens": total // 20},
             } for _ in range(10)],
         })
     per_turn = []
@@ -154,6 +156,24 @@ class CodexConditionComparisonTests(unittest.TestCase):
         reports = {c: make_report(c, 1000) for c in "ABCD"}
         reports["D"]["summary"]["eligible_run_count"] = 2
         with self.assertRaisesRegex(ValueError, "report session counts are inconsistent"):
+            build_comparison(reports)
+
+    def test_rejects_session_totals_that_do_not_match_turn_usage(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["B"]["runs"][0]["turns"][0]["usage"]["input_tokens"] = 99
+        with self.assertRaisesRegex(ValueError, "does not equal its per-turn total"):
+            build_comparison(reports)
+
+    def test_rejects_aggregate_median_inconsistent_with_session_totals(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["D"]["summary"]["total_tokens"]["median"] = 999
+        with self.assertRaisesRegex(ValueError, "summary must match every session"):
+            build_comparison(reports)
+
+    def test_rejects_per_turn_median_inconsistent_with_session_usage(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["A"]["summary"]["per_turn"][0]["usage"]["input_tokens"]["median"] = 999
+        with self.assertRaisesRegex(ValueError, "summary must match every session"):
             build_comparison(reports)
 
     def test_rejects_boolean_required_token_medians(self):
