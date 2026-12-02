@@ -9,6 +9,8 @@ def inspect_events(path):
     calls=[]
     for line in Path(path).read_text().splitlines():
         event=json.loads(line)  # Damaged or combined logs must fail verification.
+        if not isinstance(event,dict):
+            raise ValueError('Malformed host event')
         if event.get('type')!='tool_use':continue
         part=event.get('part')
         if not isinstance(part,dict) or not isinstance(part.get('tool'),str):
