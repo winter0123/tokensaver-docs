@@ -1,7 +1,7 @@
 # 전체 대화 토큰 절감 검증·개선 계획
 
-초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-02
-기준 브랜치/커밋: `main` / `d18fc375730ec7125240b79dc34e49597e0709f1` (PR #13 병합)
+초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-03
+기준 브랜치/커밋: `main` / `311c26b5b20792c5275a456f9f9aae4edfa57fdf` (PR #17 병합 후 최신 확인)
 상태: 진행 중 · 출시 판정 보류
 목표: 문서 기능이 실행됐는지가 아니라, 사용자가 같은 품질의 답을 얻을 때 문서 관련 대화 전체 토큰이 실제로 줄었는지 호스트별로 확인한다.
 
@@ -27,7 +27,7 @@
 | 5. 모델·이미지 선택 | `[~]` | 이미지 `save-path`는 실제 CLI에서 AI 호출 0회, 원본 이미지 보존과 Markdown 경로 기록을 통과했다. | 실제 OpenCode/Codex 비전 미지원 모델 선택 UI, 별도 reader 합산 비용 및 정확도 시험은 남았다. |
 | 6. 출시 판정 | `[ ]` | PR #10/#11/#13이 main에 병합됐다. 추가로 PR #15 Codex 비교기 입력·세션/요약 일관성 검증과 PR #16 OpenCode 공개 결과 경로 비노출 수정이 각각 최신 head의 6개 OS/Python 테스트 matrix 및 3개 플랫폼 native bundle 검증을 통과했다(세부 run은 2026-12-02 로그). Codex A/C 10턴 파일럿은 조건당 1회이고 citation 품질 실패, OpenCode 최신 clean 비용 비교는 3턴 조건당 1회이며 연결군 사용량이 더 컸다. | PR #15/#16은 각각 merge commit `e68bf9a3f2b367155e1315a8b7f8dd426c9ff4c4`, `cb1f3628b96dd042cdf42744483720aef19fd4a9`로 main에 병합했다. 병합 후에도 실제 Orca/OpenCode·Codex 흐름, A~D 비용 원인 분석, 반복 비용·정확도 측정, Reader/이미지·Claude/Windows 실사용 검증이 남는다. 자동화 CI 통과는 제품 출시 판정이나 토큰 절감 증거가 아니다. |
 
-최신 main 전체 회귀 실행은 커밋 `9e79206f78ae38957a6f9b87cafee47608b8e992`, Actions run `46782346377`이며 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합에서 통과했다. PR #13의 현재 head에서도 Python 테스트 matrix와 native preview run `46801277686`의 세 플랫폼이 모두 통과했다. 이 결과는 코드/번들 빌드 검증이며, 실제 Orca 동작이나 토큰 절감의 증거는 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py`는 현재 트리에 없어 현재 검증 범위에 포함되지 않는다.
+최신 main 기준은 커밋 `311c26b5b20792c5275a456f9f9aae4edfa57fdf` (PR #17 병합)이다. 병합 후 main push workflow run `46820368123`에서 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합이 모두 성공했다. [최종 main Actions](https://github.com/winter0123/tokensaver-docs/actions/runs/46820368123). PR #15/#16의 native bundle 검증은 각 PR의 code-bearing head에서 세 플랫폼 모두 통과했다(2026-12-02 진행 로그 참조). 이 결과는 코드/번들 빌드 검증이며, 실제 Orca 동작이나 토큰 절감의 증거는 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py`는 현재 트리에 없어 현재 검증 범위에 포함되지 않는다.
 
 ## 남은 작업 실행 순서
 
