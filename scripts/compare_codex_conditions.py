@@ -125,7 +125,7 @@ def validate_report(report, condition, expected_turns):
                     or not isinstance(usage, dict)
                     or any(not valid_token_count(usage.get(metric))
                            for metric in ("total_tokens", "input_tokens"))):
-                raise ValueError(f"Condition {condition}: turn {turn_index} lacks valid required token counters.")
+                raise ValueError(f"Condition {condition}: turn {turn_index} lacks required token counters or contains invalid values.")
         for metric in ("total_tokens", "input_tokens"):
             if sum(turn["usage"][metric] for turn in turns) != run_totals[metric]:
                 raise ValueError(f"Condition {condition}: session {metric} does not equal its per-turn total.")
@@ -138,10 +138,16 @@ def validate_report(report, condition, expected_turns):
         raise ValueError(f"Condition {condition}: sessions used different CLI versions.")
     for metric in ("total_tokens", "input_tokens"):
         values = summary.get(metric)
+        if not isinstance(values, dict) or values.get("count") != len(runs):
+            raise ValueError(
+                f"Condition {condition}: {metric} summary must cover every session."
+            )
+        if not finite_nonnegative_number(values.get("median")):
+            raise ValueError(
+                f"Condition {condition}: {metric} summary requires a finite non-negative median."
+            )
         expected_median = statistics.median(run["totals"][metric] for run in runs)
-        if (not isinstance(values, dict) or values.get("count") != len(runs)
-                or not finite_nonnegative_number(values.get("median"))
-                or values["median"] != expected_median):
+        if values["median"] != expected_median:
             raise ValueError(
                 f"Condition {condition}: {metric} summary must match every session's "
                 "finite non-negative token totals."
@@ -162,9 +168,15 @@ def validate_report(report, condition, expected_turns):
             expected_median = statistics.median(
                 run["turns"][index - 1]["usage"][metric] for run in runs
             )
-            if (not isinstance(values, dict) or values.get("count") != len(runs)
-                    or not finite_nonnegative_number(values.get("median"))
-                    or values["median"] != expected_median):
+            if not isinstance(values, dict) or values.get("count") != len(runs):
+                raise ValueError(
+                    f"Condition {condition}: turn {index} {metric} usage must cover every session."
+                )
+            if not finite_nonnegative_number(values.get("median")):
+                raise ValueError(
+                    f"Condition {condition}: turn {index} {metric} requires a finite non-negative median."
+                )
+            if values["median"] != expected_median:
                 raise ValueError(
                     f"Condition {condition}: turn {index} {metric} summary must match "
                     "every session's finite non-negative token usage."
