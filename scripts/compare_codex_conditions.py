@@ -23,10 +23,8 @@ METRICS = (
 
 def finite_nonnegative_number(value):
     return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-        and value >= 0
+        isinstance(value, int) and not isinstance(value, bool) and value >= 0
+        or isinstance(value, float) and math.isfinite(value) and value >= 0
     )
 
 
