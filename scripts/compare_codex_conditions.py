@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
 import sys
 from pathlib import Path
@@ -20,13 +21,26 @@ METRICS = (
 )
 
 
+def finite_nonnegative_number(value):
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value >= 0
+    )
+
+
+def reject_json_constant(value):
+    raise ValueError(f"Non-standard JSON numeric constant: {value}")
+
+
 def median_value(report, metric, expected_count=None):
     value = report["summary"].get(metric)
     if not isinstance(value, dict) or (
             expected_count is not None and value.get("count") != expected_count):
         return None
     median = value.get("median")
-    return median if isinstance(median, (int, float)) and not isinstance(median, bool) else None
+    return median if finite_nonnegative_number(median) else None
 
 
 def sample_count(value):
@@ -95,8 +109,11 @@ def validate_report(report, condition, expected_turns):
     for metric in ("total_tokens", "input_tokens"):
         values = summary.get(metric)
         if (not isinstance(values, dict) or values.get("count") != len(runs)
-                or not isinstance(values.get("median"), (int, float))):
-            raise ValueError(f"Condition {condition}: {metric} summary does not cover every session.")
+                or not finite_nonnegative_number(values.get("median"))):
+            raise ValueError(
+                f"Condition {condition}: {metric} summary must cover every session "
+                "with a finite non-negative median."
+            )
 
     per_turn = summary.get("per_turn")
     if not isinstance(per_turn, list) or len(per_turn) != expected_turns:
@@ -111,8 +128,11 @@ def validate_report(report, condition, expected_turns):
         for metric in ("total_tokens", "input_tokens"):
             values = usage.get(metric)
             if (not isinstance(values, dict) or values.get("count") != len(runs)
-                    or not isinstance(values.get("median"), (int, float))):
-                raise ValueError(f"Condition {condition}: turn {index} {metric} usage does not cover every session.")
+                    or not finite_nonnegative_number(values.get("median"))):
+                raise ValueError(
+                    f"Condition {condition}: turn {index} {metric} usage must cover every "
+                    "session with a finite non-negative median."
+                )
 
     return {
         "model": next(iter(model_sets)),
@@ -122,8 +142,11 @@ def validate_report(report, condition, expected_turns):
 
 def load_report(path, condition, expected_turns):
     try:
-        report = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        report = json.loads(
+            Path(path).read_text(encoding="utf-8"),
+            parse_constant=reject_json_constant,
+        )
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
         raise ValueError(f"Condition {condition}: cannot read report JSON.") from exc
     metadata = validate_report(report, condition, expected_turns)
     return report, metadata
