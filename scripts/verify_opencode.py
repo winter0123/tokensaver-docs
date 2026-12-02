@@ -16,8 +16,20 @@ def inspect_events(path):
         if part['tool'].endswith('_prepare_documents') or part['tool']=='tokensaver_docs_prepare':
             if state['status']!='completed':raise ValueError('Preparation tool did not complete')
             result=json.loads(state['output'])
-            calls.append({'tool':part['tool'],'input':state['input'],'status':result['status'],'ai_calls':result.get('ai_calls')})
+            calls.append({'tool':part['tool'],'status':result['status'],'ai_calls':result.get('ai_calls')})
     return calls
+
+
+def build_public_report(model, version, exit_code, calls):
+    return {
+        'model': model,
+        'version': version,
+        'exit_code': exit_code,
+        'calls': calls,
+        'passed': exit_code == 0 and len(calls) == 2
+        and [call['status'] for call in calls] == ['ready', 'ready']
+        and [call['ai_calls'] for call in calls] == [5, 0],
+    }
 
 
 def main():
@@ -42,14 +54,15 @@ def main():
     for path in (repo/'benchmarks/image-eval/fixtures').iterdir():
         if path.is_file():shutil.copy2(path,root/path.name)
     env=dict(os.environ,PWD=str(root),OPENROUTER_API_KEY=key,XDG_CONFIG_HOME=str(root/'config'),TOKENSAVER_DOCS_CACHE_DIR=str(root/'cache'))
-    info={'directory':str(root),'plugin':str(args.plugin.resolve()),'model':model,'version':subprocess.check_output(['opencode','--version'],text=True).strip()}
-    (root/'run.json').write_text(json.dumps(info,indent=2))
+    version=subprocess.check_output(['opencode','--version'],text=True).strip()
+    run_info={'directory':str(root),'plugin':str(args.plugin.resolve()),'model':model,'version':version}
+    (root/'run.json').write_text(json.dumps(run_info,indent=2))
     print('Evidence:',root,flush=True)
     prompt=f'''Use the available tokensaver-docs document preparation tool, with source={root/'examples.html'}, output={root/'output'}, image_mode=analyze, model_provider=openrouter, model={model}. User explicitly approves image analysis of these synthetic fixtures and one-time model use; do not save defaults. Use the actual tool schema from your available tool list, not a guessed name. Do not read source files or run code or shell. Once preparation succeeds, call the same tool again with identical arguments. Report both ai_calls values. Stop and report a tool error instead of using a CLI fallback.'''
     with (root/'events.jsonl').open('x') as out,(root/'stderr.log').open('x') as err:
         result=subprocess.run(['opencode','run','--standalone','--auto','--model','openrouter/'+model,'--format','json',prompt],cwd=root,env=env,stdout=out,stderr=err,timeout=600)
     calls=inspect_events(root/'events.jsonl')
-    report={**info,'exit_code':result.returncode,'calls':calls,'passed':result.returncode==0 and len(calls)==2 and [c['status'] for c in calls]==['ready','ready'] and [c['ai_calls'] for c in calls]==[5,0]}
+    report=build_public_report(model,version,result.returncode,calls)
     (root/'result.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
     print(json.dumps(report,ensure_ascii=False))
     if not report['passed']:raise SystemExit(1)
