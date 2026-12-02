@@ -894,4 +894,4 @@
 - **PR #16 — OpenCode 검증 보고서의 로컬 경로/입력 비노출**: `inspect_events` 결과에서 도구 입력 원문을 제거하고, 재현용 로컬 evidence와 공개 결과 보고서의 필드를 분리했다. 공개 보고서는 `model`, `version`, `exit_code`, `calls`, `passed` allowlist만 기록한다. 경로/입력 비노출 회귀 테스트를 추가했다.
 - PR #16 최신 head `1bd4a3d9e41741e213a1897b3c57ea39cb13c48f`의 Tests run [46815172816](https://github.com/winter0123/tokensaver-docs/actions/runs/46815172816) 및 [46815158112](https://github.com/winter0123/tokensaver-docs/actions/runs/46815158112)은 6개 OS/Python 조합 모두 성공했다. Native bundle run [46815172914](https://github.com/winter0123/tokensaver-docs/actions/runs/46815172914)도 세 플랫폼 모두 성공했다.
 - 두 PR의 자동화 테스트와 CI native bundle 검증은 통과했으나, 이 결과는 실제 사용자 PC 설치/호스트 로드, 실제 모델 request trace, Codex A~E 반복 실험, OpenCode/Orca 실사용 또는 토큰 절감 성과를 입증하지 않는다. 이 항목들은 기존 미완료 상태를 유지한다.
-- PR #15/#16은 아직 Draft PR이며 이 기록을 반영한 뒤 병합한다. 최종 merge commit SHA는 병합 후 이 문서에 후속 기록한다.
+- PR #16은 검증 성공 후 2026-12-02 병합했다(merge commit `cb1f3628b96dd042cdf42744483720aef19fd4a9`). PR #15는 계획 문서 갱신 커밋을 포함한 최신 head에서 CI를 재확인한 뒤 병합한다.
