@@ -29,6 +29,7 @@ class PluginPackagingTests(unittest.TestCase):
         self.assertTrue((ROOT/'marketplace-plugin/scripts/codex-hook.sh').is_file())
         self.assertTrue((ROOT/'marketplace-plugin/scripts/codex-hook.ps1').is_file())
 
+    @unittest.skipIf(os.name == 'nt', 'tests the POSIX Codex hook; Windows uses PowerShell')
     def test_marketplace_codex_hook_skips_cold_unrelated_prompts_and_routes_documents(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
