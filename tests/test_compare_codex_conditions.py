@@ -147,7 +147,7 @@ class CodexConditionComparisonTests(unittest.TestCase):
     def test_rejects_summary_input_usage_with_incomplete_session_count(self):
         reports = {c: make_report(c, 1000) for c in "ABCD"}
         reports["A"]["summary"]["input_tokens"]["count"] = 2
-        with self.assertRaisesRegex(ValueError, "input_tokens summary does not cover every session"):
+        with self.assertRaisesRegex(ValueError, "input_tokens summary must cover every session"):
             build_comparison(reports)
 
     def test_rejects_inconsistent_summary_session_count(self):
