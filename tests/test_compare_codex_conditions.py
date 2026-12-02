@@ -156,6 +156,25 @@ class CodexConditionComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "report session counts are inconsistent"):
             build_comparison(reports)
 
+    def test_rejects_boolean_required_token_medians(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["B"]["summary"]["input_tokens"]["median"] = True
+        with self.assertRaisesRegex(ValueError, "finite non-negative median"):
+            build_comparison(reports)
+
+    def test_rejects_non_finite_per_turn_token_medians(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["D"]["summary"]["per_turn"][2]["usage"]["total_tokens"]["median"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "finite non-negative median"):
+            build_comparison(reports)
+
+    def test_load_report_rejects_non_standard_json_numbers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "condition-A.json"
+            path.write_text('{"median": NaN}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "cannot read report JSON"):
+                load_report(path, "A", 10)
+
     def test_optional_metric_medians_are_hidden_when_sample_count_is_incomplete(self):
         reports = {c: make_report(c, 1000) for c in "ABCD"}
         reports["B"]["summary"]["output_tokens"]["count"] = 2
