@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
 import sys
 from pathlib import Path
@@ -20,13 +21,28 @@ METRICS = (
 )
 
 
+def finite_nonnegative_number(value):
+    return (
+        isinstance(value, int) and not isinstance(value, bool) and value >= 0
+        or isinstance(value, float) and math.isfinite(value) and value >= 0
+    )
+
+
+def reject_json_constant(value):
+    raise ValueError(f"Non-standard JSON numeric constant: {value}")
+
+
+def valid_token_count(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
 def median_value(report, metric, expected_count=None):
     value = report["summary"].get(metric)
     if not isinstance(value, dict) or (
             expected_count is not None and value.get("count") != expected_count):
         return None
     median = value.get("median")
-    return median if isinstance(median, (int, float)) and not isinstance(median, bool) else None
+    return median if finite_nonnegative_number(median) else None
 
 
 def sample_count(value):
@@ -45,27 +61,38 @@ def validate_report(report, condition, expected_turns):
         raise ValueError(f"Condition {condition}: report is incomplete.")
     if report.get("errors") or report.get("invalid_run_count"):
         raise ValueError(f"Condition {condition}: invalid rollout files are present.")
-    if report.get("run_count") != len(runs) or summary.get("eligible_run_count") != len(runs):
+    run_count = report.get("run_count")
+    eligible_count = summary.get("eligible_run_count")
+    submitted_count = report.get("submitted_run_count")
+    if (not isinstance(run_count, int) or isinstance(run_count, bool)
+            or not isinstance(eligible_count, int) or isinstance(eligible_count, bool)
+            or not isinstance(submitted_count, int) or isinstance(submitted_count, bool)
+            or run_count != len(runs) or eligible_count != len(runs)):
         raise ValueError(f"Condition {condition}: report session counts are inconsistent.")
-    if (not summary.get("minimum_independent_runs_met")
-            or summary.get("eligible_run_count", 0) < 3
+    if (summary.get("minimum_independent_runs_met") is not True
+            or eligible_count < 3
             or len(runs) < 3
-            or report.get("run_count") != report.get("submitted_run_count")):
+            or run_count != submitted_count):
         raise ValueError(f"Condition {condition}: at least three eligible sessions are required.")
 
     session_keys = []
     model_sets = set()
     cli_versions = set()
     for run in runs:
-        if (not run.get("evaluable") or not run.get("independent_session_verified")
-                or run.get("process_exit_code") != 0):
+        if not isinstance(run, dict):
+            raise ValueError(f"Condition {condition}: a session record is malformed.")
+        exit_code = run.get("process_exit_code")
+        if (run.get("evaluable") is not True or run.get("independent_session_verified") is not True
+                or not isinstance(exit_code, int) or isinstance(exit_code, bool) or exit_code != 0):
             raise ValueError(f"Condition {condition}: an ineligible session is present.")
         key = run.get("session_key")
         if not isinstance(key, str) or not key:
             raise ValueError(f"Condition {condition}: a session key is missing.")
         session_keys.append(key)
         usage_fields = run.get("usage_fields_seen")
-        if not isinstance(usage_fields, list) or not {"total_tokens", "input_tokens"} <= set(usage_fields):
+        if (not isinstance(usage_fields, list)
+                or any(not isinstance(field, str) for field in usage_fields)
+                or not {"total_tokens", "input_tokens"} <= set(usage_fields)):
             raise ValueError(f"Condition {condition}: required token counters are missing.")
         models = run.get("models")
         if (not isinstance(models, list) or len(models) != 1
@@ -79,12 +106,29 @@ def validate_report(report, condition, expected_turns):
         turns = run.get("turns")
         if not isinstance(turns, list) or len(turns) != expected_turns:
             raise ValueError(f"Condition {condition}: every session must contain {expected_turns} turns.")
+        run_totals = run.get("totals")
+        if not isinstance(run_totals, dict):
+            raise ValueError(f"Condition {condition}: session token totals are missing.")
+        for metric in ("total_tokens", "input_tokens"):
+            if not valid_token_count(run_totals.get(metric)):
+                raise ValueError(f"Condition {condition}: session {metric} is invalid.")
         for turn_index, turn in enumerate(turns, 1):
-            if not isinstance(turn, dict) or not turn.get("usage_events"):
-                raise ValueError(f"Condition {condition}: turn {turn_index} has no usage data.")
+            usage_events = turn.get("usage_events") if isinstance(turn, dict) else None
+            if (not isinstance(usage_events, int) or isinstance(usage_events, bool)
+                    or usage_events < 1):
+                raise ValueError(f"Condition {condition}: turn {turn_index} has no valid usage data.")
             turn_fields = turn.get("usage_fields_seen")
-            if not isinstance(turn_fields, list) or not {"total_tokens", "input_tokens"} <= set(turn_fields):
-                raise ValueError(f"Condition {condition}: turn {turn_index} lacks required token counters.")
+            usage = turn.get("usage")
+            if (not isinstance(turn_fields, list)
+                    or any(not isinstance(field, str) for field in turn_fields)
+                    or not {"total_tokens", "input_tokens"} <= set(turn_fields)
+                    or not isinstance(usage, dict)
+                    or any(not valid_token_count(usage.get(metric))
+                           for metric in ("total_tokens", "input_tokens"))):
+                raise ValueError(f"Condition {condition}: turn {turn_index} lacks required token counters or contains invalid values.")
+        for metric in ("total_tokens", "input_tokens"):
+            if sum(turn["usage"][metric] for turn in turns) != run_totals[metric]:
+                raise ValueError(f"Condition {condition}: session {metric} does not equal its per-turn total.")
 
     if len(session_keys) != len(set(session_keys)):
         raise ValueError(f"Condition {condition}: duplicate sessions are not independent runs.")
@@ -94,9 +138,20 @@ def validate_report(report, condition, expected_turns):
         raise ValueError(f"Condition {condition}: sessions used different CLI versions.")
     for metric in ("total_tokens", "input_tokens"):
         values = summary.get(metric)
-        if (not isinstance(values, dict) or values.get("count") != len(runs)
-                or not isinstance(values.get("median"), (int, float))):
-            raise ValueError(f"Condition {condition}: {metric} summary does not cover every session.")
+        if not isinstance(values, dict) or values.get("count") != len(runs):
+            raise ValueError(
+                f"Condition {condition}: {metric} summary must cover every session."
+            )
+        if not finite_nonnegative_number(values.get("median")):
+            raise ValueError(
+                f"Condition {condition}: {metric} summary requires a finite non-negative median."
+            )
+        expected_median = statistics.median(run["totals"][metric] for run in runs)
+        if values["median"] != expected_median:
+            raise ValueError(
+                f"Condition {condition}: {metric} summary must match every session's "
+                "finite non-negative token totals."
+            )
 
     per_turn = summary.get("per_turn")
     if not isinstance(per_turn, list) or len(per_turn) != expected_turns:
@@ -110,9 +165,22 @@ def validate_report(report, condition, expected_turns):
             raise ValueError(f"Condition {condition}: turn {index} usage summary is missing.")
         for metric in ("total_tokens", "input_tokens"):
             values = usage.get(metric)
-            if (not isinstance(values, dict) or values.get("count") != len(runs)
-                    or not isinstance(values.get("median"), (int, float))):
-                raise ValueError(f"Condition {condition}: turn {index} {metric} usage does not cover every session.")
+            expected_median = statistics.median(
+                run["turns"][index - 1]["usage"][metric] for run in runs
+            )
+            if not isinstance(values, dict) or values.get("count") != len(runs):
+                raise ValueError(
+                    f"Condition {condition}: turn {index} {metric} usage must cover every session."
+                )
+            if not finite_nonnegative_number(values.get("median")):
+                raise ValueError(
+                    f"Condition {condition}: turn {index} {metric} requires a finite non-negative median."
+                )
+            if values["median"] != expected_median:
+                raise ValueError(
+                    f"Condition {condition}: turn {index} {metric} summary must match "
+                    "every session's finite non-negative token usage."
+                )
 
     return {
         "model": next(iter(model_sets)),
@@ -122,8 +190,11 @@ def validate_report(report, condition, expected_turns):
 
 def load_report(path, condition, expected_turns):
     try:
-        report = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        report = json.loads(
+            Path(path).read_text(encoding="utf-8"),
+            parse_constant=reject_json_constant,
+        )
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
         raise ValueError(f"Condition {condition}: cannot read report JSON.") from exc
     metadata = validate_report(report, condition, expected_turns)
     return report, metadata

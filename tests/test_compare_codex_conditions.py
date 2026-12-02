@@ -28,9 +28,11 @@ def make_report(condition, total, *, cli_version="0.172.0", model="gpt-6"):
             "models": [model],
             "cli_version": cli_version,
             "usage_fields_seen": ["total_tokens", "input_tokens"],
+            "totals": {"total_tokens": total, "input_tokens": total // 2},
             "turns": [{
                 "usage_events": 1,
                 "usage_fields_seen": ["total_tokens", "input_tokens"],
+                "usage": {"total_tokens": total // 10, "input_tokens": total // 20},
             } for _ in range(10)],
         })
     per_turn = []
@@ -147,7 +149,7 @@ class CodexConditionComparisonTests(unittest.TestCase):
     def test_rejects_summary_input_usage_with_incomplete_session_count(self):
         reports = {c: make_report(c, 1000) for c in "ABCD"}
         reports["A"]["summary"]["input_tokens"]["count"] = 2
-        with self.assertRaisesRegex(ValueError, "input_tokens summary does not cover every session"):
+        with self.assertRaisesRegex(ValueError, "input_tokens summary must cover every session"):
             build_comparison(reports)
 
     def test_rejects_inconsistent_summary_session_count(self):
@@ -155,6 +157,61 @@ class CodexConditionComparisonTests(unittest.TestCase):
         reports["D"]["summary"]["eligible_run_count"] = 2
         with self.assertRaisesRegex(ValueError, "report session counts are inconsistent"):
             build_comparison(reports)
+
+    def test_rejects_session_totals_that_do_not_match_turn_usage(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["B"]["runs"][0]["turns"][0]["usage"]["input_tokens"] = 99
+        with self.assertRaisesRegex(ValueError, "does not equal its per-turn total"):
+            build_comparison(reports)
+
+    def test_rejects_aggregate_median_inconsistent_with_session_totals(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["D"]["summary"]["total_tokens"]["median"] = 999
+        with self.assertRaisesRegex(ValueError, "summary must match every session"):
+            build_comparison(reports)
+
+    def test_rejects_per_turn_median_inconsistent_with_session_usage(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["A"]["summary"]["per_turn"][0]["usage"]["input_tokens"]["median"] = 999
+        with self.assertRaisesRegex(ValueError, "summary must match every session"):
+            build_comparison(reports)
+
+    def test_rejects_non_object_session_records_cleanly(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["B"]["runs"][0] = "not-a-session-object"
+        with self.assertRaisesRegex(ValueError, "session record is malformed"):
+            build_comparison(reports)
+
+    def test_rejects_non_string_usage_field_entries_cleanly(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["C"]["runs"][0]["usage_fields_seen"] = [["total_tokens"], "input_tokens"]
+        with self.assertRaisesRegex(ValueError, "required token counters"):
+            build_comparison(reports)
+
+    def test_rejects_boolean_usage_event_counts(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["D"]["runs"][0]["turns"][0]["usage_events"] = True
+        with self.assertRaisesRegex(ValueError, "no valid usage data"):
+            build_comparison(reports)
+
+    def test_rejects_boolean_required_token_medians(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["B"]["summary"]["input_tokens"]["median"] = True
+        with self.assertRaisesRegex(ValueError, "finite non-negative median"):
+            build_comparison(reports)
+
+    def test_rejects_non_finite_per_turn_token_medians(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["D"]["summary"]["per_turn"][2]["usage"]["total_tokens"]["median"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "finite non-negative median"):
+            build_comparison(reports)
+
+    def test_load_report_rejects_non_standard_json_numbers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "condition-A.json"
+            path.write_text('{"median": NaN}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "cannot read report JSON"):
+                load_report(path, "A", 10)
 
     def test_optional_metric_medians_are_hidden_when_sample_count_is_incomplete(self):
         reports = {c: make_report(c, 1000) for c in "ABCD"}

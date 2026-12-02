@@ -25,7 +25,7 @@
 | 3. 원문 최초 전달 시점 | `[~]` | OpenCode prompt hook 경계 테스트와 Codex 실제 UserPromptSubmit 근거 입력이 있다. | 실제 host 최종 request의 고정 안내·evidence 중복/토큰 경계를 완전히 관측하지 못했고, Codex 데스크톱 첨부는 미측정이다. |
 | 4. 원본 1회 보관·질문별 전송량 | `[~]` | clean OpenCode 3턴 짝에서 압축 전 연결군 input+cache가 17.3% 높았고, 같은 A 기준 최신 압축 코드 재시험은 13.2% 높았다. 둘 다 조건당 1회뿐이다. 이전 OpenCode Python-heredoc 비용표본은 사용자 메시지 오염으로 폐기한다. Codex 10턴 수치는 raw session export가 없어 prompt provenance를 재검증해야 한다. | host 고정 prompt/플러그인 설명/evidence/이력이 차지하는 양을 분리하고, 수정 코드의 반복 대조에서 답 품질을 유지하며 총 물량을 낮춰야 한다. |
 | 5. 모델·이미지 선택 | `[~]` | 이미지 `save-path`는 실제 CLI에서 AI 호출 0회, 원본 이미지 보존과 Markdown 경로 기록을 통과했다. | 실제 OpenCode/Codex 비전 미지원 모델 선택 UI, 별도 reader 합산 비용 및 정확도 시험은 남았다. |
-| 6. 출시 판정 | `[ ]` | PR #10/#11/#13이 main에 병합됐다. PR #13 native preview run `46799642816` 및 이전 계획 갱신 커밋 뒤의 재실행 `46801277686`에서 Windows, macOS arm64, macOS Intel 모두 빌드·통합 검사·artifact upload가 통과했다. Codex A/C 10턴 파일럿은 조건당 1회이고 citation 품질 실패, OpenCode 최신 clean 비용 비교는 3턴 조건당 1회이며 연결군 사용량이 더 컸다. | 실제 Orca/OpenCode·Codex 흐름, A~D 비용 원인 분석, 반복 비용·정확도 측정, Reader/이미지·Claude/Windows 실사용 검증이 남았다. |
+| 6. 출시 판정 | `[ ]` | PR #10/#11/#13이 main에 병합됐다. 추가로 PR #15 Codex 비교기 입력·세션/요약 일관성 검증과 PR #16 OpenCode 공개 결과 경로 비노출 수정이 각각 최신 head의 6개 OS/Python 테스트 matrix 및 3개 플랫폼 native bundle 검증을 통과했다(세부 run은 2026-12-02 로그). Codex A/C 10턴 파일럿은 조건당 1회이고 citation 품질 실패, OpenCode 최신 clean 비용 비교는 3턴 조건당 1회이며 연결군 사용량이 더 컸다. | PR #15/#16 병합 후에도 실제 Orca/OpenCode·Codex 흐름, A~D 비용 원인 분석, 반복 비용·정확도 측정, Reader/이미지·Claude/Windows 실사용 검증이 남는다. 자동화 CI 통과는 제품 출시 판정이나 토큰 절감 증거가 아니다. |
 
 최신 main 전체 회귀 실행은 커밋 `9e79206f78ae38957a6f9b87cafee47608b8e992`, Actions run `46782346377`이며 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합에서 통과했다. PR #13의 현재 head에서도 Python 테스트 matrix와 native preview run `46801277686`의 세 플랫폼이 모두 통과했다. 이 결과는 코드/번들 빌드 검증이며, 실제 Orca 동작이나 토큰 절감의 증거는 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py`는 현재 트리에 없어 현재 검증 범위에 포함되지 않는다.
 
@@ -885,3 +885,13 @@
 - `[ ]` 연결/미연결 동일 조건의 `hi` 및 문서 질문을 각 3회 이상 비교한다. 응답 지연, 정상 종료율, 첫 답변 정확도와 input/cache/output token을 함께 기록한다. 기존 측정은 구형 내부 MCP 경로의 기준선이므로 새 plugin-only 버전의 성능 결과로 재사용하지 않는다.
 - `[ ]` 토큰 절감 최종 게이트: OpenCode 1/3/10턴, Codex 후속 턴, 비문서 대화 overhead, Reader 합산 사용량을 같은 버전/모델/문서 조건으로 반복 측정하고 정답 품질을 함께 판정한다. 현재 전체 출시 판정은 `[ ]` 보류다.
 
+
+### 2026-12-02 — Codex 비교기·OpenCode 공개 보고서 검증
+
+- **PR #15 — Codex 비교기 입력 및 내부 일관성 검증 강화**: `scripts/compare_codex_conditions.py`에서 필수 token median의 bool/NaN/Infinity/음수 입력, 비표준 JSON 숫자, session별 totals와 turn usage 합계 불일치, aggregate/per-turn summary median 불일치 및 malformed usage record를 거부하도록 보강했다. 회귀 테스트를 추가했다.
+- PR #15 초기 head `31ac8c0`의 CI에서 오류 검증 순서/테스트 기대 메시지 불일치가 발견되어 수정했다. 최신 head는 `a8ac32e80d6f5b487d26ba69b01fd8bb8dd0abea`다.
+- PR #15 최신 Tests run [46815955343](https://github.com/winter0123/tokensaver-docs/actions/runs/46815955343) 및 [46815961066](https://github.com/winter0123/tokensaver-docs/actions/runs/46815961066)은 Ubuntu·macOS·Windows × Python 3.11·3.13의 6개 조합 모두 성공했다. Native bundle run [46815961166](https://github.com/winter0123/tokensaver-docs/actions/runs/46815961166)도 macOS ARM64, macOS Intel, Windows x64 세 플랫폼 모두 성공했다.
+- **PR #16 — OpenCode 검증 보고서의 로컬 경로/입력 비노출**: `inspect_events` 결과에서 도구 입력 원문을 제거하고, 재현용 로컬 evidence와 공개 결과 보고서의 필드를 분리했다. 공개 보고서는 `model`, `version`, `exit_code`, `calls`, `passed` allowlist만 기록한다. 경로/입력 비노출 회귀 테스트를 추가했다.
+- PR #16 최신 head `1bd4a3d9e41741e213a1897b3c57ea39cb13c48f`의 Tests run [46815172816](https://github.com/winter0123/tokensaver-docs/actions/runs/46815172816) 및 [46815158112](https://github.com/winter0123/tokensaver-docs/actions/runs/46815158112)은 6개 OS/Python 조합 모두 성공했다. Native bundle run [46815172914](https://github.com/winter0123/tokensaver-docs/actions/runs/46815172914)도 세 플랫폼 모두 성공했다.
+- 두 PR의 자동화 테스트와 CI native bundle 검증은 통과했으나, 이 결과는 실제 사용자 PC 설치/호스트 로드, 실제 모델 request trace, Codex A~E 반복 실험, OpenCode/Orca 실사용 또는 토큰 절감 성과를 입증하지 않는다. 이 항목들은 기존 미완료 상태를 유지한다.
+- PR #16은 검증 성공 후 2026-12-02 병합했다(merge commit `cb1f3628b96dd042cdf42744483720aef19fd4a9`). PR #15는 계획 문서 갱신 커밋을 포함한 최신 head에서 CI를 재확인한 뒤 병합한다.
