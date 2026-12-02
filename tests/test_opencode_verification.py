@@ -8,9 +8,24 @@ class HostVerificationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             p=Path(temp)/'events';p.write_text('\n'.join(lines));return module.inspect_events(p)
 
-    def test_counts_actual_mcp_results(self):
-        events=[{'type':'tool_use','part':{'tool':'tokensaver-docs_prepare_documents','state':{'status':'completed','input':{'image_mode':'analyze'},'output':json.dumps({'status':'ready','ai_calls':count})}}} for count in (5,0)]
-        self.assertEqual([r['ai_calls'] for r in self.check([json.dumps(e) for e in events])],[5,0])
+    def test_counts_actual_mcp_results_without_retaining_tool_inputs(self):
+        events=[{'type':'tool_use','part':{'tool':'tokensaver-docs_prepare_documents','state':{'status':'completed','input':{'source':'/private/user/secret.html','output':'/private/user/output'},'output':json.dumps({'status':'ready','ai_calls':count})}}} for count in (5,0)]
+        calls=self.check([json.dumps(e) for e in events])
+        self.assertEqual([r['ai_calls'] for r in calls],[5,0])
+        self.assertNotIn('input',calls[0])
+        self.assertNotIn('/private/user',json.dumps(calls))
+
+    def test_public_report_excludes_local_paths(self):
+        report=module.build_public_report(
+            'nvidia/model:free','OpenCode 1.2.3',0,
+            [{'tool':'tokensaver_docs_prepare','status':'ready','ai_calls':5},
+             {'tool':'tokensaver_docs_prepare','status':'ready','ai_calls':0}],
+        )
+        self.assertTrue(report['passed'])
+        self.assertNotIn('directory',report)
+        self.assertNotIn('plugin',report)
+        self.assertNotIn('/Users/',json.dumps(report))
+        self.assertNotIn('/private/',json.dumps(report))
 
     def test_cli_fallback_is_not_success(self):
         with self.assertRaisesRegex(ValueError,'fallback'):
