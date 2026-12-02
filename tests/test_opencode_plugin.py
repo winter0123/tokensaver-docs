@@ -79,7 +79,7 @@ assert.ok(prompt.text.length < source.length);
 assert.equal((await readdir(join(directory,'docs/tokensaver-docs/raw/versions'))).length,1);
 const exceptionSource='# Exceptions\nCustom orders are excluded.\n\n# Details\n'+'Unchanged detail. '.repeat(400);
 await writeFile('exceptions.md',exceptionSource);
-const compareQuestion='Compare the refund policy and exceptions, and summarize the whole document.';
+const compareQuestion='Compare the refund deadline with the exceptions.';
 const compare={text:compareQuestion+'\n\n<file name="policy.md">\n'+source+'\n</file>\n\n<file name="exceptions.md">\n'+exceptionSource+'\n</file>',files:[]};
 await hooks.get('prompt')({sessionID:'compare',messageID:'third',prompt:compare});
 assert.ok(compare.text.includes('Local document evidence'), compare.text.slice(0, 1000));
@@ -252,7 +252,7 @@ console.log('PASS: UI selection, explicit scoped consent, and deny-by-default');
                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_v2_registers_mcp_and_read_hook(self):
+    def test_v2_registers_native_tools_without_mcp_and_read_hook(self):
         script = '''
 import { pathToFileURL } from 'node:url';
 import { writeFile } from 'node:fs/promises';
@@ -260,10 +260,11 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 const {default: plugin, TokenSaverDocsPlugin} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
 const legacy = await TokenSaverDocsPlugin();
-let server, hook, contextHook, promptHook, skill;
+let mcpRegistrationCalls = 0, hook, contextHook, promptHook, skill;
 const tools = new Map();
 await plugin.setup({
-  mcp:{transform: async fn => fn({set: (name, value) => {server = {name, ...value}}})},
+  // The OpenCode package must stay native-plugin-only even if a host exposes MCP APIs.
+  mcp:{transform: async () => {mcpRegistrationCalls += 1;}},
   skill:{transform: async fn => fn({add: definition => {skill = definition}})},
   session:{hook: async (name, fn) => {if(name === 'prompt') promptHook = fn; else contextHook = fn}},
   tool:{transform:async fn=>fn({add(definition){tools.set(definition.name, definition)}}),hook: async (name, fn) => {hook = {name, fn}}},
@@ -318,22 +319,26 @@ const reset = {sessionID:'test',messages:[...conversion.messages,{info:{role:'as
 await promptHook({sessionID:'test',messageID:'user-4',prompt:{text:'What is in this photo?',files:[]}});
 await contextHook(reset);
 assert.equal(reset.system.length, 0);
-assert.equal(server.name, 'tokensaver-docs');
-assert.equal(server.type, 'local');
-assert.deepEqual(server.command.slice(-1), ['mcp']);
+assert.equal(mcpRegistrationCalls, 0, 'plugin must not register an internal MCP server');
+assert.ok(tools.has('tokensaver_docs_prepare'));
+assert.ok(tools.has('tokensaver_docs_context'));
 assert.equal(hook.name, 'execute.before');
 const evidence = tools.get('tokensaver_docs_context');
 assert.deepEqual(evidence.input.required, ['source','query']);
 assert.equal(evidence.input.properties.use_configured_providers, undefined);
 await hook.fn({tool:evidence.name, sessionID:'evidence', input:{}});
-await assert.rejects(hook.fn({tool:'tokensaver-docs_context_documents',sessionID:'evidence',input:{}}), /guarded native/);
+assert.equal(tools.has('tokensaver-docs_context_documents'), false,
+  'the MCP compatibility alias must not be registered by the native plugin');
 const evidenceFile = join(process.env.XDG_CONFIG_HOME, 'policy.md');
 await writeFile(evidenceFile, '# Policy\\nRefunds are allowed for seven days.\\nCustom orders are excluded.\\n');
 const evidenceArgs = {source:evidenceFile, query:'Refunds', max_tokens:300};
 const evidenceResult = JSON.parse((await evidence.execute(evidenceArgs, {sessionID:'evidence'})).content);
 assert.equal(evidenceResult.excerpts[0].start_line, 1);
 assert.match(evidenceResult.excerpts[0].text, /Custom orders are excluded/);
-assert.deepEqual(evidenceResult, JSON.parse(await legacy.tool.tokensaver_docs_context.execute(evidenceArgs)));
+assert.ok(evidenceResult.excerpts[0].text.startsWith('[L1] '));
+const legacyEvidence = JSON.parse(await legacy.tool.tokensaver_docs_context.execute(evidenceArgs));
+assert.deepEqual({...evidenceResult,excerpts:evidenceResult.excerpts.map(excerpt => ({...excerpt,
+  text:excerpt.text.split(String.fromCharCode(10)).map(line => line.startsWith('[L') ? line.slice(line.indexOf('] ')+2) : line).join(String.fromCharCode(10))}))}, legacyEvidence);
 await hook.fn({tool: 'other', input: {}});
 '''
         with tempfile.TemporaryDirectory() as tmp:

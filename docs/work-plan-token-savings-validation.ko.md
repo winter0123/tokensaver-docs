@@ -24,7 +24,7 @@
 | 3. 원문 최초 전달 시점 | `[~]` | OpenCode prompt hook 경계 테스트와 Codex 실제 UserPromptSubmit 근거 입력이 있다. | 실제 host 최종 request의 고정 안내·evidence 중복/토큰 경계를 완전히 관측하지 못했고, Codex 데스크톱 첨부는 미측정이다. |
 | 4. 원본 1회 보관·질문별 전송량 | `[~]` | clean OpenCode 3턴 짝에서 압축 전 연결군 input+cache가 17.3% 높았고, 같은 A 기준 최신 압축 코드 재시험은 13.2% 높았다. 둘 다 조건당 1회뿐이다. 이전 OpenCode Python-heredoc 비용표본은 사용자 메시지 오염으로 폐기한다. Codex 10턴 수치는 raw session export가 없어 prompt provenance를 재검증해야 한다. | host 고정 prompt/플러그인 설명/evidence/이력이 차지하는 양을 분리하고, 수정 코드의 반복 대조에서 답 품질을 유지하며 총 물량을 낮춰야 한다. |
 | 5. 모델·이미지 선택 | `[~]` | 이미지 `save-path`는 실제 CLI에서 AI 호출 0회, 원본 이미지 보존과 Markdown 경로 기록을 통과했다. | 실제 OpenCode/Codex 비전 미지원 모델 선택 UI, 별도 reader 합산 비용 및 정확도 시험은 남았다. |
-| 6. 출시 판정 | `[ ]` | PR #10/#11이 main에 병합됐고, main의 테스트 workflow가 Ubuntu·macOS·Windows × Python 3.11·3.13에서 통과했다. Codex 10턴 집계는 raw prompt provenance 미확인, 이전 OpenCode 10턴 표본은 무효이며 최신 clean OpenCode 짝은 3턴 한 번뿐이고 연결군 물량이 더 컸다. | OpenCode native bundle integration build, 사용자 Orca 실기, 하네스 확인 A/C 반복, 답 정확도·1/3/10턴 비용, 비문서 A/B, Claude 및 실제 marketplace 검증이 남았다. |
+| 6. 출시 판정 | `[ ]` | PR #10/#11이 main에 병합됐고, main의 테스트 workflow가 Ubuntu·macOS·Windows × Python 3.11·3.13에서 통과했다. 네이티브 preview는 모든 OS에서 빌드/패키징까지 성공했으나 OpenCode 전용 integration assertion 두 건으로 업로드에 실패했고, 두 문제는 현재 checkout에서 수정해 8개 OpenCode integration test와 전체 Python suite를 통과했다. Codex 10턴 집계는 raw prompt provenance 미확인, 이전 OpenCode 10턴 표본은 무효이며 최신 clean OpenCode 짝은 3턴 한 번뿐이고 연결군 물량이 더 컸다. | 수정된 OpenCode fixture가 포함된 원격 native build, 사용자 Orca 실기, 하네스 확인 A/C 반복, 답 정확도·1/3/10턴 비용, 비문서 A/B, Claude 및 실제 marketplace 검증이 남았다. |
 
 최신 main 전체 회귀 실행은 커밋 `9e79206f78ae38957a6f9b87cafee47608b8e992`, Actions run `46782346377`이며 Ubuntu·macOS·Windows × Python 3.11·3.13 6개 조합에서 모두 통과했다. 로컬 전체 suite는 379개 통과, 12개 환경 조건 skip이다. 이는 코드 회귀 결과이지 OpenCode native package build, 실제 사용자 동작, 전송량 또는 누적 토큰 절감을 통과했다는 뜻은 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py` 경로는 현재 기능 브랜치 트리에 존재하지 않아, 해당 수집 오류는 현재 브랜치의 테스트 범위에 포함되지 않는다.
 
@@ -849,11 +849,13 @@
 
 #### 발견된 문제와 상태
 
-- `[ ]` **OpenCode native bundle integration build가 막혀 있다.** PR #10 native build 시험에서 구형 integration test `tests/test_opencode_plugin.py::test_v2_registers_mcp_and_read_hook`가 이제 없어야 할 MCP server 등록을 기대해 실패했다. 별도 assertion은 비교 결과에 `Unchanged detail.`가 포함되지 않을 것을 기대했지만 실제로 포함돼 실패했다. 첫 번째는 plugin-only 코드와 맞지 않는 테스트를 수정해야 한다. 두 번째는 기대 근거 범위와 실제 bounded context 출력 중 어느 쪽이 맞는지 조사해야 하며, 수정 전에는 native bundle 검증을 통과로 표시하지 않는다.
+- `[~]` **OpenCode native bundle integration build가 재검증 대기 중이다.** PR #12의 native preview(run `46795865976`)는 macOS arm64, macOS Intel, Windows 모두 `build_whisper`, standalone executable build/smoke, first-run settings/model catalogue, plugin packaging, release archive 생성 단계를 통과했다. 각 OS에서 마지막 OpenCode integration suite만 실패해 artifact upload는 수행되지 않았다. 반복된 실패는 동일한 assertion 두 건이다. (1) MCP 등록을 기대하는 `test_v2_registers_mcp_and_read_hook`가 plugin-only 코드에서 `server` 미정의로 실패, (2) `test_inline_attachment_supplies_archived_evidence_before_first_model_call`는 요청이 focused compare와 whole-document summary를 동시에 요구하면서 `Unchanged detail.`이 없어야 한다고 해 실패했다.
+- 두 원인을 현재 checkout에서 수정했다. MCP 테스트를 `test_v2_registers_native_tools_without_mcp_and_read_hook`로 바꾸고 MCP API가 제공돼도 등록 호출이 0회이며 native tools는 등록되는지 검사한다. 비교 fixture는 전체 문서 요약 표현을 제거해 focused compare 기준과 일치시켰다. 이전 검증에서 발견된 MCP alias 등록 기대 및 `[L<n>]` line-label 변환을 요구하지 않던 stale assertion도 native plugin 계약과 현재 context 결과에 맞게 갱신했다.
+- 로컬 검증: built native executable 대신 임시 runtime-cache wrapper가 현재 checkout CLI를 호출하는 환경에서 OpenCode 전용 integration **8개 모두 통과**. 전체 `./.venv/bin/python -m unittest discover -s tests -q`도 **379 passed, 12 skipped**. 이는 수정한 두 테스트 경로의 재현 및 전체 코드 회귀 결과다. 실제 PyInstaller runtime을 포함한 원격 세 플랫폼 native build는 이 수정 이후 아직 재실행 전이므로 `[~]` 유지한다.
 - `[~]` PR #11의 native build workflow는 PR 병합이 완료되어 `refs/pull/11/merge`가 사라진 뒤 checkout을 시도해 시작 단계에서 실패했다. 이 실패는 빌드 코드 실패를 증명하지 않지만, PR #11 결과로 native build가 통과했다고 할 수도 없다.
 - `[~]` Windows test suite의 기존 실패는 PR #11 후속 수정 뒤 최신 main 전체 matrix에서 통과했다. Windows 실제 Codex/PowerShell 설치 UI 및 OpenCode 사용성 검증은 별도로 남는다.
 - `[~]` 사용자가 재설치했다는 사실은 확인됐으나 Orca 세션의 plugin load 로그와 답변 결과는 아직 없다. 새 패키지가 실제 로드됐는지, 일반 `hi`가 빠르게 응답하는지, 문서 질문에서 원본 보관/짧은 근거가 동작하는지, MCP 연결 로그가 사라졌는지를 확인해야 한다.
-- `[ ]` 수정 후 plugin-only OpenCode native bundle CI를 다시 실행해 native build, 패키지 조립, 준비/읽기 리다이렉션 단계를 완료한다. workflow를 다시 실행할 때는 PR 검증 완료 전에 병합해 임시 `refs/pull/<n>/merge` 참조가 없어지는 일을 피한다.
+- `[ ]` 수정 후 plugin-only OpenCode native bundle CI를 다시 실행해 macOS arm64/Intel 및 Windows native build, 패키지 조립, 준비/읽기 리다이렉션, artifact upload까지 완료한다. 이전 run에서 생성된 OS별 번들은 마지막 integration assertion 실패로 업로드되지 않았다.
 - `[ ]` 연결/미연결 동일 조건의 `hi` 및 문서 질문을 각 3회 이상 비교한다. 응답 지연, 정상 종료율, 첫 답변 정확도와 input/cache/output token을 함께 기록한다. 기존 측정은 구형 내부 MCP 경로의 기준선이므로 새 plugin-only 버전의 성능 결과로 재사용하지 않는다.
 - `[ ]` 토큰 절감 최종 게이트: OpenCode 1/3/10턴, Codex 후속 턴, 비문서 대화 overhead, Reader 합산 사용량을 같은 버전/모델/문서 조건으로 반복 측정하고 정답 품질을 함께 판정한다. 현재 전체 출시 판정은 `[ ]` 보류다.
 
