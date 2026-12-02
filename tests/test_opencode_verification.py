@@ -46,5 +46,9 @@ class HostVerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'AI-call count'):
             self.check([json.dumps(event)])
 
+    def test_non_object_log_events_are_rejected(self):
+        with self.assertRaisesRegex(ValueError,'Malformed host event'):
+            self.check(['[]'])
+
     def test_damaged_logs_are_rejected(self):
         with self.assertRaises(json.JSONDecodeError):self.check(['{"type":'])
