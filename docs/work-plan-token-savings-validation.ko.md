@@ -19,14 +19,14 @@
 
 | 계획 | 현재 상태 | 확인된 내용 | 남은 핵심 검증 |
 |---|---|---|---|
-| 1. 자동 실행 누락 지점 | `[~]` | Codex project hook과 OpenCode 실제 첨부/질문 경로가 각각 한 번 이상 실행됐다. 첨부 전용 Codex 경로 제한과 Codex marketplace manager 설치·신뢰는 미측정이다. | 같은 조건 3회 반복, 실제 사용자 플러그인 등록/신뢰 및 경로 없는 첨부 시험이 남았다. |
+| 1. 자동 실행 누락 지점 | `[~]` | Codex project hook과 OpenCode 자동 처리 코드가 있고, OpenCode의 숨은 MCP 자동 등록을 제거해 main에 병합했다. 사용자가 OpenCode 플러그인 재설치를 완료했다고 확인했다. | Orca에서 실제 새 플러그인 로드, MCP 연결 로그 부재, `hi`·첫 문서 질문의 성공을 아직 확인하지 않았다. Codex 첨부만 있는 경로 및 marketplace 설치·신뢰도 남았다. |
 | 2. 사용자 행동별 처리 | `[~]` | OpenCode에서 U2 비교, U3 후속, U4 요약, U5 새 대화 검색, U6 편집을 실제 모델로 실행했다. Codex에서 U1/U3/U5/U6 주요 경로를 실기했다. | Codex U2/U4, 호스트별 반복, 복잡 PDF/실사용 문서는 남았다. |
 | 3. 원문 최초 전달 시점 | `[~]` | OpenCode prompt hook 경계 테스트와 Codex 실제 UserPromptSubmit 근거 입력이 있다. | 실제 host 최종 request의 고정 안내·evidence 중복/토큰 경계를 완전히 관측하지 못했고, Codex 데스크톱 첨부는 미측정이다. |
 | 4. 원본 1회 보관·질문별 전송량 | `[~]` | clean OpenCode 3턴 짝에서 압축 전 연결군 input+cache가 17.3% 높았고, 같은 A 기준 최신 압축 코드 재시험은 13.2% 높았다. 둘 다 조건당 1회뿐이다. 이전 OpenCode Python-heredoc 비용표본은 사용자 메시지 오염으로 폐기한다. Codex 10턴 수치는 raw session export가 없어 prompt provenance를 재검증해야 한다. | host 고정 prompt/플러그인 설명/evidence/이력이 차지하는 양을 분리하고, 수정 코드의 반복 대조에서 답 품질을 유지하며 총 물량을 낮춰야 한다. |
 | 5. 모델·이미지 선택 | `[~]` | 이미지 `save-path`는 실제 CLI에서 AI 호출 0회, 원본 이미지 보존과 Markdown 경로 기록을 통과했다. | 실제 OpenCode/Codex 비전 미지원 모델 선택 UI, 별도 reader 합산 비용 및 정확도 시험은 남았다. |
-| 6. 출시 판정 | `[ ]` | 자동화 전체 suite와 호스트 실기 smoke test가 있다. Codex 10턴 집계는 raw prompt provenance 미확인, 이전 OpenCode 10턴 표본은 무효이며 최신 clean OpenCode 짝은 3턴 한 번뿐이고 연결군 물량이 더 컸다. | 하네스와 사용자 prompt가 확인된 A/C 반복, 답 정확도·1/3/10턴 비용, 비문서 A/B, 실제 marketplace 설치/신뢰, Claude/Windows 범위가 남았다. |
+| 6. 출시 판정 | `[ ]` | PR #10/#11이 main에 병합됐고, main의 테스트 workflow가 Ubuntu·macOS·Windows × Python 3.11·3.13에서 통과했다. Codex 10턴 집계는 raw prompt provenance 미확인, 이전 OpenCode 10턴 표본은 무효이며 최신 clean OpenCode 짝은 3턴 한 번뿐이고 연결군 물량이 더 컸다. | OpenCode native bundle integration build, 사용자 Orca 실기, 하네스 확인 A/C 반복, 답 정확도·1/3/10턴 비용, 비문서 A/B, Claude 및 실제 marketplace 검증이 남았다. |
 
-최신 확인된 전체 회귀 실행(커밋 `67ba9c44316cb15bd4530677db29462f817a5405`, Actions run `46387135248`)은 Ubuntu·macOS·Windows × Python 3.11·3.13 6개 조합에서 모두 통과했다. Ubuntu Python 3.11 기준 352개 테스트 실행, 11개 환경 조건 skip이며 `pip check`도 통과했다. 이는 구현 회귀 검사 결과이지 실제 사용성·전송량·누적 토큰 절감을 통과했다는 뜻은 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py` 경로는 현재 기능 브랜치 트리에 존재하지 않아, 해당 수집 오류는 현재 브랜치의 테스트 범위에 포함되지 않는다.
+최신 main 전체 회귀 실행은 커밋 `9e79206f78ae38957a6f9b87cafee47608b8e992`, Actions run `46782346377`이며 Ubuntu·macOS·Windows × Python 3.11·3.13 6개 조합에서 모두 통과했다. 로컬 전체 suite는 379개 통과, 12개 환경 조건 skip이다. 이는 코드 회귀 결과이지 OpenCode native package build, 실제 사용자 동작, 전송량 또는 누적 토큰 절감을 통과했다는 뜻은 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py` 경로는 현재 기능 브랜치 트리에 존재하지 않아, 해당 수집 오류는 현재 브랜치의 테스트 범위에 포함되지 않는다.
 
 ## 현재까지의 토큰 측정과 해석
 
@@ -388,11 +388,12 @@
 
 - `[~]` 모델 선택/동의 범위, 비전 미지원 fallback, save-path, 이미지 캐시 재사용·해시 변경 재분석, Reader payload 추정 테스트가 통과했다. 실제 UI와 reader+주 모델 청구량 합산 비교는 미측정이다.
 - `[ ]` Claude Code는 로그인 후 같은 사용 흐름을 시험한다. 로그인이 되지 않으면 출시 범위를 “미측정”으로 제한한다.
-- `[~]` installer·manifest·체크섬·번들 파일 선택은 fixture 회귀 테스트를 통과했다. 실제 PyInstaller/Bun 네이티브 빌드와 macOS arm64/x64·Windows x64용 에이전트 ZIP 9종 및 통합 ZIP 3종 조립도 기능 브랜치 CI에서 통과했다([run 46387697493](https://github.com/winter0123/tokensaver-docs/actions/runs/46387697493)). 다만 사용자 PC에 설치한 뒤 Codex/Claude Code/OpenCode가 플러그인을 등록·로드하고 새 세션에서 실제 질의를 수행하는 검증은 미실행이다.
+- `[~]` installer·manifest·체크섬·번들 파일 선택은 fixture 회귀 테스트를 통과했고, 이전 기능 브랜치 native build는 성공한 이력이 있다([run 46387697493](https://github.com/winter0123/tokensaver-docs/actions/runs/46387697493)). 이번 plugin-only 수정 후 PR #10의 native build는 실패했다. Windows 단계는 POSIX hook 테스트의 플랫폼 조건 오류였고 이를 PR #11로 고쳐 main 전체 테스트 matrix에서 Windows가 통과했다. macOS OpenCode integration 단계에는 아직 이전 MCP 서버를 기대하는 `test_v2_registers_mcp_and_read_hook`와 `compare.text`의 `Unchanged detail.` 미포함을 기대하는 assertion 실패가 남아 있다. PR #11의 native-build 재실행은 PR 병합으로 `refs/pull/11/merge`가 사라진 뒤 checkout을 시도해 빌드 단계에 도달하지 못했다. 최신 수정본의 네이티브 번들/에이전트 ZIP 생성은 아직 통과로 판정할 수 없다.
 
 ### 단계 E — 출시 게이트
 
-- `[x]` 전체 `tests` 회귀 suite와 패키징/manifest fixture 검증이 GitHub Actions Ubuntu·macOS·Windows × Python 3.11·3.13 6개 조합에서 통과했다. [Packaging source test](https://github.com/winter0123/tokensaver-docs/actions/runs/46356451532).
+- `[x]` 최신 main 전체 `tests` 회귀 suite가 GitHub Actions Ubuntu·macOS·Windows × Python 3.11·3.13 6개 조합에서 통과했다([run 46782346377](https://github.com/winter0123/tokensaver-docs/actions/runs/46782346377)). 이는 테스트 suite 통과이며 아래 native build/실사용 게이트 통과를 대신하지 않는다.
+- `[ ]` plugin-only 수정 후 OpenCode native bundle integration build를 재검증한다. MCP 서버 등록을 기대하는 옛 테스트를 native plugin-only 계약으로 고치고, `Unchanged detail.` assertion 실패의 기대 결과와 실제 bounded context 동작을 확인해야 한다.
 - `[ ]` 실제 호스트별 정답률, archive 생성률, 문서 재분석 호출, 비문서 개입, 1/3/10턴 누적 토큰을 함께 판정한다.
 - `[ ]` 최종 보고서에 조건별 반복 횟수, 중앙값/범위, 미측정 항목, 실패율, 지원 범위를 적는다.
 - `[ ]` Codex에서 후속 턴 누적 비용이 계속 증가한다면 원인이 설명되고 사용자 총 대화량이 줄었다는 반복 증거가 나오기 전까지 자동 최적화 출시를 보류한다.
@@ -829,11 +830,30 @@
 - `[x]` 대상 테스트 4개 통과: marketplace 활성화 시 runtime bootstrap 금지, plugin native tool 목록, 소스에서 `ctx.mcp` 등록 부재, MCP context 없는 native tool 실행.
 - `[x]` 전체 회귀 `./.venv/bin/python -m unittest discover -s tests -q`: **379 통과, 12 환경 조건 skip** (2026-12-02).
 - `[x]` `node --check plugins/opencode/index.js`, `git diff --check` 통과. OpenCode 소스에는 더 이상 `ctx.mcp` 호출이 없다.
-- `[~]` 이 수정은 현재 checkout/worktree에만 반영된 변경이며 아직 commit/push/release/전역 설치 업데이트가 아니다. 당시 사용자 전역 OpenCode plugin cache는 v0.5.7이었다. 따라서 사용자가 현재 설치한 패키지가 새 plugin-only 동작을 갖는다고 단정할 수 없다.
-- `[ ]` 수정된 패키지를 배포/업데이트한 뒤 사용자가 지정한 Orca OpenCode pane에서 plugin만 활성화해 `hi`, 첫 문서 질문, 문서 없는 일반 질문을 확인한다. plugin load log에 MCP discovery/`connected tools=11`이 없어야 하며 각각의 응답 시간과 성공 여부를 기록한다. 사용자의 현재 앱에서 실제 업데이트 적용은 이 기록 시점에 하지 않았다.
+- `[x]` 코드와 문서는 commit `328753b` / PR #10으로 main에 병합됐고, Windows 전용 POSIX test skip 수정은 commit `9870f1c` / PR #11로 후속 병합됐다. 사용자는 OpenCode 플러그인을 재설치했다고 확인했다. 기존 v0.5.7 cache 관찰은 수정 전 기준선이다.
+- `[~]` 사용자의 재설치 완료는 사용자 확인으로 기록한다. Orca OpenCode pane에서 실제로 새 패키지가 로드됐는지, 로그에 내부 MCP discovery/`connected tools=11`이 없어졌는지, `hi`와 첫 문서 질문이 응답하는지는 아직 세션 증거나 로그를 받지 않아 미검증이다.
 - `[ ]` 같은 model/provider, OpenCode 버전, plugin/tool schema로 plugin off/on 각 3회 이상 반복해 p50/range와 input/cache/output usage를 기록한다. 비문서 `hi`에서 나타난 native tool 고정 토큰 비용도 별도 표기한다. 첫 문서 및 후속 문서 질문은 정확도와 저장/재사용을 함께 평가한다.
 
 #### 판단
 
-이전 사용 설명은 플러그인 연결만으로 쓸 수 있다는 인상을 주면서 내부에서 MCP를 자동 올리는 동작을 감추고 있었다. 이를 제거하는 코드 수정과 자동 회귀는 끝났다. 현재 설치본에서의 체감 개선, 응답 없음 완전 해소, 토큰 절감 효과는 업데이트된 패키지의 Orca 실기와 반복 A/C 비용 측정이 끝날 때까지 **미검증**이며, 전체 출시 판정도 계속 보류한다.
+이전 사용 설명은 플러그인 연결만으로 쓸 수 있다는 인상을 주면서 내부에서 MCP를 자동 올리는 동작을 감추고 있었다. 이를 제거하는 코드 수정은 main에 병합됐고, 사용자는 플러그인을 재설치했다. main의 전체 Python 테스트 matrix도 통과했다. 다만 최신 plugin-only 코드가 포함된 native bundle build는 통과하지 못했고, OpenCode integration fixture 일부가 MCP 동작을 여전히 기대한다. 사용자 Orca 실기, 응답 없음 완전 해소, 토큰 절감 효과는 아직 **미검증**이며 전체 출시 판정은 계속 보류한다.
+
+### 2026-12-02 — main 병합·재설치 반영 및 남은 검증 갱신
+
+#### 완료한 항목
+
+- `[x]` OpenCode 내부 MCP 자동 등록 제거 및 plugin-only native tool 경로를 main에 병합했다: PR #10, merge commit `8d434a2df44b748b0d1500ea72d0367927ef9b90`.
+- `[x]` Windows에서 POSIX 전용 `.sh` hook 검사를 돌려 실패하던 CI test를 Windows에서 skip하도록 수정해 main에 병합했다: PR #11, merge commit `9e79206f78ae38957a6f9b87cafee47608b8e992`.
+- `[x]` 사용자는 OpenCode 플러그인을 새로 설치했다고 보고했다. 이는 설치 완료 사실이며 실제 런타임 동작 확인과 구분한다.
+- `[x]` 최신 main tests workflow `46782346377`에서 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합이 모두 통과했다. 로컬 전체 suite는 379 passed, 12 skipped였다.
+
+#### 발견된 문제와 상태
+
+- `[ ]` **OpenCode native bundle integration build가 막혀 있다.** PR #10 native build 시험에서 구형 integration test `tests/test_opencode_plugin.py::test_v2_registers_mcp_and_read_hook`가 이제 없어야 할 MCP server 등록을 기대해 실패했다. 별도 assertion은 비교 결과에 `Unchanged detail.`가 포함되지 않을 것을 기대했지만 실제로 포함돼 실패했다. 첫 번째는 plugin-only 코드와 맞지 않는 테스트를 수정해야 한다. 두 번째는 기대 근거 범위와 실제 bounded context 출력 중 어느 쪽이 맞는지 조사해야 하며, 수정 전에는 native bundle 검증을 통과로 표시하지 않는다.
+- `[~]` PR #11의 native build workflow는 PR 병합이 완료되어 `refs/pull/11/merge`가 사라진 뒤 checkout을 시도해 시작 단계에서 실패했다. 이 실패는 빌드 코드 실패를 증명하지 않지만, PR #11 결과로 native build가 통과했다고 할 수도 없다.
+- `[~]` Windows test suite의 기존 실패는 PR #11 후속 수정 뒤 최신 main 전체 matrix에서 통과했다. Windows 실제 Codex/PowerShell 설치 UI 및 OpenCode 사용성 검증은 별도로 남는다.
+- `[~]` 사용자가 재설치했다는 사실은 확인됐으나 Orca 세션의 plugin load 로그와 답변 결과는 아직 없다. 새 패키지가 실제 로드됐는지, 일반 `hi`가 빠르게 응답하는지, 문서 질문에서 원본 보관/짧은 근거가 동작하는지, MCP 연결 로그가 사라졌는지를 확인해야 한다.
+- `[ ]` 수정 후 plugin-only OpenCode native bundle CI를 다시 실행해 native build, 패키지 조립, 준비/읽기 리다이렉션 단계를 완료한다. workflow를 다시 실행할 때는 PR 검증 완료 전에 병합해 임시 `refs/pull/<n>/merge` 참조가 없어지는 일을 피한다.
+- `[ ]` 연결/미연결 동일 조건의 `hi` 및 문서 질문을 각 3회 이상 비교한다. 응답 지연, 정상 종료율, 첫 답변 정확도와 input/cache/output token을 함께 기록한다. 기존 측정은 구형 내부 MCP 경로의 기준선이므로 새 plugin-only 버전의 성능 결과로 재사용하지 않는다.
+- `[ ]` 토큰 절감 최종 게이트: OpenCode 1/3/10턴, Codex 후속 턴, 비문서 대화 overhead, Reader 합산 사용량을 같은 버전/모델/문서 조건으로 반복 측정하고 정답 품질을 함께 판정한다. 현재 전체 출시 판정은 `[ ]` 보류다.
 

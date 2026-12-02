@@ -39,4 +39,4 @@ Existing `tokensaver-docs-marketplace` registrations are **not migrated or delet
 
 ## Review and validation
 
-Marketplace/plugin configuration is prepared on feature branches. The two PRs must be merged in dependency order before `main` resolves the new packages. Real macOS/Windows Codex, Claude Code, and OpenCode installs and first-run downloads remain to be verified; do not advertise production one-click support before these tests pass.
+The OpenCode plugin-only package is merged to `main` (PRs #10 and #11). Real macOS/Windows Codex, Claude Code, and OpenCode installs and first-run downloads still need host-level verification; do not advertise production one-click support before those tests pass.
