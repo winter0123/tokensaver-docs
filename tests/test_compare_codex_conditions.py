@@ -176,6 +176,24 @@ class CodexConditionComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "summary must match every session"):
             build_comparison(reports)
 
+    def test_rejects_non_object_session_records_cleanly(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["B"]["runs"][0] = "not-a-session-object"
+        with self.assertRaisesRegex(ValueError, "session record is malformed"):
+            build_comparison(reports)
+
+    def test_rejects_non_string_usage_field_entries_cleanly(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["C"]["runs"][0]["usage_fields_seen"] = [["total_tokens"], "input_tokens"]
+        with self.assertRaisesRegex(ValueError, "required token counters"):
+            build_comparison(reports)
+
+    def test_rejects_boolean_usage_event_counts(self):
+        reports = {c: make_report(c, 1000) for c in "ABCD"}
+        reports["D"]["runs"][0]["turns"][0]["usage_events"] = True
+        with self.assertRaisesRegex(ValueError, "no valid usage data"):
+            build_comparison(reports)
+
     def test_rejects_boolean_required_token_medians(self):
         reports = {c: make_report(c, 1000) for c in "ABCD"}
         reports["B"]["summary"]["input_tokens"]["median"] = True
