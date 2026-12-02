@@ -61,27 +61,38 @@ def validate_report(report, condition, expected_turns):
         raise ValueError(f"Condition {condition}: report is incomplete.")
     if report.get("errors") or report.get("invalid_run_count"):
         raise ValueError(f"Condition {condition}: invalid rollout files are present.")
-    if report.get("run_count") != len(runs) or summary.get("eligible_run_count") != len(runs):
+    run_count = report.get("run_count")
+    eligible_count = summary.get("eligible_run_count")
+    submitted_count = report.get("submitted_run_count")
+    if (not isinstance(run_count, int) or isinstance(run_count, bool)
+            or not isinstance(eligible_count, int) or isinstance(eligible_count, bool)
+            or not isinstance(submitted_count, int) or isinstance(submitted_count, bool)
+            or run_count != len(runs) or eligible_count != len(runs)):
         raise ValueError(f"Condition {condition}: report session counts are inconsistent.")
-    if (not summary.get("minimum_independent_runs_met")
-            or summary.get("eligible_run_count", 0) < 3
+    if (summary.get("minimum_independent_runs_met") is not True
+            or eligible_count < 3
             or len(runs) < 3
-            or report.get("run_count") != report.get("submitted_run_count")):
+            or run_count != submitted_count):
         raise ValueError(f"Condition {condition}: at least three eligible sessions are required.")
 
     session_keys = []
     model_sets = set()
     cli_versions = set()
     for run in runs:
-        if (not run.get("evaluable") or not run.get("independent_session_verified")
-                or run.get("process_exit_code") != 0):
+        if not isinstance(run, dict):
+            raise ValueError(f"Condition {condition}: a session record is malformed.")
+        exit_code = run.get("process_exit_code")
+        if (run.get("evaluable") is not True or run.get("independent_session_verified") is not True
+                or not isinstance(exit_code, int) or isinstance(exit_code, bool) or exit_code != 0):
             raise ValueError(f"Condition {condition}: an ineligible session is present.")
         key = run.get("session_key")
         if not isinstance(key, str) or not key:
             raise ValueError(f"Condition {condition}: a session key is missing.")
         session_keys.append(key)
         usage_fields = run.get("usage_fields_seen")
-        if not isinstance(usage_fields, list) or not {"total_tokens", "input_tokens"} <= set(usage_fields):
+        if (not isinstance(usage_fields, list)
+                or any(not isinstance(field, str) for field in usage_fields)
+                or not {"total_tokens", "input_tokens"} <= set(usage_fields)):
             raise ValueError(f"Condition {condition}: required token counters are missing.")
         models = run.get("models")
         if (not isinstance(models, list) or len(models) != 1
@@ -102,11 +113,14 @@ def validate_report(report, condition, expected_turns):
             if not valid_token_count(run_totals.get(metric)):
                 raise ValueError(f"Condition {condition}: session {metric} is invalid.")
         for turn_index, turn in enumerate(turns, 1):
-            if not isinstance(turn, dict) or not turn.get("usage_events"):
-                raise ValueError(f"Condition {condition}: turn {turn_index} has no usage data.")
+            usage_events = turn.get("usage_events") if isinstance(turn, dict) else None
+            if (not isinstance(usage_events, int) or isinstance(usage_events, bool)
+                    or usage_events < 1):
+                raise ValueError(f"Condition {condition}: turn {turn_index} has no valid usage data.")
             turn_fields = turn.get("usage_fields_seen")
             usage = turn.get("usage")
             if (not isinstance(turn_fields, list)
+                    or any(not isinstance(field, str) for field in turn_fields)
                     or not {"total_tokens", "input_tokens"} <= set(turn_fields)
                     or not isinstance(usage, dict)
                     or any(not valid_token_count(usage.get(metric))
