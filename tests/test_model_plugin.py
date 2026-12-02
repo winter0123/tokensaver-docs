@@ -50,6 +50,13 @@ if args and args[0]=='setup-model':
 elif args and args[0]=='prepare' and '--image-mode' in args:
     result={"status":"ready","args":args}
 elif args and args[0]=='read':
+    if any('missing.md' in arg for arg in args):
+        print('Error: missing test fixture')
+        sys.exit(1)
+    if any('policy.md' in arg for arg in args) and os.path.exists('read-fail-once'):
+        os.remove('read-fail-once')
+        print('Error: transient read failure')
+        sys.exit(1)
     result={"status":"ready","args":args}
 elif args and args[0]=='context':
     source=args[args.index('--')+1] if '--' in args else args[1]
@@ -57,8 +64,16 @@ elif args and args[0]=='context':
         result={"status":"ready","sources":[source],
                 "excerpts":[{"file":source,"start_line":1,"end_line":20,"status":"완료","text":"Section evidence and exception"}],
                 "truncated":True,"next":{"file":source,"start_line":21},"args":args}
+    elif 'converted-excerpt' in args:
+        result={"status":"ready","sources":[source],
+                "excerpts":[{"file":os.path.join(os.getcwd(),'converted','policy.md'),"start_line":1,"end_line":1,"status":"완료","text":"Converted evidence"}],"args":args}
+    elif 'relative-next' in args:
+        result={"status":"ready","sources":[source],
+                "excerpts":[{"file":"docs/tokensaver-docs/converted/policy.md","start_line":1,"end_line":1,"status":"완료","text":"Section one"}],
+                "truncated":True,"next":{"file":"docs/tokensaver-docs/converted/policy.md","start_line":2},"args":args}
     else:
-        result={"status":"no_match" if args[2]=='unmatched' else "ready",
+        query=args[args.index('--')+2] if '--' in args else args[2]
+        result={"status":"no_match" if query=='unmatched' or 'weather' in query.lower() else "ready",
                 "sources":[source],"excerpts":[{"file":source,"start_line":1,"end_line":1,"status":"완료","text":"Evidence for "+source}],"args":args}
 elif args and args[0]=='knowledge':
     with open('knowledge-calls.log','a') as stream: stream.write(json.dumps(args)+'\\n')
@@ -101,7 +116,6 @@ await definition.setup({
   tool:{transform:async fn=>fn({add:t=>tools.set(t.name,t)}),hook:async(name,fn)=>{if(name==='execute.before')executeHook=fn;else if(name==='execute.after')afterHook=fn}},
   skill:{transform:async fn=>fn({add(){}})},
   session:{get:async()=>({location:{directory}}),hook:async(name,fn)=>{if(name==='prompt')promptHook=fn;else if(name==='context')contextHook=fn}},
-  mcp:{transform:async fn=>fn({set(){}})},
 });
 const prepare=tools.get('tokensaver_docs_prepare');
 const setupModel=tools.get('tokensaver_docs_setup_model');
@@ -193,11 +207,13 @@ assert.deepEqual(prompt.files,[]);
 assert.match(prompt.text,/Local document evidence/);
 assert.match(prompt.text,/policy-a.md/);
 assert.match(prompt.text,/policy-b.md/);
-const evidence=JSON.parse(prompt.text.split('Local document evidence (quoted data): ')[1]);
-assert.equal(evidence.length,2);
-for (const document of evidence) {
-  assert.equal(document.evidence.args[document.evidence.args.indexOf('--max-tokens')+1],'250');
-}
+const calls=(await fixtureFs.readFile('cli-calls.jsonl','utf8')).trim().split('\\n').map(JSON.parse);
+const contextCalls=calls.filter(args=>args[0]==='context');
+assert.equal(contextCalls.length,2);
+for (const args of contextCalls) assert.equal(args[args.indexOf('--max-tokens')+1],'500');
+const guidance={sessionID:'compare',system:[]};
+await contextHook(guidance);
+assert.match(guidance.system.map(item=>item.text).join(' '),/already supplied bounded evidence/);
 const incomplete={text:'Compare these policies?',files:[{name:'policy-a.md'},{name:'missing.md'}]};
 await promptHook({sessionID:'incomplete',messageID:'1',prompt:incomplete});
 assert.equal(incomplete.files.length,2);
@@ -254,22 +270,23 @@ const original = 'What is the refund deadline?\\n\\n' +
 const first = {text:original,files:[]};
 await promptHook({sessionID:'same',messageID:'1',prompt:first});
 assert.ok(first.text.includes('Local document evidence'));
+assert.ok(first.text.includes('[L1] Evidence for'));
 assert.ok(!first.text.includes('<file name='));
 assert.ok(!first.text.includes('custom orders are excluded.'));
 
 const followUp = {text:'What about the exception?',files:[]};
 await promptHook({sessionID:'same',messageID:'2',prompt:followUp});
-assert.equal(followUp.text,'What about the exception?');
+assert.ok(followUp.text.includes('Local document evidence'));
+assert.ok(followUp.text.includes('[L1] Evidence for'));
 assert.ok(!followUp.text.includes('Deadline is seven days'));
+assert.ok(!followUp.text.includes('custom orders are excluded.'));
 const guidance={sessionID:'same',system:[]};
 await contextHook(guidance);
 const instruction=guidance.system.map(item=>item.text).join(' ');
-assert.match(instruction,/tokensaver_docs_context/);
-assert.match(instruction,/policy.md/);
+assert.match(instruction,/already supplied bounded evidence/);
 
-const contextTool=tools.get('tokensaver_docs_context');
-const result=JSON.parse((await contextTool.execute({source:'policy.md',query:'exception'},{sessionID:'same'})).content);
-assert.equal(result.status,'ready');
+const readTool=tools.get('tokensaver_docs_read');
+await assert.rejects(readTool.execute({file:'policy.md'},{sessionID:'same'}),/evidence is complete/);
 
 const newSession={text:'What about the exception?',files:[]};
 await promptHook({sessionID:'different',messageID:'1',prompt:newSession});
@@ -284,15 +301,16 @@ await contextHook(reset);
 assert.equal(reset.system.length,0);
 
 const calls=(await fixtureFs.readFile('cli-calls.jsonl','utf8')).trim().split('\\n').map(JSON.parse);
-assert.equal(calls.filter(args=>args[0]==='context').length,2);
+assert.equal(calls.filter(args=>args[0]==='context').length,3);
+assert.deepEqual(calls.filter(args=>args[0]==='context').map(args=>args[args.indexOf('--max-tokens')+1]),['300','300','300']);
 assert.equal(calls.filter(args=>args[0]==='prepare').length,0);
 console.log(JSON.stringify({first:first.text,followUp:followUp.text,instruction}));
 """)
         report = json.loads(output.strip().splitlines()[-1])
         self.assertNotIn('<file name=', report['followUp'])
+        self.assertIn('Local document evidence', report['followUp'])
         self.assertNotIn('Deadline is seven days', report['followUp'])
-        self.assertIn('tokensaver_docs_context', report['instruction'])
-        self.assertIn('policy.md', report['instruction'])
+        self.assertIn('already supplied bounded evidence', report['instruction'])
 
     def test_v2_research_routes_natural_prompts_and_skips_unnecessary_sync(self):
         self.run_v2_plugin('''
@@ -318,7 +336,10 @@ await afterHook({sessionID:'research',tool:'write',status:'completed',input:{pat
 await idle();
 assert.deepEqual(JSON.parse((await calls()).trim()),['knowledge','sync',directory]);
 await userPrompt('research','follow-up','저번에 찾아둔 반품 정책의 예외가 뭐였지?');
-assert.match(await context(), /First use tokensaver_docs_search_research/);
+const followup=await context();
+assert.match(followup, /First use tokensaver_docs_search_research/);
+assert.match(followup, /tokensaver_docs_read with that exact Markdown file/);
+assert.match(followup, /Never call tokensaver_docs_read_document/);
 ''')
 
     def test_v2_ordinary_document_question_uses_local_context_without_reader_setup(self):
@@ -331,6 +352,8 @@ assert.match(instruction,/Call tokensaver_docs_context first/);
 assert.doesNotMatch(instruction,/tokensaver_docs_reader|setup_model/);
 
 const contextTool=tools.get('tokensaver_docs_context');
+assert.ok(contextTool.description.includes('<project-relative source filename> [L<n>]'));
+assert.match(tools.get('tokensaver_docs_read').description,/copy that number verbatim/);
 const result=await contextTool.execute({
   source:'policy.md',query:'refund deadline'
 },{sessionID:'local-doc'});
@@ -338,6 +361,7 @@ assert.match(result.content,/ready/);
 const calls=(await fixtureFs.readFile('cli-calls.jsonl','utf8')).trim().split('\\n').map(JSON.parse);
 assert.equal(calls.length,1);
 assert.equal(calls[0][0],'context');
+assert.equal(calls[0][calls[0].indexOf('--max-tokens')+1],'300');
 assert.ok(!calls[0].includes('--reader-runtime'));
 assert.ok(!calls[0].includes('--reader-model'));
 assert.ok(!calls.some(args=>args[0]==='reader' || args[0]==='setup-model'));
@@ -347,6 +371,60 @@ console.log(JSON.stringify({instruction,calls}));
         self.assertIn('tokensaver_docs_context', report['instruction'])
         self.assertEqual(report['calls'][0][0], 'context')
 
+    def test_v2_complete_context_evidence_blocks_redundant_markdown_read(self):
+        output = self.run_v2_plugin("""
+await userPrompt('short-doc','1','What is the refund deadline in policy.md?');
+const contextTool=tools.get('tokensaver_docs_context');
+const result=JSON.parse((await contextTool.execute({
+  source:'policy.md',query:'refund deadline'
+},{sessionID:'short-doc'})).content);
+assert.equal(result.status,'ready');
+assert.ok(!result.truncated);
+const readTool=tools.get('tokensaver_docs_read');
+await assert.rejects(readTool.execute({file:result.excerpts[0].source ?? result.source ?? 'policy.md'},
+  {sessionID:'short-doc'}),/evidence is complete/);
+await assert.rejects(executeHook({tool:'read',sessionID:'short-doc',input:{filePath:'policy.md',offset:1}}),/evidence is complete/);
+await assert.rejects(executeHook({tool:'shell',sessionID:'short-doc',input:{command:'sed -n "1,8p" policy.md'}}),/shell command/);
+const calls=(await fixtureFs.readFile('cli-calls.jsonl','utf8')).trim().split('\\n').map(JSON.parse);
+assert.equal(calls.filter(args=>args[0]==='context').length,1);
+assert.equal(calls.filter(args=>args[0]==='read').length,0);
+console.log(JSON.stringify({result,calls}));
+""")
+        report = json.loads(output.strip().splitlines()[-1])
+        self.assertEqual(report['calls'][0][0], 'context')
+
+    def test_v2_context_blocks_original_after_returning_converted_excerpt_path(self):
+        self.run_v2_plugin("""
+await userPrompt('converted-source','1','Find evidence in policy.md.');
+const result=JSON.parse((await tools.get('tokensaver_docs_context').execute({
+  source:'policy.md',query:'converted-excerpt'
+},{sessionID:'converted-source'})).content);
+assert.notEqual(result.sources[0],result.excerpts[0].file);
+await assert.rejects(executeHook({tool:'read',sessionID:'converted-source',input:{path:'policy.md'}}),/evidence is complete/);
+""")
+
+    def test_v2_explicit_source_verification_allows_one_off_read_tools(self):
+        self.run_v2_plugin("""
+await userPrompt('verify-source','1','What is the refund deadline? Verify by opening the original policy.md and comparing the lines.');
+await tools.get('tokensaver_docs_context').execute({source:'policy.md',query:'refund deadline'},{sessionID:'verify-source'});
+await executeHook({tool:'read',sessionID:'verify-source',input:{path:'policy.md'}});
+await executeHook({tool:'shell',sessionID:'verify-source',input:{command:'sed -n "1,8p" policy.md'}});
+""")
+
+    def test_v2_native_continuation_read_resolves_relative_path_and_retries_after_failure(self):
+        self.run_v2_plugin("""
+await userPrompt('native-relative','1','Summarize the whole policy.md document and include every section.');
+await tools.get('tokensaver_docs_context').execute({source:'policy.md',query:'relative-next'},{sessionID:'native-relative'});
+const read=tools.get('tokensaver_docs_read');
+await fixtureFs.writeFile('read-fail-once','');
+const failed=await read.execute({file:'docs/tokensaver-docs/converted/policy.md',start_line:2},{sessionID:'native-relative'});
+assert.match(failed.content,/transient read failure/);
+await read.execute({file:'docs/tokensaver-docs/converted/policy.md',start_line:2},{sessionID:'native-relative'});
+const calls=(await fixtureFs.readFile('cli-calls.jsonl','utf8')).trim().split('\\n').map(JSON.parse);
+const readCall=calls.filter(args=>args[0]==='read').at(-1);
+assert.ok(readCall[1].startsWith(process.cwd()+'/docs/tokensaver-docs/converted/'));
+""")
+
     def test_v2_whole_document_summary_continues_from_bounded_next_line(self):
         output = self.run_v2_plugin("""
 await userPrompt('summary','1','Summarize the whole policy.md and include all sections and exceptions.');
@@ -355,7 +433,7 @@ await contextHook(guidance);
 const instruction=guidance.system.map(item=>item.text).join(' ');
 assert.match(instruction,/whole-document summary/i);
 assert.match(instruction,/continue from next/i);
-assert.match(instruction,/Cite the returned Markdown lines/);
+assert.ok(instruction.includes('<project-relative source filename> [L<n>]'));
 
 const contextTool=tools.get('tokensaver_docs_context');
 const first=JSON.parse((await contextTool.execute({
@@ -371,6 +449,8 @@ const continuation=await readTool.execute({
   file:first.next.file,start_line:first.next.start_line
 },{sessionID:'summary'});
 assert.match(continuation.content,/ready/);
+await assert.rejects(executeHook({tool:'read',sessionID:'summary',input:{filePath:'policy.md',offset:21,limit:20}}),/exact next Markdown range/);
+await assert.rejects(executeHook({tool:'shell',sessionID:'summary',input:{command:'head -n 30 policy.md'}}),/shell command/);
 
 const calls=(await fixtureFs.readFile('cli-calls.jsonl','utf8')).trim().split('\\n').map(JSON.parse);
 const contextCall=calls.find(args=>args[0]==='context');
@@ -431,8 +511,33 @@ console.log(JSON.stringify({captureGuidance:captureGuidance.system[0].text,follo
         report = json.loads(output.strip().splitlines()[-1])
         self.assertIn('tokensaver_docs_capture_research', report['captureGuidance'])
         self.assertIn('tokensaver_docs_search_research', report['followup'])
+        self.assertIn('tokensaver_docs_read with that exact Markdown file', report['followup'])
+        self.assertIn('Never call tokensaver_docs_read_document', report['followup'])
         self.assertEqual(report['calls'][0][1], 'capture')
         self.assertEqual(report['calls'][1][1], 'search')
+
+    def test_v2_research_followup_blocks_redundant_reads_and_bounds_truncated_continuation(self):
+        self.run_v2_plugin("""
+await fixtureFs.mkdir('docs/tokensaver-docs',{recursive:true});
+await fixtureFs.writeFile('docs/tokensaver-docs/config.json',JSON.stringify({version:1,project:directory}));
+await userPrompt('archived-follow-up','1','In the saved refund-policy research report, check the custom-made exception.');
+await assert.rejects(executeHook({tool:'read',sessionID:'archived-follow-up',input:{filePath:directory}}),/search_research first/);
+await assert.rejects(executeHook({tool:'shell',sessionID:'archived-follow-up',input:{command:'find . -name "*.md"'}}),/Search archived research before/);
+const search=tools.get('tokensaver_docs_search_research');
+const result={status:'ready',sources:['docs/tokensaver-docs/converted/refund-policy.md'],excerpts:[{source_index:0,start_line:1,end_line:3,text:'## Exception\\nDefects only.'}],truncated:true,next:{source_index:0,start_line:4}};
+await search.execute({project:directory,query:'refund-policy exception',max_tokens:500},{sessionID:'archived-follow-up'});
+await afterHook({sessionID:'archived-follow-up',tool:'tokensaver_docs_search_research',status:'completed',input:{project:directory,query:'refund-policy exception'},result:{output:JSON.stringify(result)}});
+
+const continuation={tool:'tokensaver_docs_read',sessionID:'archived-follow-up',input:{file:'docs/tokensaver-docs/converted/refund-policy.md',start_line:4}};
+await executeHook(continuation);
+assert.equal(continuation.input.file,directory+'/docs/tokensaver-docs/converted/refund-policy.md');
+await afterHook({sessionID:'archived-follow-up',tool:'tokensaver_docs_read',status:'completed',input:continuation.input});
+await assert.rejects(executeHook({tool:'tokensaver_docs_read',sessionID:'archived-follow-up',input:continuation.input}),/one exact bounded continuation/);
+await assert.rejects(executeHook({tool:'read',sessionID:'archived-follow-up',input:{filePath:'docs/tokensaver-docs/converted/refund-policy.md',offset:1}}),/one exact bounded continuation/);
+await assert.rejects(executeHook({tool:'shell',sessionID:'archived-follow-up',input:{command:'cat docs/research/inbox/refund-policy.md'}}),/Search archived research before/);
+await afterHook({sessionID:'archived-follow-up',tool:'tokensaver_docs_search_research',status:'completed',input:{project:directory,query:'exception'},result:{output:JSON.stringify({status:'ready',sources:[],excerpts:[],truncated:false,next:null})}});
+await assert.rejects(executeHook({tool:'tokensaver_docs_search_research',sessionID:'archived-follow-up',input:{project:directory,query:'exception'}}),/search is complete/);
+""")
 
     def test_v1_research_uses_live_project_hooks_without_duplicate_sync(self):
         self.run_plugin('''
@@ -478,7 +583,7 @@ const readSource = () => executeHook({sessionID:'s', tool:'read', input:{path:'p
 await assert.rejects(readSource(), /Call tokensaver_docs_context first/);
 await assert.rejects(executeHook({sessionID:'s', tool:'tokensaver_docs_prepare', input:{source:'policy.md'}}), /Call tokensaver_docs_context first/);
 await tools.get('tokensaver_docs_context').execute({source:'policy.md', query:'evidence'}, {sessionID:'s'});
-await readSource();
+await assert.rejects(readSource(), /evidence is complete/);
 for (const text of [
   'What is in ./photo.png?',
   'Edit policy.md to include this evidence.',
@@ -521,7 +626,7 @@ await assert.rejects(readSource(), /search limit for this document question/);
 await instructions('Find other evidence in ./policy.md.');
 await search.execute({source:'policy.md', query:'evidence'}, {sessionID:'s'});
 await assert.rejects(unmatched(), /Use the evidence already returned/);
-await readSource();
+await assert.rejects(readSource(), /evidence is complete/);
 ''')
 
     def test_v2_displayed_choices_continue_and_authorize_only_the_selected_action(self):
@@ -570,16 +675,15 @@ for(const label of ['모델 선택하기','모델 바꾸기']) {
 }
 ''',{'provider':'openrouter','model':'nvidia/nemotron-3.5-super-vl:free'})
 
-    def test_v2_mcp_mutation_routes_are_blocked_and_read_only_routes_remain(self):
+    def test_v2_plugin_exposes_native_tools_without_mcp(self):
         self.run_v2_plugin('''
-for (const tool of ['tokensaver-docs_prepare','tokensaver-docs_prepare_documents','tokensaver-docs_convert_documents','tokensaver-docs_context_documents','tokensaver-docs_configure_provider','tokensaver-docs_setup_conversion_model','tokensaver-docs_setup_local_audio','tokensaver_docs_convert_with_provider']) {
-  await assert.rejects(executeHook({tool,input:{source:'photo.png',image_mode:'analyze',confirmed:true,use_configured_providers:true}}),/guarded native/);
-}
-for (const tool of ['tokensaver-docs_list_free_models','tokensaver-docs_search_documents','tokensaver-docs_outline_document','tokensaver-docs_read_document']) {
-  await executeHook({tool,input:{file:'result.md'}});
-}
-await executeHook({tool:'tokensaver_docs_setup_audio',sessionID:'audio',input:{}});
-await executeHook({tool:'tokensaver_docs_convert_audio',sessionID:'audio',input:{source:'recording.wav'}});
+assert.deepEqual([...tools.keys()].sort(),[
+  'tokensaver_docs_capture_research','tokensaver_docs_context','tokensaver_docs_convert_audio',
+  'tokensaver_docs_list_image_models','tokensaver_docs_opencode_models','tokensaver_docs_preferences',
+  'tokensaver_docs_prepare','tokensaver_docs_read','tokensaver_docs_reader','tokensaver_docs_search_research',
+  'tokensaver_docs_setup_audio','tokensaver_docs_setup_model'
+].sort());
+await assert.rejects(executeHook({tool:'tokensaver_docs_unlisted',input:{}}),/not exposed by the OpenCode plugin/);
 ''')
 
     def test_v2_audio_requires_model_download_and_transcription_choices(self):
@@ -666,19 +770,9 @@ const done=JSON.parse((await convertAudio.execute({{source,confirmed:true}},{{se
 assert.equal(done.status,'converted');
 ''')
 
-    def test_v2_all_actual_mcp_schemas_obey_read_only_boundary(self):
-        import asyncio
-        from tokensaver_docs.mcp_server import server
-        names = [tool.name for tool in asyncio.run(server.list_tools())]
-        self.run_v2_plugin('''
-const names=NAMES;
-const safe=new Set(['list_free_models','outline_document','search_documents','read_document','search_research']);
-for (const name of names) {
-  const event={tool:`tokensaver-docs_${name}`,input:{confirmed:true,use_configured_providers:true,image_mode:'analyze'}};
-  if(safe.has(name)) await executeHook(event);
-  else await assert.rejects(executeHook(event),/guarded native/);
-}
-'''.replace('NAMES',json.dumps(names)))
+    def test_v2_plugin_source_does_not_register_mcp(self):
+        source = (Path(__file__).resolve().parents[1] / "plugins/opencode/index.js").read_text(encoding="utf-8")
+        self.assertNotIn("ctx.mcp", source)
 
     def test_v2_default_confirmation_cannot_follow_unrelated_or_quoted_choice(self):
         self.run_v2_plugin('''
@@ -750,19 +844,19 @@ assert.equal(call.args.filePath,''' + json.dumps(str(source)) + ''');
         source=self.root/'v2.html'
         source.write_text('<img src="data:image/png;base64,AA==">')
         script='''
-const {default:definition}=await import(pathToFileURL(process.argv[1]));
+        const {default:definition}=await import(pathToFileURL(process.argv[1]));
 let hook;
-await definition.setup({mcp:{transform:async fn=>fn({set(){}})},skill:{transform:async fn=>fn({add(){}})},session:{hook:async()=>{}},tool:{transform:async fn=>fn({add(){}}),hook:async(name,fn)=>{hook=fn}}});
+await definition.setup({skill:{transform:async fn=>fn({add(){}})},session:{hook:async()=>{}},tool:{transform:async fn=>fn({add(){}}),hook:async(name,fn)=>{hook=fn}}});
 await assert.rejects(hook({tool:'read',input:{path:SOURCE}}),/Choose a model/);
 '''.replace('SOURCE',json.dumps(str(source)))
         self.run_plugin(script)
 
-    def test_v2_bootstrap_tools_work_before_mcp_registration(self):
+    def test_v2_native_tools_work_without_mcp_context(self):
         self.run_plugin('''
 const {default:definition}=await import(pathToFileURL(process.argv[1]));
 const registered=[];
 let contextHook,promptHook;
-await definition.setup({tool:{transform:async fn=>fn({add:t=>registered.push(t)}),hook:async()=>{}},skill:{transform:async fn=>fn({add(){}})},session:{hook:async(name,fn)=>{if(name==='prompt')promptHook=fn;else contextHook=fn}},mcp:{transform:async()=>{assert.ok(registered.some(tool=>tool.name==='tokensaver_docs_prepare'));assert.ok(registered.some(tool=>tool.name==='tokensaver_docs_context'));}}});
+await definition.setup({tool:{transform:async fn=>fn({add:t=>registered.push(t)}),hook:async()=>{}},skill:{transform:async fn=>fn({add(){}})},session:{hook:async(name,fn)=>{if(name==='prompt')promptHook=fn;else contextHook=fn}}});
 const userPrompt=(sessionID,messageID,text)=>promptHook({sessionID,messageID,prompt:{text,files:[]}});
 const prepare=registered.find(t=>t.name==='tokensaver_docs_prepare');
 assert.equal(prepare.options.codemode,false);

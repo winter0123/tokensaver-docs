@@ -109,7 +109,7 @@ def context_records(records, query, *, max_tokens=None, max_chars=6000, serializ
     single_document = None
     document_count = 0
     pending_records=[]
-    words=query.casefold().split()
+    words=re.findall(r'[^\W_]+', query.casefold())
     for record in records:
         path=record.get('output')
         source_terms = set(re.findall(r'[^\W_]+', record.get('label', '').casefold()))

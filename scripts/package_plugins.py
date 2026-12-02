@@ -51,9 +51,15 @@ def main():
         if platform in ('codex', 'claude'):
             variable = 'PLUGIN_ROOT' if platform == 'codex' else 'CLAUDE_PLUGIN_ROOT'
             command = '"${' + variable + '}/bin/' + name + '" knowledge hook'
-            write_json(root / 'hooks/hooks.json', {'hooks': {'UserPromptSubmit': [
+            hooks = {'UserPromptSubmit': [
                 {'hooks': [{'type': 'command', 'command': command, 'timeout': 30}]}
-            ]}})
+            ]}
+            if platform == 'codex':
+                hooks['PreToolUse'] = [{
+                    'matcher': 'Bash',
+                    'hooks': [{'type': 'command', 'command': command, 'timeout': 30}],
+                }]
+            write_json(root / 'hooks/hooks.json', {'hooks': hooks})
         if platform == 'claude':
             write_json(root / '.claude-plugin/plugin.json', {'name': 'tokensaver-docs', 'version': __version__, 'description': 'TokenSaver Docs: prepare documents once and retrieve bounded evidence.', 'author': {'name': 'winter0123', 'url': 'https://github.com/winter0123'}})
             write_json(root / '.claude-plugin/marketplace.json', {'name': 'tokensaver-docs-marketplace', 'description': 'TokenSaver Docs document context plugins for coding agents.', 'owner': {'name': 'winter0123', 'url': 'https://github.com/winter0123'}, 'plugins': [{'name': 'tokensaver-docs', 'source': './'}]})

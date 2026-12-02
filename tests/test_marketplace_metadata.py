@@ -323,8 +323,8 @@ console.log('PASS: host vision catalog and clickable model choices');
         setup = source.split("export default {", 1)[1]
         self.assertIn("await findTokenSaverExecutable(", setup)
         self.assertNotIn("await ensureTokenSaverExecutable(", setup)
-        self.assertIn("if (installedExecutable) {", setup)
-        self.assertIn("await ctx.mcp.transform(", setup)
+        self.assertIn("if (installedExecutable) executable = installedExecutable;", setup)
+        self.assertNotIn("ctx.mcp", setup)
 
         if not shutil.which("node"):
             self.skipTest("Node.js unavailable")

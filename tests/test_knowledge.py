@@ -52,8 +52,49 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual(hook({**event, 'prompt': 'policy.md 수정해줘'}), {})
         self.assertFalse((self.root / STORE).exists())
         reply = hook({**event, 'prompt': 'policy.md에서 환불 기한은 언제야?'})
-        self.assertIn('seven days', reply['hookSpecificOutput']['additionalContext'])
+        evidence = reply['hookSpecificOutput']['additionalContext']
+        self.assertIn('seven days', evidence)
+        self.assertIn('[L2] Refund deadline: seven days.', evidence)
+        self.assertIn('exact absolute 1-based Markdown line number', evidence)
+        self.assertIn('Do not use shell, filesystem, CLI, or other tools', evidence)
         self.assertEqual(len(list(versions(self.root / STORE))), 1)
+
+    def test_codex_blocks_reopening_archived_source_only_for_current_read_turn(self):
+        doc = self.root / 'policy.md'
+        doc.write_text('# Refund policy\nRefund deadline: seven days.')
+        event = {
+            'cwd':str(self.root), 'hook_event_name':'UserPromptSubmit',
+            'session_id':'session-1', 'turn_id':'turn-1',
+            'prompt':'What is the refund deadline in policy.md?',
+        }
+        self.assertIn('seven days', hook(event)['hookSpecificOutput']['additionalContext'])
+        read = hook({
+            **event, 'hook_event_name':'PreToolUse', 'tool_name':'Bash',
+            'tool_input':{'command':'nl -ba policy.md'},
+        })
+        self.assertEqual(read['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertIn('already supplied bounded evidence', read['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(hook({
+            **event, 'hook_event_name':'PreToolUse', 'tool_name':'Bash',
+            'tool_input':{'command':'git status --short'},
+        }), {})
+        self.assertEqual(hook({
+            **event, 'hook_event_name':'UserPromptSubmit', 'prompt':'What is the weather?',
+        }), {})
+        self.assertEqual(hook({
+            **event, 'hook_event_name':'PreToolUse', 'tool_name':'Bash',
+            'tool_input':{'command':'nl -ba policy.md'},
+        }), {})
+
+        full = hook({
+            **event, 'turn_id':'turn-2',
+            'prompt':'Show me the full document policy.md, including every line.',
+        })
+        self.assertEqual(full, {})
+        self.assertEqual(hook({
+            **event, 'turn_id':'turn-2', 'hook_event_name':'PreToolUse',
+            'tool_name':'Bash', 'tool_input':{'command':'nl -ba policy.md'},
+        }), {})
 
     def test_document_question_supports_project_relative_and_absolute_paths(self):
         doc = self.root / 'docs' / 'policy.md'
@@ -136,6 +177,25 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('international orders are zero-rated', excerpt_text)
         self.assertEqual(len(list(versions(self.store))), 2)
 
+    def test_research_search_prefers_documents_matching_a_specific_topic_title(self):
+        research = self.root / 'docs/research/inbox'
+        research.mkdir(parents=True)
+        report = research / 'refund-policy.md'
+        duplicate = research / 'policy.md'
+        old_summary = research / 'summary.md'
+        report.write_text('# Refund policy\nCustom-made items are refundable only for arrival defects reported within seven days.\n')
+        duplicate.write_text('# Refund policy\nCustom-made products may be refunded only when defective.\n')
+        old_summary.write_text('# Refund window\nCustom-made items are refundable only for arrival defects reported within seven days.\n')
+        self.assertEqual(capture_files(self.root, [report, duplicate, old_summary])['updated'], 3)
+
+        result = json.loads(search(self.root, 'refund policy custom exception'))
+        self.assertTrue(result['sources'])
+        self.assertTrue(all(Path(source).name == 'refund-policy.md' for source in result['sources']))
+        self.assertIn('seven days', '\n'.join(item['text'] for item in result['excerpts']))
+        slug_result = json.loads(search(self.root, 'refund-policy'))
+        self.assertTrue(slug_result['sources'])
+        self.assertTrue(all(Path(source).name == 'refund-policy.md' for source in slug_result['sources']))
+
     def test_two_text_pdfs_archive_both_sources_and_exceptions(self):
         first = self.write_text_pdf(
             self.root / 'policy-a.pdf',
@@ -182,6 +242,8 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('custom orders are excluded', evidence)
         self.assertIn('ten percent', evidence)
         self.assertIn('international orders are zero-rated', evidence)
+        self.assertIn('[L3] Exception: international orders are zero-rated.', evidence)
+        self.assertIn('calculate each source total independently', evidence)
         self.assertEqual(len(list(versions(self.store))), 2)
 
         follow_up = hook({**event, 'prompt': '그럼 부가세 예외는?'})
@@ -302,7 +364,9 @@ class KnowledgeTests(unittest.TestCase):
         follow_up = hook({**event, 'prompt': '그럼 부가세/예외는?'})
         follow_up_context = follow_up['hookSpecificOutput']['additionalContext']
         self.assertIn('Local document evidence for the follow-up question', follow_up_context)
+        self.assertIn('Do not use shell, filesystem, CLI, or other tools', follow_up_context)
         self.assertIn('international orders', follow_up_context)
+        self.assertIn('[L4] VAT is not charged on international orders.', follow_up_context)
         self.assertEqual([item['id'] for item in versions(self.store)], [item['id'] for item in before])
 
         # An unrelated prompt and a different Codex session must not inherit the document.
@@ -415,7 +479,9 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('research.json', hook(prompt)['hookSpecificOutput']['additionalContext'])
         prompt['prompt'] = '저번에 찾아둔 반품 정책의 예외가 뭐였지?'
         follow_up = hook(prompt)['hookSpecificOutput']['additionalContext']
-        self.assertIn('First use search_research', follow_up)
+        self.assertIn('First use tokensaver_docs_search_research', follow_up)
+        self.assertIn('saved report topic/title', follow_up)
+        self.assertIn('Never call tokensaver_docs_read_document', follow_up)
         self.assertIn('FOCUSED KEYWORDS', follow_up)
         self.assertIn('one quoted argument', follow_up)
         original = self.inbox/'policy.txt'
@@ -563,11 +629,12 @@ class KnowledgeTests(unittest.TestCase):
 
         activate(self.root, codex_project_hooks=True)
         hooks = json.loads(settings.read_text(encoding='utf-8'))['hooks']
-        for event_name in ('UserPromptSubmit', 'Stop'):
+        for event_name in ('UserPromptSubmit', 'Stop', 'PreToolUse'):
             handlers = [item for group in hooks[event_name] for item in group['hooks']]
             self.assertEqual(len(handlers), 1)
             self.assertIn('knowledge hook', handlers[0]['command'])
             self.assertEqual(handlers[0]['statusMessage'], 'TokenSaver research')
+        self.assertEqual(hooks['PreToolUse'][0]['matcher'], 'Bash')
 
         # Writing hook config is not proof that Codex trusts the project or approved the hook.
         serialized = json.dumps(hooks, ensure_ascii=False).lower()

@@ -213,9 +213,9 @@ v2는 프로젝트가 켜진 경우 파일 저장과 작업 종료 이벤트로 
 Codex 등록 상태는 `codex plugin marketplace list`로 마켓플레이스 경로를,
 `codex plugin list --json`으로 설치·활성화 상태를 확인합니다. Codex 앱의 `/plugins`에서
 TokenSaver Docs가 설치됐는지 확인하고 비활성 상태라면 선택 후 Space로 활성화합니다.
-플러그인 번들에 포함된 `UserPromptSubmit` 훅은 `/hooks`에서 정의를 검토하고 신뢰합니다.
+플러그인 번들에 포함된 `UserPromptSubmit`과 `PreToolUse` 훅은 `/hooks`에서 정의를 검토하고 신뢰합니다. 같은 턴에 제한 근거를 이미 제공한 출처를 셸 명령으로 다시 여는 동작은 `PreToolUse`가 거부합니다. 사용자가 원문 전문을 요청하거나 문서를 편집하는 새 요청은 이 제한에 포함하지 않습니다.
 프로젝트별 훅을 별도로 등록했다면(`--codex-project-hooks`) 프로젝트의
-`.codex/hooks.json`에 추가된 `UserPromptSubmit`과 `Stop` 핸들러도 `/hooks`에서
+`.codex/hooks.json`에 추가된 `UserPromptSubmit`, `PreToolUse`, `Stop` 핸들러도 `/hooks`에서
 검토·신뢰합니다. 플러그인 설치·활성화만으로 번들 훅이 자동 신뢰되지는 않으며,
 플러그인 훅도 일반 비관리 훅과 같은 검토·신뢰 절차를 거칩니다. 훅 스크립트가 업데이트되면
 다시 검토해야 할 수 있습니다. CLI 명령은 설치·등록을 수행하지만 프로젝트 신뢰와 훅

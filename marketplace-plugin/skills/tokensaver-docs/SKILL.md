@@ -1,6 +1,6 @@
 ---
 name: tokensaver-docs
-description: Use for questions, comparisons, and summaries of attached or local documents, including follow-up questions. Prepare reusable Markdown, capture saved research reports and sources, and search past research for cited evidence.
+description: ALWAYS use for questions, comparisons, summaries, or fact-finding about attached or local documents, including follow-ups. Convert documents to reusable Markdown, capture saved research reports and sources, and search past research for cited evidence.
 ---
 
 # TokenSaver Docs — marketplace package
@@ -8,6 +8,12 @@ description: Use for questions, comparisons, and summaries of attached or local 
 This Git-sourced package is a **SKILL + CLI** plugin for Codex and Claude Code. Do not ask the user to install or configure an MCP server. The existing TokenSaver Docs conversion engine and caches are unchanged.
 
 Locate this installed `SKILL.md` and resolve the plugin root as its grandparent directory (`skills/tokensaver-docs/SKILL.md` → plugin root). Do not assume the current working directory.
+
+## Automatic document routing
+
+Do this automatically; the user does not need to mention TokenSaver Docs. When the user asks a question about, compares, summarizes, or asks to find facts in a local document, run `context` on the named file before answering and cite its returned path and line ranges. For an attached document, use its local path when the host exposes one. Do not read a whole local document into the model when bounded context can answer the request. If the host exposes attachment content but no local path, answer from the attachment and do not claim that it was archived or converted. For a same-session Codex follow-up, use the hook-provided evidence when present; otherwise use the saved project context without asking the user to repeat a known filename.
+
+When the user asks to convert a file, create Markdown, or save a research report, run the matching preparation or capture command without waiting for a product/tool name. Do not run document-reading commands for ordinary code edits or non-document conversation.
 
 - macOS: `sh "<plugin-root>/scripts/run.sh" COMMAND [ARGS...]`
 - Windows: `powershell.exe -NoProfile -File "<plugin-root>\scripts\run.ps1" COMMAND [ARGS...]`

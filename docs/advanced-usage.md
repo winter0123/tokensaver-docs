@@ -172,7 +172,7 @@ capture, removes managed project hooks and clears optional automation approvals.
 
 | Host | How to capture |
 | --- | --- |
-| Codex | Run the printed activation command and review the project hooks in `/hooks`. With the source CLI, add `--codex-project-hooks`. |
+| Codex | Run the printed activation command and review the `UserPromptSubmit`, `PreToolUse`, and `Stop` project hooks in `/hooks`. With the source CLI, add `--codex-project-hooks`. |
 | Claude Code | Run the printed activation command. With the source CLI, add `--claude-project-hooks` to register local project settings. |
 | OpenCode v1/v2 | The plugin uses session and file-write hooks when the project is enabled. |
 | Manual | Run `tokensaver-docs knowledge sync .` with the installed executable path if needed. |

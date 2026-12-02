@@ -12,19 +12,19 @@
 - `[~]` 부분 완료: 코드나 자동화 테스트는 있으나 실제 호스트·입력 조건·정량 기준 중 하나 이상이 검증되지 않았다.
 - `[ ]` 미완료: 구현 또는 필수 검증이 남았다.
 - `미측정`: 현재 자료로 결론을 내릴 수 없다. 절감으로 간주하지 않는다.
-- 실험 결과는 호스트/버전/모델/권한/설정/문서/대화 ID를 기록한다. 단일 실행은 참고값이며, 조건별 최소 3회 반복 후 중앙값과 범위를 제시해야 최종 비교에 쓴다.
+- 실험 결과는 호스트/버전/모델/권한/설정/문서/대화 ID를 기록한다. 단일 실행은 참고값이며, 조건별 최소 3회 반복 후 중앙값과 범위를 제시해야 최종 비교에 쓴다. 아래에 기록한 OpenCode 신규 10턴 A/C 시험은 과거 같은 주제의 성공률 주장보다 우선하는 최신 단일 파일럿이며, 절감 근거가 아니라 후속 조치가 필요한 실패 결과다.
 - 답변이 틀리거나 기한·예외·표의 조건을 놓친 실행은 토큰 절감 성공으로 계산하지 않는다.
 
 ## 현재 판정
 
 | 계획 | 현재 상태 | 확인된 내용 | 남은 핵심 검증 |
 |---|---|---|---|
-| 1. 자동 실행 누락 지점 | `[~]` | Codex 직접 파일 경로 훅과 OpenCode 첨부 경로가 구현되고 모의/통합 테스트가 있다. | Codex의 신뢰 허용 전 설치 흐름, 데스크톱 첨부, 호스트별 첫 모델 요청 관측, 파일명 없는 첫 질문을 실제 앱에서 확인한다. |
-| 2. 사용자 행동별 처리 | `[~]` | 변환, 문서 질문, 복수 Markdown, 후속 표현, 연구 라우팅, 편집 제외를 다루는 테스트가 있다. | 두 호스트에서 모델 응답까지 포함한 실제 비교·요약·저장·새 대화 재검색 흐름이 필요하다. |
-| 3. 원문 최초 전달 시점 | `[~]` | OpenCode 프롬프트 변환과 Codex 추가 문맥 훅 코드가 있다. | 첫 요청의 원문/근거/지시 중복을 실제 호스트에서 확인하지 못했다. Codex도 사용자 프롬프트/호스트 안내/플러그인 문맥을 분리해야 한다. |
-| 4. 원본 1회 보관·질문별 전송량 | `[~]` | 프로젝트 보관, 버전 관리, 근거 제한, 일부 캐시 재사용 테스트가 있다. | 같은 대화의 반복 근거와 호스트 대화 이력 비용을 분리한 turn-by-turn 계측이 없다. Codex 10회 누적 역전 원인이 미확정이다. |
-| 5. 모델·이미지 선택 | `[~]` | 기본 로컬 처리, 이미지 모드/저장 경로, 선택/동의, 별도 reader 설정 테스트가 있다. | 실제 일반 사용자 흐름과 reader 포함 총 입출력 토큰·정확도를 함께 비교하지 않았다. |
-| 6. 출시 판정 | `[ ]` | macOS arm64에서 단일 장문 시험과 전체 자동화 테스트가 기록돼 있다. | 조건별 반복, 비문서 대조군, 질문별 원인 분해, 실제 PDF/두 파일/연구/Claude/다른 OS 검증이 남았다. |
+| 1. 자동 실행 누락 지점 | `[~]` | Codex project hook과 OpenCode 실제 첨부/질문 경로가 각각 한 번 이상 실행됐다. 첨부 전용 Codex 경로 제한과 Codex marketplace manager 설치·신뢰는 미측정이다. | 같은 조건 3회 반복, 실제 사용자 플러그인 등록/신뢰 및 경로 없는 첨부 시험이 남았다. |
+| 2. 사용자 행동별 처리 | `[~]` | OpenCode에서 U2 비교, U3 후속, U4 요약, U5 새 대화 검색, U6 편집을 실제 모델로 실행했다. Codex에서 U1/U3/U5/U6 주요 경로를 실기했다. | Codex U2/U4, 호스트별 반복, 복잡 PDF/실사용 문서는 남았다. |
+| 3. 원문 최초 전달 시점 | `[~]` | OpenCode prompt hook 경계 테스트와 Codex 실제 UserPromptSubmit 근거 입력이 있다. | 실제 host 최종 request의 고정 안내·evidence 중복/토큰 경계를 완전히 관측하지 못했고, Codex 데스크톱 첨부는 미측정이다. |
+| 4. 원본 1회 보관·질문별 전송량 | `[~]` | clean OpenCode 3턴 짝에서 압축 전 연결군 input+cache가 17.3% 높았고, 같은 A 기준 최신 압축 코드 재시험은 13.2% 높았다. 둘 다 조건당 1회뿐이다. 이전 OpenCode Python-heredoc 비용표본은 사용자 메시지 오염으로 폐기한다. Codex 10턴 수치는 raw session export가 없어 prompt provenance를 재검증해야 한다. | host 고정 prompt/플러그인 설명/evidence/이력이 차지하는 양을 분리하고, 수정 코드의 반복 대조에서 답 품질을 유지하며 총 물량을 낮춰야 한다. |
+| 5. 모델·이미지 선택 | `[~]` | 이미지 `save-path`는 실제 CLI에서 AI 호출 0회, 원본 이미지 보존과 Markdown 경로 기록을 통과했다. | 실제 OpenCode/Codex 비전 미지원 모델 선택 UI, 별도 reader 합산 비용 및 정확도 시험은 남았다. |
+| 6. 출시 판정 | `[ ]` | 자동화 전체 suite와 호스트 실기 smoke test가 있다. Codex 10턴 집계는 raw prompt provenance 미확인, 이전 OpenCode 10턴 표본은 무효이며 최신 clean OpenCode 짝은 3턴 한 번뿐이고 연결군 물량이 더 컸다. | 하네스와 사용자 prompt가 확인된 A/C 반복, 답 정확도·1/3/10턴 비용, 비문서 A/B, 실제 marketplace 설치/신뢰, Claude/Windows 범위가 남았다. |
 
 최신 확인된 전체 회귀 실행(커밋 `67ba9c44316cb15bd4530677db29462f817a5405`, Actions run `46387135248`)은 Ubuntu·macOS·Windows × Python 3.11·3.13 6개 조합에서 모두 통과했다. Ubuntu Python 3.11 기준 352개 테스트 실행, 11개 환경 조건 skip이며 `pip check`도 통과했다. 이는 구현 회귀 검사 결과이지 실제 사용성·전송량·누적 토큰 절감을 통과했다는 뜻은 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py` 경로는 현재 기능 브랜치 트리에 존재하지 않아, 해당 수집 오류는 현재 브랜치의 테스트 범위에 포함되지 않는다.
 
@@ -40,6 +40,20 @@
 | 10회 누적 | 210,244 | 231,419 | 21,175 추가 |
 
 이 기록에서는 2~10번째 질문에 양쪽 모두 문서 도구 호출이 없었다. 연결군 로그에 674자 문서 근거가 한 번 있었고, 별도로 22,550자 호스트 스킬/환경 안내가 기록된 것으로 사용자가 확인했다. 현재 저장소에는 이 원시 대화 로그와 각 문맥 구성 요소별 토큰 계측이 없다. 따라서 22,550자가 연결군의 6,000토큰/턴 차이를 설명하는지, 다른 스킬 목록·대화 이력·호스트 안내가 얼마를 차지하는지 아직 판정할 수 없다. 이 수치는 Codex용 동일 조건 대조 실험의 출발점으로 보존한다.
+
+### Codex CLI: 10턴 단일 짝 비교 (2026-12-01)
+
+| 조건 | 10턴 입력 합계 | 캐시 입력(입력 하위 분류) | 출력 합계 | 응답별 입력 중앙값 |
+|---|---:|---:|---:|---:|
+| A 미연결 | 1,548,374 | 1,168,256 | 4,803 | 164,742 |
+| C 자동 hook/evidence | 1,333,684 | 977,024 | 1,749 | 143,425 |
+| C-A | **-214,690 (-13.87%)** | -191,232 | -3,054 | — |
+
+- 조건을 맞춘 synthetic `report.md` 1개, Codex CLI 0.172.0, `gpt-6-luna`, `workspace-write`, 같은 10개 실제 user turn으로 한 번씩 실행했다. 조건당 새 session 1개뿐이며 이는 사용량 방향을 확인하는 pilot이지 release sample이 아니다. 독립 3회 중앙값/범위 기준을 충족하지 않아 `[~]` 그대로 둔다.
+- 모델 답변의 규칙 사실은 10개 질문 모두 맞았지만, line citation은 여러 turn에서 변환본 본문보다 +1행으로 출력됐다(예: 표준 기한의 실제 4행을 5행으로 인용). 따라서 연결군 품질은 인용 정확도 기준에서 실패로 처리해, 이 13.87%를 성공 절감률로 판정하지 않는다.
+- 이를 고치기 위해 `knowledge.py` hook evidence에 정확한 1-based `[L<n>]` 라벨을 각 줄에 붙이고, 해당 라벨을 그대로 인용하라는 지침을 넣었다. 자동 테스트에서 첫 질문·두 문서 비교·후속 문서의 라벨을 확인했고, Codex 새 단일 질문 재시험은 `[L4]`를 정확히 인용했다. 비용 쌍 비교는 라벨 수정 전이므로 새 형식의 최종 비용은 미측정이다.
+- 미연결군은 shell `rg`를 실제로 두 번 호출했다(첫 질문 및 세션 후속에서 이력 근거 재확인). 연결군은 열 차례 모두 Codex `command_execution`이 0회였고, hook가 archive evidence를 프롬프트에 넣었다. 원본/Markdown은 project archive에 한 번 생성됐다. 전체 집계 입력에는 Codex 기본 문맥/대화 이력/캐시가 포함되므로 약 21k tokens/turn 차이를 단일 TokenSaver component에 정확히 귀속하지 않는다.
+- 실행 조건, 응답별 usage, 질문 응답, 도구 횟수는 이 계획 문서의 바로 아래 2026-12-01 Codex 비용 시험 기록과 임시 test JSONL에 있으며, 임시 JSONL은 저장소에 포함하지 않는다.
 
 ### OpenCode: 장문 Markdown 단일 첨부 실행
 
@@ -62,12 +76,19 @@
 
 ### 남은 작업
 
-- `[~]` **Codex 설치 상태 코드·문서 기준선**: 기본 프로젝트 활성화는 훅을 등록하지 않고, `--codex-project-hooks`를 명시한 경우에만 `UserPromptSubmit`/`Stop` 훅을 기록한다. 전용 단위 테스트와 설치 문서를 추가해 등록 상태와 호스트 신뢰/승인을 구분했다. 실제 Codex 새 설정 디렉터리에서 미설치·등록만·프로젝트 신뢰·훅 승인 상태를 각각 실행한 검증은 남아 있다.
+- `[~]` **Codex 설치 상태 코드·문서 기준선**: 기본 프로젝트 활성화는 훅을 등록하지 않고, `--codex-project-hooks`를 명시한 경우에만 `UserPromptSubmit`/`PreToolUse`/`Stop` 훅을 기록한다. 전용 단위 테스트와 설치 문서를 추가해 등록 상태와 호스트 신뢰/승인을 구분했다. 실제 Codex 새 설정 디렉터리에서 미설치·등록만·프로젝트 신뢰·훅 승인 상태를 각각 실행한 검증은 남아 있다.
 - `[ ]` **첫 질문 유형별 실제 호스트 시험**: (a) 파일 첨부만, (b) 프로젝트 상대 경로, (c) 절대 경로, (d) 파일명 없는 문서 질문, (e) 변환 요청을 Codex와 OpenCode에서 각각 실행한다.
 - `[ ]` 각 조건에서 답변 정확성, 원본 저장 여부, Markdown/이미지 파일 위치, 훅/MCP/플러그인 경로 호출, 실패 원인을 기록한다.
 - `[~]` Codex 경로 훅의 단위 테스트를 프로젝트 상대경로·프로젝트 내부 절대경로·프로젝트 외부 경로 차단·경로 없는 첨부 질문까지 확장했다. 마지막 경우에는 훅이 첨부를 추측하지 않고 아무 근거도 추가하지 않는다.
 - Codex `UserPromptSubmit` 공식 입력 스키마에는 `prompt`와 `cwd` 등이 있지만 별도 첨부 배열은 없다. `transcript_path`는 안정적인 인터페이스가 아니므로 이를 파일 첨부 발견의 근거로 사용하지 않는다. 파일 경로가 노출되지 않는 첨부 전용 첫 질문은 실제 Codex 앱에서 별도 검증해야 한다.
 - `[ ]` 플러그인 지정을 하지 않은 일반 사용자 질문에서도 호스트가 실제로 해당 기능을 선택하는지 확인한다. 스킬 설명의 존재만으로 자동 실행 통과를 주지 않는다.
+- `[~]` **실제 Codex 라우팅 재현 (2026-12-01)**: 임시 프로젝트에 현재 checkout의 marketplace skill과 합성 `policy.md`를 넣고, 제품명·도구명을 언급하지 않은 자연어 사실 질문을 `codex 0.172.0 exec --model gpt-6-luna --ignore-user-config`로 실행했다. 결과는 정확했지만 기록된 명령은 `rg --files`와 `nl -ba policy.md`뿐이고 TokenSaver CLI 호출은 0회였다. 총 입력 55,308, 출력 249이다. 이전 설치본 0.5.6 시험(입력 66,353)에서도 같은 우회가 관측됐지만, 서로 다른 단일 시험이고 환경 문맥이 같지 않으므로 비용 비교에는 사용하지 않는다.
+- `[~]` marketplace skill 설명을 `ALWAYS use` 및 자동 라우팅 절차로 강화하고 패키지 회귀 테스트를 통과시켰다. 변경 후에도 Codex 실행은 CLI를 호출하지 않았으므로 문구 보강은 자동 라우팅 완료로 판정하지 않는다. 다음 순서로 실제 플러그인 훅 기반 경로를 검증한다. 훅 설치·신뢰·실행은 각각 분리해 기록한다. `UserPromptSubmit`에 첨부 목록이 없으므로 경로 없는 첨부 자동 발견은 해결됐다고 간주하지 않는다.
+- `[~]` 위 재시험에서 기존 project hook과 현재 checkout CLI를 연결한 Codex 실제 실행은 원본을 `docs/tokensaver-docs/converted/`에 보관하고 archive 경로/근거를 생성했다. 단, 모델이 이어서 원본을 직접 열었으므로 “보관 후 원본 재독 방지”는 통과하지 않았다. 시험 설정은 이전 지시문 버전과 전역 marketplace skill이 함께 활성화돼 있었고, 후속 실행에서 구형 0.5.6 CLI 호출이 sandbox semaphore 오류를 내 모델이 원문으로 되돌아갔다. 최종 입력 220,859 / 출력 1,011 / reasoning 243으로 절감 실패이며, 설치 marketplace 비교나 A~D 반복치로 쓰지 않는다.
+- `[~]` marketplace Codex manifest에 `UserPromptSubmit`과 `PreToolUse` 훅을 추가하고 macOS `sh`/Windows `commandWindows` 실행기를 넣었다. macOS launcher는 cold cache에서 문서·조사 단서를 포함한 `UserPromptSubmit`에만 런타임을 준비하고, 일반 대화와 cold-cache `PreToolUse`는 `{}`로 빠져나간다. 캐시가 생긴 뒤에는 같은 턴에서 근거를 제공한 출처를 Bash 명령으로 다시 열지 못하게 제한한다. 사용자가 전문을 요청하거나 편집하는 다음 턴에는 제한하지 않는다. Windows PowerShell은 대응 스크립트와 UTF-8 파이프를 구현했으나, 이 macOS 환경에는 PowerShell이 없어 Windows 실제 실행은 미측정이다.
+- `[x]` marketplace hook package 검증: `./.venv/bin/python -m unittest tests.test_plugin_packages -v`에서 4개 통과. 새 회귀 테스트는 macOS cold-start 비문서 스킵, 문서 경로 라우팅, warm-cache 후속 프롬프트 전달, Codex manifest의 macOS/Windows 실행기 등록을 확인한다. 이는 Marketplace 설치/훅 신뢰 UI 검증이 아니다.
+- `[~]` hook 출력에 archive 근거 우선 사용 및 원문/보관본 재열기 금지 지시를 추가했다. 단위 테스트와 2026-12-01 Codex 1회에서 이 지시가 뒤따른 Bash/CLI 호출 없이 답변되는 경로를 확인했다. 이전 220,859-token 실패 실행은 이 지시를 넣기 전이므로 비교 기준으로 쓰지 않는다. 설치 marketplace plugin에서 반복 검증하는 일은 남았다.
+- `[x]` 해당 문구/패키징 검사: `./.venv/bin/python -m unittest tests.test_plugin_packages -v` 실행, 3개 통과. 모델 라우팅 선택이나 실제 절감 검증은 아니다.
 
 ### 완료 기준
 
@@ -83,11 +104,11 @@
 | ID | 실제 행동 | 현재 자동화 근거 | 상태 |
 |---|---|---|---|
 | U1 | 파일 첨부 후 사실 질문 | OpenCode 첨부 처리 테스트, Codex 프로젝트 경로 훅 테스트 | `[~]` 실제 호스트 응답 미확인; Codex 훅에 첨부목록 필드가 없어 프롬프트에 경로가 없는 첨부는 훅만으로 자동 식별 불가 |
-| U2 | 두 문서를 비교하고 공통점·차이점·예외 질문 | 복수 Markdown, PDF 2개, PDF+Markdown 및 DOCX+Markdown Codex 복수 경로 근거 테스트 | `[~]` 실제 모델 비교 정확도 미검증 |
-| U3 | 파일명을 다시 말하지 않고 “그럼 부가세/예외는?” 후속 질문 | Codex 세션에서 최대 4개 직접 지정 문서의 보관 버전을 24시간 고정하고 동일 세션 후속 질문에 재사용 | `[~]` 실제 호스트 세션의 근거 누락/중복 및 토큰 미검증 |
-| U4 | 전체 요약 | Python의 섹션별 근거·예산 초과·`next` 테스트와 OpenCode의 `truncated/next` 후속 bounded read 테스트 | `[~]` 실제 모델 답변이 모든 주요 섹션·예외를 반영하는지 미검증 |
-| U5 | 조사 후 보고서/원본을 프로젝트에 저장하고 새 대화에서 검색 | 보고서 캡처·원본 인용·늦은 근거 업데이트 Python 테스트, OpenCode capture tool 및 새 세션 search tool 테스트 | `[~]` 실제 모델이 조사 보고서를 작성하고 답변 정확도·최종 request 비용을 검증하는 종단 흐름 미측정 |
-| U6 | README/MD의 오타를 고치거나 기존 문서를 편집 | Codex 훅과 OpenCode source hook에서 영어·한국어 수정/추가/삽입 의도를 읽기 근거 라우팅에서 제외하는 테스트 | `[~]` 실제 호스트에서 편집 정확도와 부작용 0회 미검증 |
+| U2 | 두 문서를 비교하고 공통점·차이점·예외 질문 | OpenCode 실제 견적 비교 통과. Codex 실제 비교 첫 응답의 계산 오류를 발견하고, 독립 합계·세금 포함/추가 구분·차액 검산 지침 적용 후 재검증 통과 | `[~]` Codex는 첫 응답에서 오류를 내고 재질문에서만 정정; 자동 첫 응답의 신뢰도와 반복 품질 미검증 |
+| U3 | 파일명을 다시 말하지 않고 “그럼 부가세/예외는?” 후속 질문 | Codex 세션 archive 코드 및 OpenCode 동일 세션 실제 후속 질문 | `[~]` 실제 후속 답변은 정확했으나 호스트 문맥 토큰이 크고 미설치 대조군·반복 측정이 없어 절감 미판정 |
+| U4 | 전체 요약 | Python의 섹션별 근거·예산 초과·`next` 테스트와 OpenCode 실제 bounded continuation | `[~]` 합성 문서 1회에서 주요 섹션·예외를 요약했으나 반복 품질 및 동일 조건 비용 미검증 |
+| U5 | 조사 후 보고서/원본을 프로젝트에 저장하고 새 대화에서 검색 | 보고서 캡처·원본 인용·늦은 근거 업데이트 Python 테스트, OpenCode 실제 새 대화 archive 검색 | `[~]` 새 대화의 정답은 확인했으나 합성 보관본 1회, 출처 잡음·반복/대조 비용이 남음 |
+| U6 | README/MD의 오타를 고치거나 기존 문서를 편집 | Codex/OpenCode 실제 Markdown 오타 수정에서 archive/search 도구 호출 0회 | `[~]` 두 호스트 합성 파일 수정은 정확했으나 각 1회; 기존 사용자 문서와 다른 편집 유형/반복은 미검증 |
 
 ### 해야 할 작업
 
@@ -167,9 +188,9 @@
 
 - `[~]` OpenCode 소스 훅 테스트에서 후속 질문은 `prepare` 재호출 없이 `context` 검색을 호출한다. 같은 문서 질문의 재검색 호출 수와 실제 모델 답변 품질·토큰 비용은 실제 호스트에서 계측해야 한다.
 - `[~]` OpenCode 소스 훅 테스트에서는 첫 질문에서 원문 첨부가 bounded evidence로 한 번 교체되고, 같은 세션 후속 질문에는 원문/이전 발췌를 다시 첨부하지 않고 기존 source를 검색하도록 연결한다. 다른 세션·무관한 질문은 source 연결을 상속하지 않는다. 실제 호스트 request trace와 3회 반복 비용은 미측정이다.
-- `[~]` OpenCode U5 경로는 새 session ID에서 `tokensaver_docs_search_research`로 기존 archive를 검색하는 코드와 `test_v2_research_capture_and_fresh_chat_search_use_archive_tools`가 있다. 실제 OpenCode 호스트에서 새 대화의 모델 답변 정확도·원본 재변환 0회는 미검증이다.
+- `[~]` OpenCode U5 경로는 새 session ID에서 `tokensaver_docs_search_research`로 기존 archive를 검색하는 코드와 `test_v2_research_capture_and_fresh_chat_search_use_archive_tools`가 있다. 실제 OpenCode 호스트에서 새 대화 답변은 정확했으나, 첫 시도에서 구체적이지 않은 검색어·없는 tool 이름·반복 원문 읽기가 발생해 해당 동작을 플러그인 지침과 실행 훅으로 제한했다. 보관 원본 재변환 0회는 확인했지만 최종 request 비용의 대조군·반복 측정은 미검증이다.
 - `[~]` Codex 동일 세션은 원본 파일 이동 후에도 이전 archive version을 참조하는 경로와 `test_same_session_follow_up_uses_archive_after_original_is_moved`가 있다. 실제 Codex 호스트에서 출처 경로·인용 표시가 유지되는지는 미검증이다.
-- `[ ]` 짧은 문서에서는 Markdown 전문 payload와 검색 발췌 payload를 실제 동일 토크나이저로 비교한다. 출처/메타데이터/호스트 안내를 포함한 최종 JSON 바이트도 잰다.
+- `[~]` 짧은 합성 Markdown에서 실제 `serialize_context` 결과의 크기와 동일 질문·지시문을 둔 전문/evidence 비교 envelope 추정치를 나눠 측정하는 오프라인 benchmark `benchmarks/short_document_context_demo.py`를 추가했다. 결과와 한계는 2026-12-01 진행 로그에 기록한다. 실제 호스트 안내·대화 이력·모델 사용량은 미측정이다.
 - `[ ]` 긴 문서와 이미지 포함 문서는 생성된 파일 크기뿐 아니라 모델에게 실제 전달된 input/output/cache/reasoning 토큰을 질문별로 기록한다.
 
 ### 완료 기준
@@ -623,4 +644,196 @@
 - 각 항목은 관련 함수·호스트 훅·회귀 테스트가 구현돼 있으므로 코드 구현이 빠진 상태는 아니다. 다만 실제 Codex/OpenCode UI에서의 표시, 모델 답변의 정확도, 설치·권한 상태, 실제 토큰 사용량은 실행하지 않았으므로 `[x]`로 승격하지 않았다.
 - 이번 재검토 후 남은 `[ ]` 작업은 실제 Codex/OpenCode/Claude Code 호스트에서의 설치·실행, 첫 모델 요청/request trace 관측, U1~U6 실제 모델 답변 확인, Reader 품질·비용 비교, Codex A~E 반복 대조 실험, 최종 출시 판정 등 실사용 증거가 필요한 작업이다. 실험 결과가 추가 코드 수정을 요구하는 경우만 구현 작업을 다시 연다.
 - Codex 첨부 경로가 프롬프트에 노출되지 않는 경우는 현재 `UserPromptSubmit` 입력만으로 식별할 수 없는 호스트 API 제한으로 남긴다. 자동으로 처리된다고 표시하지 않는다.
+
+### 2026-12-01 — 짧은 문서 payload 비교 및 과거 호스트 증거 재분류
+
+- 계획 4절의 짧은 문서 비교를 반복 가능한 오프라인 실행으로 만들기 위해 `benchmarks/short_document_context_demo.py`를 추가했다. 실제 `serialize_context` 응답 크기와, 같은 질문·지시문을 담은 원문/evidence 비교 envelope 추정치를 별도 필드로 계측하며 기간 조건과 예외 문구가 남는지 확인한다. 비교 envelope는 실제 호스트 request trace가 아니다.
+- 재현 가능한 상대 출처 경로로 정규화한 합성 짧은 Markdown 결과: 비교용 envelope 추정치는 원문 **118 tokens / 575 bytes**, evidence **101 tokens / 436 bytes**로 각각 **17 tokens(14.4%)**, **139 bytes(24.2%)** 감소했다. 같은 실행에서 실제 `serialize_context` tool-result 문자열은 임시 절대 출처 경로를 포함해 **145 tokens / 467 bytes**였다. 이 tool-result 값은 비교 envelope와 질문/지시문·경로 범위가 달라 직접적인 절감률 비교에 쓰지 않는다. 기간 조건/예외 문구는 evidence와 envelope에 남았다. envelope는 질문·지시문·메타데이터를 같게 둔 합성 비교이며 실제 host request trace가 아니다. 비교 envelope의 출처만 `returns.md`로 정규화했다. 호스트 system prompt·이전 대화·도구 스키마·모델 청구량은 포함하지 않으며 일반 절감률이나 실사용 성과로 계산하지 않는다.
+- 관련 실행 안내를 `benchmarks/README.md`에 추가했다. 같은 하네스에서 `./.venv/bin/python benchmarks/short_document_context_demo.py` 실행이 0으로 끝났고, 필수 사실/예외 assertion이 통과했다. 실제 tool-result는 임시 폴더의 절대경로 길이에 따라 달라질 수 있어 비교 envelope 결과와 분리해 표시한다.
+- 무시된 QA 작업 디렉터리의 과거 기록도 확인했다. Codex CLI 0.167.0 + TokenSaver 0.4.2에서는 플러그인 도구가 실제 Codex MCP 목록에 나타나지 않아 HTML/이미지 흐름이 PASS가 아니었다. 별도 app-server 설치 A/B는 Codex manifest command 형식이 원인이었음을 밝혔고 제품 패키징 코드 수정 뒤 도구 카탈로그 등록을 확인했으나, 그 재생성 패키지의 실제 문서 변환은 실행하지 않았다. 해당 기록은 `qa/live-final-1619332/actual-codex/report.md`에 있다.
+- 같은 과거 QA에서 OpenCode 2.1.3 + 0.4.2 후보는 HTML 변환 및 이미지 선택 전 무호출 안전 경로가 PASS였고, 분석을 선택한 이미지는 결과물이 생성됐지만 호스트 턴 제한시간 초과로 종단 성공 판정은 실패였다. Claude Code 2.1.292 + 0.4.2에서는 HTML 변환 및 이미지 미선택 안전 경로가 PASS였고, 선택 이미지 결과 파일도 생성됐으나 이후 호스트 턴이 예산 오류로 끝나 해당 시나리오는 완전 PASS가 아니다. 근거는 각각 `qa/live-final-1619332/actual-opencode/live-candidate-v042/report.json`, `qa/live-final-1619332/actual-claude/report.md`에 있다. 모두 현재 0.5.8 소스보다 이전 후보이므로 현재 출시 게이트를 통과시킨 근거로 재사용하지 않는다.
+- 현재 이 작업 환경의 읽기 전용 CLI 목록에서는 OpenCode 2.4.3에 TokenSaver 플러그인이 없고 Claude Code 2.1.292에는 이전 marketplace 패키지 0.4.0이 enabled 상태다. Codex CLI 0.172.0의 `codex plugin list --json`은 제한 시간 내 결과가 없어 중단했으며 설치 상태를 판정하지 않는다. 최신 checkout 0.5.8의 실제 호스트 흐름을 확인한 결과는 아직 없다.
+- 남은 일: 짧은 문서의 실제 호스트 최종 request 비교, 긴 문서/이미지의 실제 사용 토큰, 최신 소스의 호스트 등록 및 U1~U6 정확도, Reader 합산 비용·품질, Codex A~E 반복 실험. 이 benchmark의 절감률을 일반화하지 않고, 호스트 실행 근거로 payload 고정비와 실제 대화 비용의 차이를 확인한다.
+
+### 2026-12-01 — Codex marketplace skill 자동 라우팅 재시험
+
+- 임시 프로젝트에 현재 checkout의 marketplace skill, 합성 `policy.md`, 로컬 source CLI wrapper만 배치하고 문서명·파일 경로를 포함한 자연어 사실 질문을 실행했다. Codex CLI 0.172.0, `gpt-6-luna`, read-only sandbox, `--ignore-user-config` 조건이다. 제품명·도구명을 프롬프트에 넣지 않았다.
+- 답변은 정책의 14일 환불 기한과 주문제작품 예외를 맞췄고 파일/행 인용도 제시했다. 그러나 실제 tool/command 기록은 `rg --files`와 `nl -ba policy.md`였으며 TokenSaver `context`/`prepare` 실행은 없었다. 입력 55,308, 출력 249다. 사용한 임시 정책은 합성 데이터다.
+- 이 결과는 사용자가 요청한 “플러그인만 연결하면 알아서 토큰을 줄이는” 경로가 현재 Codex marketplace skill 라우팅만으로 보장되지 않는다는 증거다. 답의 정확도는 통과했지만 자동 보관/변환 및 입력 절감은 실패로 분류한다. 입력량은 호스트 시스템/대화 안내를 포함하므로 앞선 0.5.6 실행의 66,353과 직접 비교하지 않는다.
+- 이 시험을 계기로 marketplace skill에 일반 사용자 자동 라우팅 지침을 강화하고 `test_marketplace_skill_prioritizes_automatic_document_routing`을 추가했다. 테스트 파일 전체 3개는 통과했으나, 같은 Codex 실행에서 CLI가 계속 선택되지 않아 skill 문구 변경만으로는 문제를 해결하지 못했다.
+- 다음 순서: marketplace 배포물에 Codex 자동 훅을 넣을 수 있는 플랫폼 호환 방법을 검증한다. 매 프롬프트마다 네트워크 다운로드를 유발하지 않고, macOS/Windows에서 실행되며, 새 사용자에게 필요한 훅 검토·신뢰 단계를 숨기지 않는지 확인한다. 조건을 만족하는 방식을 찾으면 임시 Codex 설치에서 첫 경로 질문을 재시험한다. 첨부 목록이 Codex 훅 API에 없는 한 경로 없는 데스크톱 첨부는 별도 미해결 항목으로 유지한다.
+
+### 2026-12-01 — Codex marketplace 자동 훅 패키징
+
+- skill-only 라우팅이 두 번 연속 CLI 실행을 유도하지 못해 `.codex-plugin/plugin.json`에 `hooks/hooks.json`을 연결했다. Codex 공식 훅 규격의 `UserPromptSubmit` 이벤트를 사용한다. Windows는 공식 `commandWindows` 대체 실행 규격에 대응한다. 비관리 훅은 설치만으로 실행되지 않고 `/hooks`에서 사용자가 검토·신뢰해야 한다.
+- cold-start launcher는 파일 확장자와 문서·조사 관련 표현을 빠르게 확인한다. 관련 없는 첫 프롬프트는 runtime 다운로드 없이 빈 JSON을 돌려보낸다. 이후 runtime이 캐시되면 매 prompt를 로컬 hook에 전달해 파일명 없는 같은 세션 후속 질문도 검색할 수 있게 한다. 문서 질문에서 최초 다운로드는 여전히 GitHub 접근/호스트 실행 허용이 필요할 수 있다.
+- 훅에 넣는 bounded archive evidence 앞에 해당 근거를 사용하고 원본/보관본을 다시 열지 말라는 지시를 추가했다. 현재 source CLI의 단독 hook 결과에는 지시문과 정확한 합성 정책 사실이 모두 들어간다. 실제 Codex 모델이 이 지시를 따르는지는 아직 검증하지 못했다.
+- 테스트: Codex hook package/macOS launcher 모의검사 및 `knowledge` 회귀 포함 38개 통과. JSON 파싱, shell 문법, `git diff --check` 통과. PowerShell 실행과 Codex plugin manager에서 marketplace 패키지를 설치하고 hook 신뢰를 승인하는 UI 흐름은 이 macOS 작업 환경에서 미검증이다.
+- 계속 미완료: (1) hook 지시문 변경 후 동일 조건 Codex 실행에서 원본 직접 열기/중복 CLI 호출이 사라지는지, (2) plugin manager 설치→`/hooks` 검토/신뢰→첫 문서 질문 및 첫 다운로드, (3) 파일첨부만/경로 없는 첨부, (4) OpenCode 최신 plugin 실제 설치, (5) Codex A~E 반복 비용 귀속. hooked prompt token 수를 절감으로 계산하려면 답변 품질과 정확도를 유지하고 원문 재전달이 줄어든 것이 모두 보여야 한다.
+
+### 2026-12-01 — OpenCode 실기 중복 읽기 발견 및 차단
+
+- OpenCode CLI `2.4.3`에서 `--file policy.md` 실제 실행을 했다. 초기 임시 프로젝트에 작업 브랜치 plugin 파일을 복사했지만 SDK `node_modules/@opencode-ai/plugin`을 제공하지 않아 그 복사본은 실제 등록되지 않았다. 이후 `opencode debug config`에서 사용자 전역 `github:winter0123/tokensaver-docs#main::path:plugins/opencode`와 프로젝트 복사본이 동시에 설정돼 있음을 확인했다. 따라서 다음 관측은 전역 main 플러그인의 동작이며 현재 수정 branch의 호스트 검증으로 쓰지 않는다.
+- 전역 main을 사용한 `openrouter/baidu/ernie-5.5-flash-preview:free` 실행은 provider 제한 재시도 뒤 답변까지 완료됐다. 사용량 합계는 input 9,429, output 227, reasoning 167, cache-read 25,856이었다. 모델은 `tokensaver_docs_context`로 원문 근거를 받은 뒤 `tokensaver_docs_read`를 다시 호출해 같은 7행을 중복 전달했다. 답변은 맞았으나 해당 전역 plugin 실행은 토큰 절감 경로로 실패했고, 실제 청구액은 무료 endpoint라 기록되지 않았다.
+- 별도의 전역 main 실행에서 OpenCode 내장 `read`가 같은 원문 근거를 재전달한 것도 관측했다. 이 실행 역시 작업 branch 소스 검증이 아니다. 코드 검사상 branch의 기존 guard는 `context`가 아직 실행되지 않았거나 `no_match`인 경우에만 내장 read를 막았고, status가 `ready`이면 중복 read도 허용했다.
+- `plugins/opencode/index.js`에서 context 결과의 excerpt/next 파일과 허용된 이어 읽기 위치를 세션 상태에 저장한다. 완전한 근거가 이미 반환된 파일은 native `read`/`grep`과 `tokensaver_docs_read` 모두 다시 열지 못하게 하고, 전체 요약처럼 `next`가 있는 경우에는 정확히 그 파일·시작 위치의 bounded read 1회만 허용한다. 다른 문서 파일은 해당 상태로 오차단하지 않는다.
+- `tests/test_model_plugin.py::test_v2_complete_context_evidence_blocks_redundant_markdown_read`는 짧은 문서 근거가 완전한 뒤 플러그인 read와 OpenCode 내장 read 양쪽이 차단되는지 검사한다. `test_v2_whole_document_summary_continues_from_bounded_next_line`는 지정된 다음 행 이후 재읽기는 차단되는지 검사한다. 두 테스트 모두 통과했다.
+- 재시험: `openrouter/google/gemma-4-26b-a4b-it:free`는 공유 upstream 429로 답변 전 종료되어 증거에서 제외한다. 격리 config에서 SDK dependency를 연결하지 않은 초기 시도는 프로젝트 플러그인이 로드되지 않아 제외했다. 이후 `OPENCODE_CONFIG_DIR`로 전역 main을 비활성화하고 SDK dependency가 포함된 프로젝트 복사본만 로드해 수정 branch를 실제 OpenCode `2.4.3`에서 시험했다.
+- OpenCode `--file policy.md`의 prompt hook 입력은 `files: []`이고 `prompt.text` 안에 `<file name="policy.md">…</file>` 형태로 원문이 들어오는 것을 임시 계측으로 확인했다. 질문 부분만 추출하고 원문 파일이 로컬 파일과 일치할 때 bounded TokenSaver 근거로 교체하는 코드는 이 실제 구조와 일치하며 기존 inline attachment source 테스트가 교체 경계를 검증한다. 임시 계측은 훅 진입 전 입력만 저장했으므로 최종 모델 HTTP request 전체 trace는 아니다.
+- 수정 branch 실행에서 일반 질문은 14일 기한과 주문제작품 하자 예외를 정확히 답했고 줄 3·5를 인용했다. 모델이 변환 Markdown의 `read_document`를 다시 요청했지만 호스트 도구 훅이 명시적 전체 요약이 아닌 후속 읽기를 거부했다. 최종 run의 합계는 input **13,179**, output **329**, reasoning **139**, cache-read **15,104**였다. 이 값에는 호스트/플러그인 문맥이 포함되고 동일 조건 미설치 대조군이 없으므로 절감률이 아니다.
+- 별도 수정 branch prompt에서는 사용자가 source 재검증을 명시했을 때도 read/grep/shell을 허용하도록 설정하고 단위 테스트로 확인했다. 이는 사용자가 직접 요청한 검증만을 위한 예외이며, 일반 문서 질문의 중복 읽기 제한을 해제하지 않는다. 이 예외의 실제 OpenCode UI 확인은 미실행이다.
+- 실행된 검증: `./.venv/bin/python -m unittest discover -s tests -q` 전체 로컬 suite 376개 통과, 12개 환경 조건 skip. 최신 수정 후 source branch plugin과 source CLI shim을 한 임시 bundle에 구성해 `tests.test_opencode_plugin` 8개도 별도 실행했고 전부 통과했다. 관련 V2 회귀 테스트 5개도 통과했다. 단위 테스트에서 원본/변환본 경로 별칭, 내장/MCP/shell 중복 읽기 제한, 전체 요약의 다음 범위 이어 읽기, 사용자가 명시적으로 원문 검증을 요청한 경우의 예외를 확인했다. provider 429로 끝난 OpenCode 요청은 사용량/정확도 비교에 포함하지 않는다.
+- 빌드 플러그인용 `tests.test_opencode_plugin`를 source 경로로 직접 실행한 초기 시도는 유효한 검증이 아니어서 제외했다. 이후 SDK와 source CLI shim을 포함한 임시 bundle fixture로 해당 8개 테스트를 모두 통과시켰다. 정식 native release bundle build 및 Windows 런타임은 별도 미검증이다.
+- 수정된 최신 source를 전역 main과 분리한 실제 OpenCode 2.4.3 프로젝트에서 일반 사실 질문으로 실행했다. 모델은 첫 모델 입력에 앞서 evidence로 교체된 경로에서 답했고, 변환본 `tokensaver-docs_read_document` 추가 요청은 evidence가 충분하다는 guard 응답으로 차단됐다. 답은 정확했다. 한 번의 실행이며 동일 환경 미설치 대조군이 없어 절감률로 보고하지 않는다.
+- 남은 다음 순서: (1) Codex U2 첫 응답 산술 오류와 citation 실패의 정확도 guard를 더 검증, (2) 두 호스트의 미설치 대조군/반복 및 OpenCode 1/3/10턴 대화 비용 측정, (3) 이미지 비전 모델 변경/저장 위치 UI 실기와 정식 native bundle/Windows runtime 검증이다. Codex A/C 10턴 1회 짝은 이미 실행했으나 조건별 3회 및 후속 라벨 수정 비용은 미측정이다. 유료 모델 사용 또는 계정 키 변경은 하지 않는다.
+
+### 2026-12-01 — OpenCode 비교·전체 요약의 실제 호스트 후속 검증
+
+- 두 견적 Markdown을 동시에 `--file`로 전달한 실제 OpenCode 2.4.3 실행에서 최초 구현은 파일당 max token 250을 설정해 양쪽 inline context가 `budget_exceeded`가 됐다. 모델이 `tokensaver_docs_context`를 두 번 호출했고 비교 답변은 맞았지만 자동 첫 입력 치환은 실패였다. 로컬 CLI 경계에서 동일 파일이 250일 때 실패하고 300일 때 ready가 되는 것을 확인했다.
+- inline context 예산을 문서당 최소 350으로 올리고, 훅이 이미 bounded evidence를 프롬프트에 넣으면 그 근거를 직접 사용하도록 세션 지침을 추가했다. 두 문서 fixture가 각각 350 예산을 받고 상태가 모두 ready일 때 prompt를 교체하는 회귀 테스트를 추가했다.
+- 수정 후 동일한 OpenCode 2.4.3 격리 프로젝트/모델로 재실행했다. 두 문서의 기본가·배송비·부가세 규칙이 첫 요청 문맥에 들어갔고, 모델 도구 호출 0회로 A KRW 113,300 / B KRW 110,000, B가 KRW 3,300 저렴하다는 답과 두 파일 줄 3–5 인용을 반환했다. 사용량은 input **726**, output **197**, reasoning **60**, cache-read **13,568**이었다. 합성 문서 1회 결과라 절감률/중앙값은 계산하지 않는다.
+- 전체 요약은 7개 섹션·27행 합성 문서로 실행했다. 첫 시도에서는 `next.file`의 프로젝트 상대 경로가 플러그인 CLI 작업 디렉터리 기준으로 처리되어 이어 읽기가 ENOENT로 실패했다. 이후 context의 source/excerpt/next 경로를 세션 프로젝트 기준 절대 경로로 정규화하고, `read`는 실제 성공 후에만 continuation 사용 상태를 소비하도록 바꿨다. MCP `read_document`/`outline_document`에도 프로젝트 경로를 넘기고 이미 전달된 내용의 중복 outline은 거부한다.
+- 최신 source plugin 격리 실행에서 전체 요약 모델은 `offset: 9`부터 마지막 줄 27까지 bounded read 1회만 했다. 이후 원문을 `wc -l`로 다시 열려는 shell 도구는 차단됐다. 답변에는 7개 섹션 모두, 14일 환불·7일 하자 신고·5영업일 환불 처리 기한, 배송비·주문제작·세일·묶음배송 예외와 줄 인용이 포함됐으며 사실 오류는 발견하지 못했다. 사용량은 input **875**, output **929**, reasoning **211**, cache-read **43,264**. 무료 제공자 및 단일 실행이며 대조군이 없어 비용절감 결과로 계산하지 않는다.
+- 회귀 테스트는 파일당 최소 근거 예산, 첫 프롬프트 다중 첨부 치환, 상대 `next.file`의 프로젝트 기준 정규화, MCP continuation 경로 변환, 읽기 실패 후 재시도, 성공한 continuation 1회 제한, 비요약 중복 읽기 차단, 명시적 원문 재검증 예외를 다룬다. 전체 suite `./.venv/bin/python -m unittest discover -s tests -q`: **378 통과, 12 환경 skip**. 최신 source plugin + source CLI shim 임시 bundle의 `tests.test_opencode_plugin`: **8 통과**.
+- 진행된 범위: 두 파일 비교와 전체 요약, U3 같은 세션 후속 질문, U5 새 대화 재검색을 OpenCode에서 실행했다. Codex에서도 U3/U5/U6 및 U2 비교/재검산을 실기했다. 남은 순서: OpenCode 동일 호스트 비용 대조/반복, Codex 비용 pilot 반복·후속 라벨 조건, U1~U6 빈틈, 이미지 모델 UI, native package/Windows 검증. 합성 Markdown 시험은 PDF·복잡 표·이미지 및 실제 사용자 문서 성능을 대표하지 않는다.
+
+### 2026-12-01 — Codex hook 근거 우선 경로 실기 확인
+
+- temporary test project에서 새 marketplace `codex-hook.sh`를 호출하고, 테스트용 cached-runtime shim을 통해 **현재 checkout의 `.venv` source CLI**로 전달했다. Codex CLI `0.172.0`, `gpt-6-luna`, `workspace-write`, 합성 `policy.md`를 사용했다. Codex는 `UserPromptSubmit` 이벤트에 `session_id`, `turn_id`, 문서 경로 질문을 전달했다.
+- Codex 답변: 환불 기한 14일, 주문제작품은 하자일 때만 예외를 맞췄다. CLI JSON 이벤트에 `command_execution` 항목이 없었다. 즉 이 단일 실행에서는 훅이 파일을 보관하고 근거를 추가한 뒤 모델이 직접 `rg`/`nl`/CLI로 원문이나 archive를 다시 열지 않았다. 임시 project archive에는 원본 SHA-256과 일치하는 1개 변환 버전이 생성됐다.
+- 토큰 사용량: input **23,257**, cached input 12,160, output **35**, reasoning 0. 이는 성공한 단일 호스트 관측값일 뿐이다. 앞선 skill-only run(55,308 input)은 `--ignore-user-config`, project-local skill 등 조건이 달라 같은 계열의 대조군으로 삼지 않는다. 절감률은 아직 계산하지 않는다.
+- 이 실행은 Codex project hook과 source CLI launcher를 사용했다. Marketplace plugin manager에서 새 manifest를 설치하고 훅 신뢰를 누르는 실제 UI/cold-start 흐름은 아직 검증하지 않았다. 첨부목록이 없는 경로 없는 첫 첨부 질문도 미검증이다.
+- 최신 회귀 재실행: `./.venv/bin/python -m unittest tests.test_knowledge tests.test_plugin_packages tests.test_marketplace_metadata -v` 48개 통과. `git diff --check`, hook JSON/manifest JSON parse, `sh -n` 통과. PowerShell은 이 환경에서 실행할 수 없어 Windows 검증은 남는다.
+
+### 2026-12-01 — Codex U3 실기 및 U5 검색 차단 기록
+
+- Codex CLI 0.172.0의 격리된 프로젝트 설정에 `UserPromptSubmit`/`PreToolUse`/`Stop` project hook을 등록하고, gpt-6-luna로 첫 질문과 `codex exec resume` 후속 질문을 같은 세션에서 실행했다. 첫 답은 14일 환불 기한을 `policy.md` 2행으로 인용했다. 이후 원본은 1회 archive/version/Markdown 변환됐고 세션 source pin에 버전·conversion 해시가 기록됐다.
+- 같은 세션에서 파일명을 다시 말하지 않은 “What about custom-made products?” 질문은 3행 근거로 “하자인 경우만 환불”이라고 맞게 답했고 “발췌 밖 세부 조건은 확인하지 못했다”고 한계를 밝혀냈다. 첫 턴 usage input 22,858/cached 7,296/output 84/reasoning 0, 후속 input 46,471/cached 14,592/output 181/reasoning 0. 후속 입력이 더 컸지만 이 수치는 두 턴의 서로 다른 전체 세션 입력이며 fixed Codex context·대화 이력·hook evidence 비용을 분리하지 않았다. U3 기능·정확도는 단일 실행 부분 통과, 비용 효과는 미측정이다. 실행은 격리 실험용 `--dangerously-bypass-hook-trust`를 사용했고 Marketplace 설치/사용자 신뢰 UI 시험은 아니다.
+- Codex U5 합성 report/source를 새 임시 프로젝트 archive에 보관·변환한 뒤, 새 Codex 대화에서 `knowledge search` CLI fallback으로 검색해 답을 완료했다. read-only sandbox에서는 CLI가 임시 디렉터리를 만들지 못해 실패했지만, 격리된 같은 fixture를 `workspace-write`로 실행하자 검색이 성공했고 “도착 시 하자, 7일 안 사진과 함께 신고”라는 정답 및 archive line citation을 반환했다. 다른 파일 read는 0회였다. 이 성공 실행은 단일 실기이며 대조군·반복이 없어 절감 미측정이다.
+- U5의 read-only failure는 환경 실패로 별도 기록한다. 제품의 좁은 작업 범위에서 hook이 local archive search를 수행하고 Markdown 결과를 주입하는 흐름은 확인됐다. Marketplace plugin manager UI 및 사용자가 실제 승인하는 trust 화면은 미검증이다.
+- Codex U6 편집 대조: 임시 프로젝트의 `README.md`에 `recieve`를 `receive`로만 고치라고 gpt-6-luna/Codex CLI에 요청했다. 결과 파일은 정확히 수정됐고 TokenSaver source hook은 해당 파일을 archive하지 않았다 (store에는 초기 `config.json`/`index.md`만 있고 raw version 없음). 모델은 기본 `rg`/Python 편집만 호출했다. 사용량 input **87,844**, cached input **67,584**, output **378**, reasoning **24**로 고정 호스트 문맥이 매우 컸다. 이는 작은 편집 단일 사례이며, plugin marketplace 설치 실기는 아니고 무설치 대조도 없으므로 절감률로 계산하지 않는다.
+
+### 2026-12-01 — Codex 토큰 비용 10턴 짝 pilot 및 citation/arithmetic 수정
+
+- Codex CLI 0.172.0, `gpt-6-luna`, 동일한 10개 user turn, 동일 16행 합성 `report.md`, 새 프로젝트 세션을 사용해 A(프로젝트 hook 없음)와 C(project hook/evidence)를 각 1회 실행했다. 모델/권한/호스트 설정은 같았고 Codex plugin hooks는 검증을 위해 invocation 동안 trust 검사를 우회했다. 이 시험은 Marketplace plugin manager 설치가 아니다.
+- A는 input 1,548,374 (cached 하위분류 1,168,256), output 4,803. C는 input 1,333,684 (cached 977,024), output 1,749. C-A input −214,690 (−13.87%). 응답별 input도 첫 턴 43,753→22,182, 열 번째 274,684→252,814였다. cache는 총 input 안에 포함되며 따로 더하지 않았다. 단일 짝이라 중앙값/범위가 아니고 통계적 성과로 보지 않는다.
+- 두 조건 모두 합성 정책 사실 10개는 답했으며 A는 첫 질문/재질문에서 `rg`를 2번 실행했다. C는 10턴 동안 shell/command execution 0회였다. 그러나 C의 초기 답변은 여러 citation을 source보다 한 행 뒤로 인용했다. 그 결과 품질 기준 실패로 처리하고, 근거 excerpt에 정확한 `[L<n>]` 태그를 각 Markdown 행에 붙여 해당 태그를 그대로 인용하도록 수정했다. 실제 Codex 새 첫 질문 재시험은 `[L4]`를 정확히 인용했다 (input 22,169/output 27).
+- Codex U2 합성 견적 비교 첫 응답도 양쪽 가격 규칙과 citation은 확보했지만 계산 오류를 냈다: 실제 A 113,300원, B 110,000원이지만 모델은 A가 8,700원 싸다고 잘못 판정했다. 이를 품질 실패로 기록했다. 비교/합계 질문에만 각 source의 총액을 독립적으로 계산하고, 포함된 세금은 더하지 말고, 차액을 재검산하라는 조건부 hook 지침과 테스트를 추가했다. 같은 대화의 명시적 재검산 요청에서 A 113,300원, B 110,000원, B가 3,300원 저렴하다고 정확히 답하고 라벨 인용도 맞았다 (follow-up input 44,906/cached 21,888/output 300). 첫 답변은 여전히 실패이므로 이는 수정 후 재질문 성공이지 자동 U2 첫 응답 통과가 아니다.
+- 지침 추가 후 다른 새 Codex session에서 같은 U2 첫 질문을 다시 실행했다. 이번에는 별도 재질문 없이 A=113,300원, B=110,000원, B가 3,300원 저렴하다고 답하고 양쪽 근거의 `[L2]`–`[L4]` 인용도 맞았다. usage input 22,111/cached 12,160/output 140. 이는 수정 후 한 번의 정확한 첫 응답이며 3회 반복 없이 안정성 완료로 보지 않는다.
+- C 10턴 비용은 `[L<n>]` 라벨 및 conditional arithmetic 지침 추가 전 기록이며, 라벨을 포함한 정확한 절감율은 미측정이다. A/C는 각 1회라 조건별 최소 3 독립 세션 기준을 충족하지 않는다. 10-turn pilot의 비용 자체가 1.3–1.5M input tokens여서 계획된 3회 반복은 실행하지 않았다. 답변 품질 실패와 큰 사용량 때문에 이 한 쌍만으로 출시/절감 통과를 주지 않고, 반복은 더 저렴한 승인된 측정 환경이 준비되기 전에는 보류한다.
+- 줄 라벨 및 arithmetic guidance 회귀: 첫 질문, 두 문서 비교, same-session 후속 인용, 조건부 계산 지침을 위한 `tests.test_knowledge` 대상 테스트 통과. 전체 suite는 이어서 재실행했다.
+- 최종 해당 수정 회귀: `./.venv/bin/python -m unittest discover -s tests -q` **380 통과, 12 환경 skip**. `node --check plugins/opencode/index.js`, OpenCode/Python research-routing JSON 파싱, `git diff --check`도 통과했다.
+
+### 2026-12-01 — OpenCode 시험 하네스 정정 및 최신 clean A/C 재시험
+
+#### 오염된 OpenCode 표본 폐기
+
+- 10턴 A/C 초안, 후속 citation smoke test, 중간 재실행은 `python3 - <<'PY'` heredoc 안에서 `subprocess.run(opencode...)`을 실행했고 OpenCode subprocess의 stdin을 닫지 않았다. `session export`에서 첫 사용자 메시지 뒤에 시험용 Python 하네스 전체가 붙어 있는 것을 확인했다. 이 실행들은 질문 문맥 자체가 달라진 표본이므로 토큰 수, 정답률, 도구 호출 횟수와 그 해석을 비교 근거에서 제외한다.
+- 폐기된 실행에는 이전 문서에서 보고한 OpenCode 10턴 A/C 입력 합계 22,626/58,197, 인용 재시험 D/E/F/G, 그리고 그 실행에서 파생한 “오염 없는 10턴” 및 citation 통과 주장이 포함된다. 이전의 253,880→171,079 장문 결과는 별도 시점/경로 기록으로 남겨 두되 이 최신 시험과 합치거나 일반 절감률로 쓰지 않는다.
+
+#### 유효한 3턴 A/C 짝
+
+- OpenCode CLI 2.4.3, 동일 모델 `openrouter/nvidia/nemotron-3.5-lightning:free`, 16행 합성 `report.md`, 같은 세 질문, 각각 새 프로젝트/세션 1개를 사용했다. A는 격리 설정의 미연결 환경(H), C는 현재 수정 브랜치 플러그인 환경(J)이다. 서버별 설정 확인으로 플러그인 유무를 확인했다.
+- 실행 드라이버는 외부 `.py` 파일에서 호출하고 각 `opencode run` subprocess에 `stdin=subprocess.DEVNULL`을 지정했다. session export에서 H/J의 사용자 메시지를 모두 확인해 프롬프트가 질문과 첨부 문서만 포함하고 실행용 하네스 문구는 포함하지 않음을 확인했다. session ID는 A `ses_dcf2ca523ffe9JmJGlBpdPpRlK`, C `ses_dcf27d11fffe42jmZ3w3niTSEz`다.
+
+| 3턴 합계 | A 미연결 | C 현재 플러그인 | C-A |
+|---|---:|---:|---:|
+| 입력 토큰(`input`) | 17,159 | 20,270 | +3,111 (+18.1%) |
+| 캐시 읽기(`cache.read`) | 25,344 | 29,568 | +4,224 (+16.7%) |
+| 출력 토큰 | 198 | 411 | +213 (+107.6%) |
+| `input + cache.read` 물량 합 | 42,503 | 49,838 | +7,335 (+17.3%) |
+
+- `input + cache.read`는 토큰 물량 합이며 endpoint 가격을 반영한 비용이 아니다. 이 free endpoint에서는 청구 비용을 얻지 못했다. 표는 조건당 세션 1개라 반복 중앙값/범위가 아니다.
+- 두 조건 모두 세 답변과 숫자 줄 인용이 맞았다: 표준 기한 4행, 주문제작 예외 7행, 승인 환불 기간 16행. A는 첫 턴 native `read` 1회 뒤 후속 두 질문에서 0회였다. C는 세 질문 모두 모델 tool call 0회였다.
+- C의 user-prompt export에 들어간 evidence는 질문마다 각각 원문 `[L3]`–`[L5]`, `[L6]`–`[L8]`, `[L15]`–`[L16]`이었다. 짧은 16행 문서 전문을 세 번 넣지 않고 질문에 맞는 구간만 전달했다. 그래도 C의 input과 cache-read 합은 A보다 17.3% 높았다. 답변 품질과 자동화 경로는 이 파일럿에서 통과했지만 토큰 절감 기준은 실패다. 어느 정도가 플러그인의 고정 도구/설명, host prompt, cache, evidence 때문인지는 분리 측정하지 않았다.
+
+#### 최신 압축 코드 재시험
+
+- H와 같은 A 기준 세션에 대해, 현재 압축 변경을 반영한 별도 프로젝트 K에서 동일한 모델·문서·3개 질문을 실행했다. 외부 Python 드라이버와 `stdin=DEVNULL`을 사용했고 session export에서 하네스 문구가 없음을 재확인했다. A는 `ses_dcf2ca523ffe9JmJGlBpdPpRlK`, 최신 C/K는 `ses_dcf1dd959ffeDgqYOuTzKX3AFf`다.
+
+| 3턴 합계 | A 미연결 H | C 압축 코드 K | C-A |
+|---|---:|---:|---:|
+| 입력 토큰(`input`) | 17,159 | 18,555 | +1,396 (+8.1%) |
+| 캐시 읽기(`cache.read`) | 25,344 | 29,568 | +4,224 (+16.7%) |
+| 출력 토큰 | 198 | 108 | -90 (-45.5%) |
+| `input + cache.read` 물량 합 | 42,503 | 48,123 | +5,620 (+13.2%) |
+
+- K의 user-prompt export에서 세 질문에 전달된 텍스트 길이는 281/388/449자였고, 모두 `[L4]`, `[L7]`, `[L16]` 근거를 포함했다. 하네스 본문은 없었다. 세 질문 모두 모델 tool call 없이 정답과 정확한 행 인용을 냈다.
+- 압축 전 C/J보다 K의 `input + cache.read`는 1,715토큰 낮아졌지만, 동일 A/H 기준으로는 여전히 13.2% 높다. 이 단일 비교는 개선 신호이지 절감 통과가 아니다. `input + cache.read`는 청구 비용이 아니라 토큰 물량 대용치이며, 조건당 세션 1개라 변동성을 알 수 없다.
+- 세션별 model request의 input 토큰은 A/H에서 `10,131 → 2,069 → 2,090 → 2,178`(첫 질문 중 native read tool round-trip 포함), C/K에서 `15,739 → 1,067 → 1,224`였다. C는 native read 왕복이 없어 후속 요청은 더 작았지만, 첫 model request가 A의 첫 요청보다 5,608토큰 컸다. 요청 순서와 도구 구성이 다르므로 이 차이를 플러그인 도구 스키마만의 비용으로 단정할 수는 없다. 다만 고정 skill/system/tool manifest가 문서 근거보다 큰 비용 후보라는 가설을 세울 근거가 생겼다. 비문서 대화의 plugin-on/off 대조가 아직 없어 idle overhead와 문서 처리 overhead를 나눠야 한다.
+
+#### 이번 수정과 회귀
+
+- `plugins/opencode/index.js`의 document context는 집중 질문의 기본 예산을 300토큰으로 낮추고 전체 요약 기본 예산은 1,000으로 둔다. 같은 synthetic 문서에서 300 예산 CLI 결과는 질문별 3행 안팎만 반환했고, 500 예산은 16행 전체를 반환했다.
+- 모든 context excerpt 행에 원문 절대 줄 번호 `[L<n>]`를 붙여 모델이 헤딩/발췌 순서로 다시 세지 않도록 했다. 파일명 없는 일반 질문형 후속(예: “How long…?”, “What date…?”)도 직전 문서 source에서 질문별 context를 받는다. 검색 결과가 없으면 문서 evidence를 넣지 않고 이전 문서 상태를 지운다.
+- 자동 테스트 `test_v2_same_session_follow_up_reuses_source_without_replaying_original`은 후속 evidence가 제한 주입되고 반복 `tokensaver_docs_read`가 막히며 관련 없는 날씨 질문에서 문서 안내가 사라지는 것을 확인한다. 다중 문서 요약 예산도 새 500 기본값을 반영했다.
+- 인용 지시는 실제로 `<project-relative source filename> [L<n>]`를 명시하도록 바꿨다. 모델 출력은 이 재시험에서 `[L<n>]`는 붙였으나 파일명은 출력하지 않아, 인용 표기 요구는 부분 통과로 기록한다.
+- 압축 serialization 및 후속 질문 변경 뒤 전체 회귀 `./.venv/bin/python -m unittest discover -s tests -q`에서 **380 통과, 12 환경 조건 skip**. 테스트의 citation-string assertion을 `includes` 확인으로 정리한 다음 관련 두 테스트도 통과했다. `node --check plugins/opencode/index.js`, `git diff --check` 통과.
+
+#### 남은 순서
+
+1. 같은 호스트·모델에서 비문서 1턴 A/C를 비교해 plugin idle overhead를 먼저 잰다. 그 뒤 host/tool schema/이력/evidence를 나눌 수 있는 trace를 수집하고, 원인을 확인하기 전에는 특정 구성요소를 단정하거나 임의로 도구 기능을 제거하지 않는다.
+2. 원인 확인 후에도 정확도와 사용 흐름을 유지하면서 C의 3턴 누적 물량을 A 이하로 줄이는 변경을 설계한다.
+3. 수정된 현재 코드와 깨끗한 stdin 하네스로 A/C를 조건별 최소 3회 반복한 뒤에만 중앙값·범위와 출시 판단을 낸다.
+4. Codex A/C 10턴 표는 저장소 안에 raw session export가 없어 prompt provenance를 다시 확인해야 한다. OpenCode 발견을 Codex에 그대로 일반화하지 않되, 재시험은 반드시 user prompt export로 하네스 오염 여부를 확인한다.
+5. 실제 Codex marketplace 설치/신뢰, 첨부만 한 질문, reader 합산 비용, 이미지 모델 선택 UI, Claude Code, Windows/native package 검증을 완료한다. 전체 출시 판정은 `[ ]` 보류다.
+
+### 2026-12-01 — OpenCode U3 후속 질문 및 U5 새 대화 조사 검색 실기
+
+- U3: 격리된 OpenCode 2.4.3 서버에서 `policy.md` 첫 질문으로 환불기한을 확인한 뒤 같은 session ID에서 파일명 없이 주문제작품 예외를 물었다. 두 번째 답변은 “하자인 경우만 환불”을 `policy.md` 1–6행 인용으로 답했고 모델 도구 호출은 0회였다. 첫 턴 usage input 16,035/output 80/reasoning 179, 두 번째 턴 input 16,239/output 116/reasoning 227 (cache 0)이었다. 답은 맞지만 호스트/대화 문맥 입력이 매우 크고 미설치 대조군이 없으므로 토큰 절감 통과로 계산하지 않는다.
+- U5 첫 실행: 별도 새 대화에서 조사 archive를 검색하자 모델은 `custom-made exception`만 검색해 이전 시험용 환불 정책 문서 2개와 조사보고서를 함께 받았다. 답에는 7일 내 도착 하자 신고라는 정답이 포함됐지만, 존재하지 않는 `tokensaver_docs_read_document`를 호출했다. 해당 도구는 실행 전 거부됐으나 이후 응답에 서로 다른 문서의 인용이 섞였다. 답변만 부분 통과하고 도구 선택·검색 정밀도 기준은 실패로 기록한다.
+- 이를 반영해 `plugins/opencode/research-routing.json`과 `tokensaver_docs/data/research-routing.json`, OpenCode native search tool 설명을 강화했다. 조사 주제/보고서명과 질문 용어를 함께 검색하고, 근거가 충분하면 바로 답하도록 했다. 잘린 근거를 이어 읽어야 할 때만 `sources[next.source_index]`와 `next.start_line`을 해석해 실제 등록된 `tokensaver_docs_read`로 정확히 한 번 이어 읽도록 했다. 없는 도구명과 원문 재열기는 금지한다.
+- 안내만으로 충분하지 않은 것이 첫 실행에서 드러나 실행 훅도 강화했다. 새 대화 archive follow-up 검색은 최대 2회로 제한하고, 검색 결과를 받은 뒤 내장 파일 읽기/outline/search와 shell 기반 Markdown 읽기를 차단한다. `truncated=true`인 경우에만 반환된 정확한 파일·행의 bounded continuation을 1회 허용한다. 잘못된 경로·행, 반복 읽기, 검색 재시도 한도 초과는 실행 전 거부한다.
+- 회귀: research guidance에서 도구 이름에 접두사가 중복되던 치환 버그도 고쳤다. `test_v2_research_routes_natural_prompts_and_skips_unnecessary_sync`, `test_v2_research_capture_and_fresh_chat_search_use_archive_tools`, 신규 `test_v2_research_followup_blocks_redundant_reads_and_bounds_truncated_continuation` 3개 통과했다.
+- U5 재실행: 새 OpenCode 세션은 주제/질문형 검색어 `refund policy custom exception`으로 한 번 검색했다. 결과에는 의도한 `refund-policy.md`와 유사 과거 시험 문서 2개가 함께 있어 검색 정밀도는 개선 대상이나, 모델은 report 발췌와 archive 요약을 이용해 “도착 시 하자, 7일 안 신고”를 정확히 답했다. 추가 검색·read·shell 호출은 0회였다. usage input 1,961/output 178/reasoning 1,389/cache-read 14,784. 합성 자료 1회이며 미설치 대조군이 없어 절감은 미측정이다.
+- 판정: OpenCode U3/U5 실제 호스트 흐름의 정확성과 무재독 경로는 부분 검증됐다. 첫 시험에서 발견한 잘못된 도구 호출과 반복 읽기를 실행 가드로 닫고 재시험에서 archive 검색 1회로 답했다. Codex U3/U5도 실제 CLI에서 한 번씩 통과했으나 반복/대조 비용은 미측정이다.
+
+### 2026-12-01 — OpenCode U6 일반 Markdown 편집 실기
+
+- OpenCode CLI 2.4.3 격리 프로젝트에서 합성 `editing.md`를 첨부하고 `recieve`를 `receive`로만 고치라고 요청했다. 모델은 파일을 읽고 `edit` 도구로 한 문장만 바꾼 뒤 결과를 확인했다. 파일의 다른 줄은 유지됐다.
+- 실행 기록에 TokenSaver context/search/prepare/capture 도구 호출은 0회였다. 모델은 기본 파일 읽기/편집/확인만 사용했다. usage는 input 861→1,216→1,370→1,555, output 75→107→75→27, reasoning 183→24→14→26, 각 단계 cache-read 14,784였다. 호스트 문맥이 포함된 단일 실행이며 무설치 대조군이 없어 절감 비교로 쓰지 않는다.
+- 이는 명시적인 오타 수정 U6 한 건만 확인한다. Codex, 더 복잡한 기존 문서 편집, 수정 요청에서 보관된 문서를 잘못 검색하는지에 대한 반복 시험은 남는다.
+- 전체 회귀: `./.venv/bin/python -m unittest discover -s tests -q` **380 통과, 12 환경 skip**. 실행 후 `node --check plugins/opencode/index.js`, 두 research-routing JSON 파싱 및 `git diff --check`도 순차 확인했다.
+
+### 2026-12-01 — OpenCode 검색 주제 좁히기 및 이미지 save-path 실기
+
+- U5 검색의 첫 topic-filter 재시험은 모델이 파일명 그대로 `refund-policy`를 검색했을 때 키워드 토큰화가 하이픈을 포함한 단일 단어로 처리해 `no_match`가 나는 것을 드러냈다. `tokensaver_docs/context.py`에서 검색어 단어를 하이픈 기준으로 분리하고, 프로젝트 archive search가 보고서 파일명과 검색어의 두 단어 이상 일치 시 제목이 일치하는 문서만 컨텍스트 대상으로 삼도록 보완했다.
+- 동일 OpenCode 2.4.3 격리 서버·새 대화에서 현재 plugin과 CLI source로 재시험했다. 모델은 `refund policy custom-made exception`으로 한 번 검색했고 결과는 의도한 `refund-policy.md` 1개뿐이었다. “도착 시 하자, 7일 안 신고”를 올바르게 답했다. 모델이 뒤이어 MCP `read_document`를 추가 호출했지만, 근거가 충분해 plugin guard가 실행 전에 차단했다. 따라서 실제 추가 원문 읽기는 0회이고, 시도된 도구 호출은 1회다. usage: 검색 전 input 1,021/output 105/reasoning 746/cache-read 14,784; 차단 도구 호출 후 input 1,874/output 110/reasoning 274/cache-read 14,784; 최종 응답 input 197/output 133/reasoning 167/cache-read 16,896. 검색결과 정밀도와 정확도는 통과, 모델이 중복 도구를 시도한 점 및 단일 run/대조군 부재로 절감 판정은 보류한다.
+- 신규 테스트 `test_research_search_prefers_documents_matching_a_specific_topic_title`은 report topic과 제목이 일치하는 파일만 남기는 동작과 하이픈 slug 검색을 확인한다. `test_v2_research_followup_blocks_redundant_reads_and_bounds_truncated_continuation`은 `saved refund-policy research` 영어 표현을 후속 조사로 인식하고, 검색 전 디렉터리 열기/셸 검색을 차단하며, 검색 뒤 정확한 bounded continuation 외 읽기를 막는 경로를 확인한다.
+- 이미지 경로: 임시 HTML에 파란 PNG를 넣고 실제 CLI `prepare --image-mode save-path`로 변환했다. 결과 `ready`, `ai_calls=0`; `out/assets/`에 이미지 1개가 원본과 바이트 단위로 동일하게 저장됐고 Markdown에는 `[이미지]` 및 상대 자산 경로가 본문 문단 사이에 기록됐다. 이는 모델 선택 없이 이미지를 보존하는 경로의 종단 CLI 확인이다. 실제 OpenCode/Codex 질문 UI에서 이미지 비호환 모델에 대해 “모델 변경 / 위치만 저장” 선택을 보여주는 흐름과 변경 모델 품질은 별도 미검증이다.
+- 남은 순서: OpenCode/Codex U1~U6 반복 및 미설치 대조, Codex U2 정확성 지침 이후 새 세션 첫 답변 확인, Codex/A~C 비용 3회 중앙값, OpenCode 1/3/10턴 비용, 이미지 모델 UI, native package/Windows runtime 검증이다. 전체 출시 판정은 여전히 보류한다.
+
+### 2026-12-02 — OpenCode 플러그인 전용 동작 및 자동 MCP 등록 제거
+
+#### 사용자 요구와 원인
+
+- 사용자는 TokenSaver를 OpenCode에서 **MCP 설정 없이 플러그인으로만** 사용하기를 원한다. OpenCode 설치 설정에는 TokenSaver plugin 패키지가 등록되어 있었고 별도의 사용자 MCP 설정은 없었다. 그런데 기존 플러그인 `plugins/opencode/index.js`는 검증된 CLI runtime이 로컬 캐시에 있으면 `ctx.mcp.transform(...)`을 호출해 내부 `tokensaver-docs` MCP 서버를 자동 등록했다. 따라서 사용자가 MCP를 끈 상태여도 플러그인이 별도 MCP 연결/도구 발견 경로를 띄울 수 있었다. 이는 사용자가 MCP를 설정한 결과가 아니라 플러그인 코드의 숨은 자동 동작이었다.
+- OpenCode 로그에서 `server-discover-probe-1`의 `unknown message ID`/`Invalid request parameters` 경고 뒤 내부 MCP의 `connected tools=11`이 관측됐다. 플러그인 로드 시 이 MCP handshake가 프로젝트 시작 지연에 관여할 수 있다는 직접 증거다. 첫 원인 분석 시 전역 설치본은 v0.5.7이었으며, 현재 checkout 소스/마켓플레이스 문서는 v0.5.8을 가리킨다. 기존 전역 설치본은 이 checkout 수정만으로 바뀌지 않는다.
+
+#### 수정 내용
+
+- `[x]` OpenCode v2 플러그인의 `ctx.mcp.transform` 내부 서버 등록을 제거했다. 캐시된 runtime 유무와 관계없이 OpenCode 플러그인은 native plugin tools와 hooks만 등록·사용한다. MCP server discovery를 기다리거나 중복 도구 집합을 띄우지 않는다.
+- `[x]` 문서화된 OpenCode native tool 경로는 그대로 두고, MCP 전용 tool alias/guard 경로를 정리했다. 단독 CLI와 별도 MCP adapter 지원은 이 플러그인 내부 서버 자동 실행과 별개의 제품 경로다.
+- `[x]` `plugins/opencode/README.md`, `docs/marketplace.md`, `tests/test_marketplace_metadata.py`, `tests/test_model_plugin.py`를 plugin-only 계약에 맞췄다. 활성화 시 MCP 등록이 없는지와 runtime 없이도 native plugin tool 경로가 동작하는지 회귀 테스트에 고정했다.
+- `[x]` 남아 있던 “background MCP connection이 준비되기 전에 도구 등록” 주석을 native plugin tool 등록을 설명하도록 수정했다.
+
+#### 속도 및 응답 측정
+
+- 격리한 OpenCode CLI와 동일한 무료 OpenRouter `nvidia/nemotron-3.5-lightning:free` provider로 간단한 `hi`를 비교했다. 미연결 기준 1.86/1.79/1.91초(입력 9,911), 기존 설치 플러그인 v0.5.7의 내부 MCP 경로 6.85/7.24/7.20초(입력 12,359)였다. 이 표본에서는 MCP 내부 등록 경로의 중앙 응답 시간이 약 7.20초, 미연결 기준 약 1.86초였고 입력도 2,448토큰 많았다.
+- 같은 v0.5.7 플러그인 사본에서 내부 MCP 등록만 끈 시험은 1.61/26.76/1.60초였으며 세 응답 모두 정상 완료됐다. 두 정상 응답의 중앙값은 1.61초다. 26.76초 지연은 MCP가 없어도 발생했으므로 외부 provider/network 변동도 남은 지연 요인이다. 이 짝은 소수의 단일 호스트 시험이지 전체 사용자 환경의 원인 분해나 통계적 보증은 아니다.
+- 수정된 현재 v0.5.8 소스를 fake cached runtime 경로로 띄운 `hi` 시험은 2.09초에 정상 응답했다. 실제 provider에 연결한 통제 시험에서 “응답 없음” 현상 자체를 재현하지는 못했다. 따라서 응답 불가의 모든 사례가 MCP 때문이라고 결론내리지 않는다. 다만 자동 MCP handshake와 그에 수반된 시작 지연은 코드/로그에서 확인했고 제거했다.
+- plugin-only 경로도 native tool 설명을 호스트에 노출하므로 미연결 기준보다 입력 토큰이 증가할 수 있다. 이번 시험에서 관측된 +2,448 입력은 native 도구 schema/host prompt 등 구성요소별로 분해하지 못했다. MCP 제거는 이 고정 비용이나 provider 지연까지 제거했다는 뜻이 아니다.
+
+#### 검증 및 현재 상태
+
+- `[x]` 대상 테스트 4개 통과: marketplace 활성화 시 runtime bootstrap 금지, plugin native tool 목록, 소스에서 `ctx.mcp` 등록 부재, MCP context 없는 native tool 실행.
+- `[x]` 전체 회귀 `./.venv/bin/python -m unittest discover -s tests -q`: **379 통과, 12 환경 조건 skip** (2026-12-02).
+- `[x]` `node --check plugins/opencode/index.js`, `git diff --check` 통과. OpenCode 소스에는 더 이상 `ctx.mcp` 호출이 없다.
+- `[~]` 이 수정은 현재 checkout/worktree에만 반영된 변경이며 아직 commit/push/release/전역 설치 업데이트가 아니다. 당시 사용자 전역 OpenCode plugin cache는 v0.5.7이었다. 따라서 사용자가 현재 설치한 패키지가 새 plugin-only 동작을 갖는다고 단정할 수 없다.
+- `[ ]` 수정된 패키지를 배포/업데이트한 뒤 사용자가 지정한 Orca OpenCode pane에서 plugin만 활성화해 `hi`, 첫 문서 질문, 문서 없는 일반 질문을 확인한다. plugin load log에 MCP discovery/`connected tools=11`이 없어야 하며 각각의 응답 시간과 성공 여부를 기록한다. 사용자의 현재 앱에서 실제 업데이트 적용은 이 기록 시점에 하지 않았다.
+- `[ ]` 같은 model/provider, OpenCode 버전, plugin/tool schema로 plugin off/on 각 3회 이상 반복해 p50/range와 input/cache/output usage를 기록한다. 비문서 `hi`에서 나타난 native tool 고정 토큰 비용도 별도 표기한다. 첫 문서 및 후속 문서 질문은 정확도와 저장/재사용을 함께 평가한다.
+
+#### 판단
+
+이전 사용 설명은 플러그인 연결만으로 쓸 수 있다는 인상을 주면서 내부에서 MCP를 자동 올리는 동작을 감추고 있었다. 이를 제거하는 코드 수정과 자동 회귀는 끝났다. 현재 설치본에서의 체감 개선, 응답 없음 완전 해소, 토큰 절감 효과는 업데이트된 패키지의 Orca 실기와 반복 A/C 비용 측정이 끝날 때까지 **미검증**이며, 전체 출시 판정도 계속 보류한다.
 

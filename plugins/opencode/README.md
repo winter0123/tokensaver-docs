@@ -7,9 +7,9 @@ user approves image analysis; no image is sent for analysis without that choice.
 
 ## Git-installed OpenCode 2 plugin startup
 
-For the GitHub `::path:plugins/opencode` package, **server plugin activation does not download the native runtime**. The V2 plugin registers its native document tools immediately and only checks for a previously bundled/cached CLI. The first actual `tokensaver_docs_prepare` or other native document tool call then downloads the pinned release into the per-user cache, verifying its published SHA-256, and executes it. If that runtime exists at the next OpenCode service startup, the optional internal local MCP bridge is registered automatically. Users do not configure MCP themselves.
+For the GitHub `::path:plugins/opencode` package, **server plugin activation does not download the native runtime**. The V2 plugin registers its native document tools immediately and only checks for a previously bundled/cached CLI. The first actual `tokensaver_docs_prepare` or other native document tool call then downloads the pinned release into the per-user cache, verifying its published SHA-256, and executes it. OpenCode uses the plugin's native tools and hooks only; it does not start or register an MCP server, whether or not the runtime is cached.
 
-The original ZIP bundle carries its own executable, so its previous activation and internal MCP behavior are preserved. This fix does not modify other plugins in `~/.opencode/plugins/`; errors about unrelated local plugins exporting an invalid default V2 definition need separate diagnosis.
+The original ZIP bundle carries its own executable, so plugin activation remains local and does not need a runtime download. This fix does not modify other plugins in `~/.opencode/plugins/`; errors about unrelated local plugins exporting an invalid default V2 definition need separate diagnosis.
 
 ## Image conversion settings
 
@@ -37,8 +37,7 @@ destination and persistence scope.
 
 ## OpenCode v2
 
-The bundle exposes a v2 plugin definition alongside the compatibility MCP server.
-It registers these native tools before connecting MCP:
+The bundle exposes a v2 plugin definition and uses its native OpenCode tools only:
 
 - `tokensaver_docs_prepare`
 - `tokensaver_docs_setup_model`
@@ -53,11 +52,10 @@ native v2 tool is not named `setup_conversion_model`. The installer selects the
 v1 or v2 loader from `opencode --version`; reinstall after changing major version.
 The v2 path has been exercised with OpenCode 2.1.3 on macOS arm64.
 
-The v2 tool guard permits only these read-only MCP tools
-`tokensaver-docs_list_free_models`, `tokensaver-docs_outline_document`,
-`tokensaver-docs_search_documents`, `tokensaver-docs_read_document`, and
-`tokensaver-docs_search_research`. Other
-MCP conversion and settings methods are not available through the v2 plugin.
+The plugin does not connect a background MCP server, avoiding a second set of
+document tools and MCP discovery during project startup. The standalone MCP
+server remains a separate installation option for users who explicitly choose
+MCP outside the OpenCode plugin.
 
 ## Project research archive
 

@@ -18,11 +18,14 @@ python benchmarks/html_policy_demo.py
 
 `token_demo.py`는 합성 문서 한 건에서 전문과 `tokensaver-docs search` 응답을 비교한다. `compare_qmd.py`는 직접 생성한 한국어·영어 합성 문서 세 건과 질문 세 개로 전문, tokensaver-docs 검색, QMD 2.8.3의 BM25 검색 결과를 비교한다. 두 스크립트 모두 tiktoken 선택 의존성이 필요하며 `cl100k_base`를 사용한다.
 
+`short_document_context_demo.py`는 짧은 Markdown에서 전문 전달과 제한 evidence 전달을 비교한다. 실제 `context_documents`와 같은 `serialize_context` JSON 결과 크기를 재고, 별도로 동일 질문·지시문을 감싼 전문/evidence 비교 envelope를 추정한다. envelope는 실제 호스트 요청이 아니라고 결과에 표시한다. 두 경우 모두 UTF-8 바이트와 `cl100k_base` 토큰을 세고, 기간 조건·예외 문구 보존을 assertion으로 확인한다. 재배포 가능한 합성 예제이며 실제 호스트 문맥, 전체 대화 이력, 모델 응답이나 청구 토큰을 측정하지 않는다.
+
 QMD 비교에는 Bun과 `bunx`가 필요하며, 최초 실행 시 공개 npm 패키지를 다운로드한다. 색인과 설정은 임시 디렉터리에 생성되고 기존 QMD 설정을 변경하지 않는다. 임베딩·외부 LLM·유료 API는 사용하지 않는다.
 
 ```sh
 python -m pip install '.[tokens]'
 python benchmarks/token_demo.py
+python benchmarks/short_document_context_demo.py
 python benchmarks/compare_qmd.py
 ```
 
