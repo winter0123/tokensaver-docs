@@ -31,5 +31,24 @@ class HostVerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'fallback'):
             self.check([json.dumps({'type':'tool_use','part':{'tool':'shell','state':{'status':'completed'}}})])
 
+    def test_unexpected_mcp_tool_is_not_ignored(self):
+        event={'type':'tool_use','part':{'tool':'tokensaver_docs_context','state':{'status':'completed','input':{},'output':'{}'}}}
+        with self.assertRaisesRegex(ValueError,'unexpected tool or MCP'):
+            self.check([json.dumps(event)])
+
+    def test_unexpected_host_tool_is_not_ignored(self):
+        event={'type':'tool_use','part':{'tool':'some_other_tool','state':{'status':'completed','input':{},'output':'{}'}}}
+        with self.assertRaisesRegex(ValueError,'unexpected tool or MCP'):
+            self.check([json.dumps(event)])
+
+    def test_invalid_ai_call_count_is_rejected(self):
+        event={'type':'tool_use','part':{'tool':'tokensaver_docs_prepare','state':{'status':'completed','output':json.dumps({'status':'ready','ai_calls':True})}}}
+        with self.assertRaisesRegex(ValueError,'AI-call count'):
+            self.check([json.dumps(event)])
+
+    def test_non_object_log_events_are_rejected(self):
+        with self.assertRaisesRegex(ValueError,'Malformed host event'):
+            self.check(['[]'])
+
     def test_damaged_logs_are_rejected(self):
         with self.assertRaises(json.JSONDecodeError):self.check(['{"type":'])
