@@ -1,7 +1,7 @@
 # 전체 대화 토큰 절감 검증·개선 계획
 
 초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-03
-기준 브랜치/커밋: `main` / `df7926bbe67e37cb17f62dbb20808eaadf15a681` (PR #20 병합 후)
+기준 브랜치/커밋: `main` / `f2b08a81d92008d095c3dd23fb5aeb5a085652e6` (PR #22 병합 후)
 상태: 진행 중 · 출시 판정 보류
 목표: 문서 기능이 실행됐는지가 아니라, 사용자가 같은 품질의 답을 얻을 때 문서 관련 대화 전체 토큰이 실제로 줄었는지 호스트별로 확인한다.
 
@@ -27,7 +27,7 @@
 | 5. 모델·이미지 선택 | `[~]` | 이미지 `save-path`는 실제 CLI에서 AI 호출 0회, 원본 이미지 보존과 Markdown 경로 기록을 통과했다. | 실제 OpenCode/Codex 비전 미지원 모델 선택 UI, 별도 reader 합산 비용 및 정확도 시험은 남았다. |
 | 6. 출시 판정 | `[ ]` | PR #10/#11/#13, #15/#16, #18/#19/#21이 main에 병합됐다. PR #19 OpenCode 검증기 fail-closed 강화와 PR #21 Codex rollout lifecycle 검증 강화는 각 PR head의 6개 OS/Python matrix를 통과했고, PR #19/#21 native bundle도 세 플랫폼 모두 통과했다. PR #20은 이력을 반영한 계획 문서 갱신으로 6개 OS/Python matrix를 통과했다. | 실제 Orca/OpenCode·Codex 흐름, A~D 반복 비용 원인 분석, Reader/이미지·Claude/Windows 실사용 검증이 남는다. 자동화 CI 통과는 제품 출시 판정이나 토큰 절감 증거가 아니다. |
 
-최신 main 기준은 PR #20 계획 문서 갱신 병합 커밋 `df7926bbe67e37cb17f62dbb20808eaadf15a681`이다. PR #18 계획 문서 기준선 갱신은 merge commit `98bae05d47a5466945837eaaf40249448ec328f2`로, PR #19 OpenCode 검증기의 예상하지 못한 MCP/호스트 도구 호출 거부 및 입력 검증 강화는 merge commit `4e32cda739c193335570d9b89b60a9cea2007ed6`로 main에 병합했다. PR #19 최신 head `76c54bffe54343f878fe14db5fe8b5859c749be1`의 Tests run [46996336665](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336665)와 Native bundle run [46996336802](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336802)는 모두 성공했다. PR #18 병합 후 main Tests run [46996296700](https://github.com/winter0123/tokensaver-docs/actions/runs/46996296700)도 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. PR #19 병합 후 main push run [47001816049](https://github.com/winter0123/tokensaver-docs/actions/runs/47001816049)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. 자동화 테스트와 native bundle 검증은 실제 Orca 동작이나 토큰 절감의 증거가 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py`는 현재 트리에 없어 현재 검증 범위에 포함되지 않는다.
+최신 main 기준은 PR #22 사후 CI 결과 기록 병합 커밋 `f2b08a81d92008d095c3dd23fb5aeb5a085652e6`이다. PR #18 계획 문서 기준선 갱신은 merge commit `98bae05d47a5466945837eaaf40249448ec328f2`로, PR #19 OpenCode 검증기의 예상하지 못한 MCP/호스트 도구 호출 거부 및 입력 검증 강화는 merge commit `4e32cda739c193335570d9b89b60a9cea2007ed6`로 main에 병합했다. PR #19 최신 head `76c54bffe54343f878fe14db5fe8b5859c749be1`의 Tests run [46996336665](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336665)와 Native bundle run [46996336802](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336802)는 모두 성공했다. PR #18 병합 후 main Tests run [46996296700](https://github.com/winter0123/tokensaver-docs/actions/runs/46996296700)도 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. PR #19 병합 후 main push run [47001816049](https://github.com/winter0123/tokensaver-docs/actions/runs/47001816049)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. 자동화 테스트와 native bundle 검증은 실제 Orca 동작이나 토큰 절감의 증거가 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py`는 현재 트리에 없어 현재 검증 범위에 포함되지 않는다.
 
 ## 남은 작업 실행 순서
 
@@ -921,3 +921,11 @@
 - PR #20 Tests run [47004946910](https://github.com/winter0123/tokensaver-docs/actions/runs/47004946910)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다.
 - PR #20 병합 후 main push run [47020644969](https://github.com/winter0123/tokensaver-docs/actions/runs/47020644969)도 여섯 조합 모두 성공했다. 이 run이 현재 `main` 기준의 사후 병합 CI 검증이다.
 - 이 PR은 PR #19/#21의 수정 내용과 근거를 계획 문서에 반영한 문서 변경이다. 남은 실제 호스트 검증이나 반복 토큰 절감 측정을 완료한 것으로 간주하지 않는다.
+
+
+### 2026-12-03 — PR #22 계획 문서 이력 및 main 사후 CI 기록
+
+- PR #22 [docs: record PR20 merge and post-merge CI](https://github.com/winter0123/tokensaver-docs/pull/22)을 main에 squash 병합했다. merge commit은 `f2b08a81d92008d095c3dd23fb5aeb5a085652e6`, 검증 대상 head는 `a484c26f4b6e68d98b2e6e2a8df1873d9ccd7ad0`이다.
+- PR #22 Tests run [47020938102](https://github.com/winter0123/tokensaver-docs/actions/runs/47020938102)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다.
+- PR #22 병합 후 main push run [47021226253](https://github.com/winter0123/tokensaver-docs/actions/runs/47021226253)도 여섯 조합 모두 성공했다.
+- 이 변경은 계획 문서의 최신 기준선과 검증 이력을 정합화한 문서 작업이다. Codex/OpenCode 실사용, 반복 A/B 비용 계측, 답변 정확도와 토큰 절감의 출시 기준은 여전히 미완료다.
