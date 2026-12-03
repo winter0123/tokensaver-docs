@@ -159,10 +159,14 @@ def analyze_rollout(file_path):
                 lifecycle_seen = True
                 if active_turn is not None:
                     anomalies["nested_task_started"] += 1
+                    host_failures += 1
                 open_turn("task_lifecycle")
                 continue
             if kind in {"task_complete", "turn_aborted", "turn_failed"}:
                 lifecycle_seen = True
+                if active_turn is None and kind == "task_complete":
+                    anomalies["orphan_task_complete"] += 1
+                    host_failures += 1
                 active_turn = None
                 if kind != "task_complete":
                     anomalies[kind] += 1

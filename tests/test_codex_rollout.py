@@ -287,6 +287,37 @@ class CodexRolloutTests(unittest.TestCase):
         self.assertTrue(three_report["summary"]["minimum_independent_runs_met"])
         self.assertEqual(three_report["summary"]["total_tokens"]["median"], 34)
 
+    def test_nested_task_start_makes_session_unevaluable(self):
+        path = self.write_events([
+            self.event("session_meta", {"id": "nested-lifecycle-session"}),
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 30, "output_tokens": 4, "total_tokens": 34}
+            }}),
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 20, "output_tokens": 2, "total_tokens": 22}
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+        report = build_report([path], "A", 0)
+        self.assertFalse(report["runs"][0]["evaluable"])
+        self.assertEqual(report["runs"][0]["anomalies"]["nested_task_started"], 1)
+
+    def test_orphan_task_complete_makes_session_unevaluable(self):
+        path = self.write_events([
+            self.event("session_meta", {"id": "orphan-lifecycle-session"}),
+            self.event("event_msg", {"type": "task_started"}),
+            self.event("event_msg", {"type": "token_count", "info": {
+                "last_token_usage": {"input_tokens": 30, "output_tokens": 4, "total_tokens": 34}
+            }}),
+            self.event("event_msg", {"type": "task_complete"}),
+            self.event("event_msg", {"type": "task_complete"}),
+        ])
+        report = build_report([path], "A", 0)
+        self.assertFalse(report["runs"][0]["evaluable"])
+        self.assertEqual(report["runs"][0]["anomalies"]["orphan_task_complete"], 1)
+
     def test_unterminated_lifecycle_turn_is_not_evaluable(self):
         path = self.write_events([
             self.event("session_meta", {"id": "unterminated-session"}),
