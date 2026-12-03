@@ -1,7 +1,7 @@
 # 전체 대화 토큰 절감 검증·개선 계획
 
 초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-03
-기준 브랜치/커밋: `main` / `4e32cda739c193335570d9b89b60a9cea2007ed6` (PR #19 병합 후, 이번 문서 갱신 직전)
+기준 브랜치/커밋: `main` / `66d8dea918912d3dadc80c4e82cb418e9c434385` (PR #21 병합 후, 이번 문서 갱신 직전)
 상태: 진행 중 · 출시 판정 보류
 목표: 문서 기능이 실행됐는지가 아니라, 사용자가 같은 품질의 답을 얻을 때 문서 관련 대화 전체 토큰이 실제로 줄었는지 호스트별로 확인한다.
 
@@ -27,7 +27,7 @@
 | 5. 모델·이미지 선택 | `[~]` | 이미지 `save-path`는 실제 CLI에서 AI 호출 0회, 원본 이미지 보존과 Markdown 경로 기록을 통과했다. | 실제 OpenCode/Codex 비전 미지원 모델 선택 UI, 별도 reader 합산 비용 및 정확도 시험은 남았다. |
 | 6. 출시 판정 | `[ ]` | PR #10/#11/#13이 main에 병합됐다. 추가로 PR #15 Codex 비교기 입력·세션/요약 일관성 검증과 PR #16 OpenCode 공개 결과 경로 비노출 수정이 각각 최신 head의 6개 OS/Python 테스트 matrix 및 3개 플랫폼 native bundle 검증을 통과했다(세부 run은 2026-12-02 로그). Codex A/C 10턴 파일럿은 조건당 1회이고 citation 품질 실패, OpenCode 최신 clean 비용 비교는 3턴 조건당 1회이며 연결군 사용량이 더 컸다. | PR #15/#16은 각각 merge commit `e68bf9a3f2b367155e1315a8b7f8dd426c9ff4c4`, `cb1f3628b96dd042cdf42744483720aef19fd4a9`로 main에 병합했다. 병합 후에도 실제 Orca/OpenCode·Codex 흐름, A~D 비용 원인 분석, 반복 비용·정확도 측정, Reader/이미지·Claude/Windows 실사용 검증이 남는다. 자동화 CI 통과는 제품 출시 판정이나 토큰 절감 증거가 아니다. |
 
-최신 main 기준은 PR #19 병합 커밋 `4e32cda739c193335570d9b89b60a9cea2007ed6`이다. PR #18 계획 문서 기준선 갱신은 merge commit `98bae05d47a5466945837eaaf40249448ec328f2`로, PR #19 OpenCode 검증기의 예상하지 못한 MCP/호스트 도구 호출 거부 및 입력 검증 강화는 merge commit `4e32cda739c193335570d9b89b60a9cea2007ed6`로 main에 병합했다. PR #19 최신 head `76c54bffe54343f878fe14db5fe8b5859c749be1`의 Tests run [46996336665](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336665)와 Native bundle run [46996336802](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336802)는 모두 성공했다. PR #18 병합 후 main Tests run [46996296700](https://github.com/winter0123/tokensaver-docs/actions/runs/46996296700)도 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. PR #19 병합 후 main push run [47001816049](https://github.com/winter0123/tokensaver-docs/actions/runs/47001816049)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. 자동화 테스트와 native bundle 검증은 실제 Orca 동작이나 토큰 절감의 증거가 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py`는 현재 트리에 없어 현재 검증 범위에 포함되지 않는다.
+최신 main 기준은 PR #21 병합 커밋 `66d8dea918912d3dadc80c4e82cb418e9c434385`이다. PR #18 계획 문서 기준선 갱신은 merge commit `98bae05d47a5466945837eaaf40249448ec328f2`로, PR #19 OpenCode 검증기의 예상하지 못한 MCP/호스트 도구 호출 거부 및 입력 검증 강화는 merge commit `4e32cda739c193335570d9b89b60a9cea2007ed6`로 main에 병합했다. PR #19 최신 head `76c54bffe54343f878fe14db5fe8b5859c749be1`의 Tests run [46996336665](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336665)와 Native bundle run [46996336802](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336802)는 모두 성공했다. PR #18 병합 후 main Tests run [46996296700](https://github.com/winter0123/tokensaver-docs/actions/runs/46996296700)도 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. PR #19 병합 후 main push run [47001816049](https://github.com/winter0123/tokensaver-docs/actions/runs/47001816049)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. 자동화 테스트와 native bundle 검증은 실제 Orca 동작이나 토큰 절감의 증거가 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py`는 현재 트리에 없어 현재 검증 범위에 포함되지 않는다.
 
 ## 남은 작업 실행 순서
 
@@ -905,3 +905,11 @@
 - PR #19 최신 head의 Tests run [46996336665](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336665) 및 Native bundle run [46996336802](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336802)이 모두 성공한 뒤 병합했다. PR #18 병합 후 main matrix [46996296700](https://github.com/winter0123/tokensaver-docs/actions/runs/46996296700)도 6개 OS/Python 조합 모두 성공했다.
 - PR #19 병합 후 main matrix run [47001816049](https://github.com/winter0123/tokensaver-docs/actions/runs/47001816049)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다.
 - 이 변경은 검증기 자동화의 허위 성공 가능성을 줄인 코드 수준 개선이다. 실제 OpenCode/Orca 호스트에서 새 플러그인이 로드되는지, 실제 모델 실행의 tool event가 기대한 형태인지, 실제 토큰 절감이 발생하는지는 여전히 미측정이다.
+
+
+### 2026-12-03 — Codex rollout 작업 수명주기 검증 강화
+
+- PR #21 [fix: reject malformed Codex task lifecycle](https://github.com/winter0123/tokensaver-docs/pull/21)을 main에 squash 병합했다. merge commit은 `66d8dea918912d3dadc80c4e82cb418e9c434385`, 검증 대상 head는 `4dc663bd29103df122555a5f5b0339acf9c23175`이다.
+- 중첩 `task_started` 및 고아 `task_complete` 이벤트를 host failure로 집계해 해당 세션이 비용 비교 표본으로 채택되지 않도록 수정했다. 각각의 회귀 테스트를 추가했다.
+- PR #21 Tests run [47002042960](https://github.com/winter0123/tokensaver-docs/actions/runs/47002042960)의 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합과 Native bundle run [47002042976](https://github.com/winter0123/tokensaver-docs/actions/runs/47002042976)의 Windows·macOS ARM·macOS Intel 세 플랫폼이 모두 성공한 뒤 병합했다.
+- 이 수정은 로그 무결성 및 비용 비교 표본 선별의 안전성을 높인다. 실제 Codex rollout 로그를 이용한 A~D 비용 실험이나 토큰 절감 실측을 대신하지 않는다.
