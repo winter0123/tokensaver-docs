@@ -2,7 +2,7 @@
 
 초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-03
 코드 기준 브랜치/커밋: `main` / `ab2b0682a72659e964b7e451bd30bf79c89682ee` (PR #23 이후 코드 변경 없음)
-문서 이력 기준: PR #24 병합 커밋 `599ca0cdbb6e2a33457e5f08fc4fb7a0643ebc0f`
+문서 이력 기준: PR #25 병합 커밋 `32aa7400c662069d1667cb58961ed869a0fe566e`
 상태: 진행 중 · 출시 판정 보류
 목표: 문서 기능이 실행됐는지가 아니라, 사용자가 같은 품질의 답을 얻을 때 문서 관련 대화 전체 토큰이 실제로 줄었는지 호스트별로 확인한다.
 
@@ -26,7 +26,7 @@
 | 3. 원문 최초 전달 시점 | `[~]` | OpenCode prompt hook 경계 테스트와 Codex 실제 UserPromptSubmit 근거 입력이 있다. | 실제 host 최종 request의 고정 안내·evidence 중복/토큰 경계를 완전히 관측하지 못했고, Codex 데스크톱 첨부는 미측정이다. |
 | 4. 원본 1회 보관·질문별 전송량 | `[~]` | clean OpenCode 3턴 짝에서 압축 전 연결군 input+cache가 17.3% 높았고, 같은 A 기준 최신 압축 코드 재시험은 13.2% 높았다. 둘 다 조건당 1회뿐이다. 이전 OpenCode Python-heredoc 비용표본은 사용자 메시지 오염으로 폐기한다. Codex 10턴 수치는 raw session export가 없어 prompt provenance를 재검증해야 한다. | host 고정 prompt/플러그인 설명/evidence/이력이 차지하는 양을 분리하고, 수정 코드의 반복 대조에서 답 품질을 유지하며 총 물량을 낮춰야 한다. |
 | 5. 모델·이미지 선택 | `[~]` | 이미지 `save-path`는 실제 CLI에서 AI 호출 0회, 원본 이미지 보존과 Markdown 경로 기록을 통과했다. | 실제 OpenCode/Codex 비전 미지원 모델 선택 UI, 별도 reader 합산 비용 및 정확도 시험은 남았다. |
-| 6. 출시 판정 | `[ ]` | PR #10/#11/#13, #15/#16, #18/#19/#21이 main에 병합됐다. PR #19 OpenCode 검증기 fail-closed 강화와 PR #21 Codex rollout lifecycle 검증 강화는 각 PR head의 6개 OS/Python matrix를 통과했고, PR #19/#21 native bundle도 세 플랫폼 모두 통과했다. PR #20·#22·#23·#24는 이력 및 기준선을 반영한 계획 문서 갱신으로 각각 6개 OS/Python matrix를 통과했다. | 실제 Orca/OpenCode·Codex 흐름, A~D 반복 비용 원인 분석, Reader/이미지·Claude/Windows 실사용 검증이 남는다. 자동화 CI 통과는 제품 출시 판정이나 토큰 절감 증거가 아니다. |
+| 6. 출시 판정 | `[ ]` | PR #10/#11/#13, #15/#16, #18/#19/#21이 main에 병합됐다. PR #19 OpenCode 검증기 fail-closed 강화와 PR #21 Codex rollout lifecycle 검증 강화는 각 PR head의 6개 OS/Python matrix를 통과했고, PR #19/#21 native bundle도 세 플랫폼 모두 통과했다. PR #20·#22·#23·#24·#25는 이력 및 기준선을 반영한 계획 문서 갱신으로 각각 6개 OS/Python matrix를 통과했다. | 실제 Orca/OpenCode·Codex 흐름, A~D 반복 비용 원인 분석, Reader/이미지·Claude/Windows 실사용 검증이 남는다. 자동화 CI 통과는 제품 출시 판정이나 토큰 절감 증거가 아니다. |
 
 코드 기준선은 PR #23 병합 커밋 `ab2b0682a72659e964b7e451bd30bf79c89682ee`이며, 이후 PR #24는 계획 문서만 변경했다. PR #24 병합 커밋은 `599ca0cdbb6e2a33457e5f08fc4fb7a0643ebc0f`이다. PR #24 병합 후 main run [47023873077](https://github.com/winter0123/tokensaver-docs/actions/runs/47023873077)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. PR #18 계획 문서 기준선 갱신은 merge commit `98bae05d47a5466945837eaaf40249448ec328f2`로, PR #19 OpenCode 검증기의 예상하지 못한 MCP/호스트 도구 호출 거부 및 입력 검증 강화는 merge commit `4e32cda739c193335570d9b89b60a9cea2007ed6`로 main에 병합했다. PR #19 최신 head `76c54bffe54343f878fe14db5fe8b5859c749be1`의 Tests run [46996336665](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336665)와 Native bundle run [46996336802](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336802)는 모두 성공했다. PR #18 병합 후 main Tests run [46996296700](https://github.com/winter0123/tokensaver-docs/actions/runs/46996296700)도 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. PR #19 병합 후 main push run [47001816049](https://github.com/winter0123/tokensaver-docs/actions/runs/47001816049)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. 자동화 테스트와 native bundle 검증은 실제 Orca 동작이나 토큰 절감의 증거가 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py`는 현재 트리에 없어 현재 검증 범위에 포함되지 않는다.
 
@@ -945,3 +945,11 @@
 - PR #24 [docs: refresh plan baseline after PR23](https://github.com/winter0123/tokensaver-docs/pull/24)을 main에 squash 병합했다. merge commit은 `599ca0cdbb6e2a33457e5f08fc4fb7a0643ebc0f`이다.
 - PR #24 병합 후 main push run [47023873077](https://github.com/winter0123/tokensaver-docs/actions/runs/47023873077)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다.
 - PR #24는 PR #23의 병합 이력과 CI 결과를 계획 문서에 반영한 문서 전용 변경이다. 실제 호스트 검증 및 토큰 절감 실측 상태는 바뀌지 않는다.
+
+
+### 2026-12-03 — PR #25 계획 문서 최신화 및 main CI 확인
+
+- PR #25 [docs: record PR24 merge and post-merge CI](https://github.com/winter0123/tokensaver-docs/pull/25)을 main에 squash 병합했다. merge commit은 `32aa7400c662069d1667cb58961ed869a0fe566e`이다.
+- PR #25 Tests run [47025497275](https://github.com/winter0123/tokensaver-docs/actions/runs/47025497275)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다.
+- PR #25 병합 후 main push run [47025839906](https://github.com/winter0123/tokensaver-docs/actions/runs/47025839906)도 여섯 조합 모두 성공했다.
+- PR #25는 PR #24 병합 이력과 사후 main CI 결과를 계획 문서에 반영한 문서 전용 변경이다. 실제 호스트 검증, 반복 비용 측정 및 토큰 절감 실측 상태는 바뀌지 않는다.
