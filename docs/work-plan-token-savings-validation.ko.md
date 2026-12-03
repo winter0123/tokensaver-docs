@@ -1,7 +1,7 @@
 # 전체 대화 토큰 절감 검증·개선 계획
 
 초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-03
-기준 브랜치/커밋: `main` / `f2b08a81d92008d095c3dd23fb5aeb5a085652e6` (PR #22 병합 후)
+기준 브랜치/커밋: `main` / `ab2b0682a72659e964b7e451bd30bf79c89682ee` (PR #23 병합 후)
 상태: 진행 중 · 출시 판정 보류
 목표: 문서 기능이 실행됐는지가 아니라, 사용자가 같은 품질의 답을 얻을 때 문서 관련 대화 전체 토큰이 실제로 줄었는지 호스트별로 확인한다.
 
@@ -929,3 +929,11 @@
 - PR #22 Tests run [47020938102](https://github.com/winter0123/tokensaver-docs/actions/runs/47020938102)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다.
 - PR #22 병합 후 main push run [47021226253](https://github.com/winter0123/tokensaver-docs/actions/runs/47021226253)도 여섯 조합 모두 성공했다.
 - 이 변경은 계획 문서의 최신 기준선과 검증 이력을 정합화한 문서 작업이다. Codex/OpenCode 실사용, 반복 A/B 비용 계측, 답변 정확도와 토큰 절감의 출시 기준은 여전히 미완료다.
+
+
+### 2026-12-03 — PR #23 최신 기준선 갱신 및 main CI 확인
+
+- PR #23 [docs: record PR22 merge and main CI](https://github.com/winter0123/tokensaver-docs/pull/23)을 main에 squash 병합했다. merge commit은 `ab2b0682a72659e964b7e451bd30bf79c89682ee`, 검증 대상 head는 `e9674a147d712cb58f84b48a55755ecdd5f2c8d8`이다.
+- PR #23 Tests run [47021506410](https://github.com/winter0123/tokensaver-docs/actions/runs/47021506410)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다.
+- PR #23 병합 후 main push run [47021875241](https://github.com/winter0123/tokensaver-docs/actions/runs/47021875241)도 여섯 조합 모두 성공했다. 현재 main HEAD는 `ab2b0682a72659e964b7e451bd30bf79c89682ee`다.
+- 이 기록은 문서의 기준선과 CI 이력을 바로잡은 것이다. 실제 호스트 검증과 반복 비용 측정이 완료된 것은 아니다.
