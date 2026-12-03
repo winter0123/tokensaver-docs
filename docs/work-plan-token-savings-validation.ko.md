@@ -936,7 +936,7 @@
 
 - PR #23 [docs: record PR22 merge and main CI](https://github.com/winter0123/tokensaver-docs/pull/23)을 main에 squash 병합했다. merge commit은 `ab2b0682a72659e964b7e451bd30bf79c89682ee`, 검증 대상 head는 `e9674a147d712cb58f84b48a55755ecdd5f2c8d8`이다.
 - PR #23 Tests run [47021506410](https://github.com/winter0123/tokensaver-docs/actions/runs/47021506410)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다.
-- PR #23 병합 후 main push run [47021875241](https://github.com/winter0123/tokensaver-docs/actions/runs/47021875241)도 여섯 조합 모두 성공했다. 현재 main HEAD는 `ab2b0682a72659e964b7e451bd30bf79c89682ee`다.
+- PR #23 병합 후 main push run [47021875241](https://github.com/winter0123/tokensaver-docs/actions/runs/47021875241)도 여섯 조합 모두 성공했다. PR #23 병합 직후 main HEAD는 `ab2b0682a72659e964b7e451bd30bf79c89682ee`였다.
 - 이 기록은 문서의 기준선과 CI 이력을 바로잡은 것이다. 실제 호스트 검증과 반복 비용 측정이 완료된 것은 아니다.
 
 
