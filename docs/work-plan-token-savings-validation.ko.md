@@ -39,7 +39,7 @@ PR #33 `9b2aa892101dd776932743ecd9cc34ba41596402`는 Codex hook의 non-executabl
 | 1 | **v0.5.8 draft 전달 및 Codex 설치 확인** `[~]` PR #33 hook 수정과 3개 OS native CI가 통과했다. v0.5.8 tag/draft를 만들고 Codex arm64 archive checksum을 확인했다. `codex plugin add tokensaver-docs@tokensaver`로 local cache를 갱신한 뒤, Codex CLI 0.173.0에서 `gpt-6-luna`로 synthetic policy 첫 질문을 했다. 답은 “14 days after delivery” `[L2]`; archive 파일 11개. 사용량은 input 21,772 (cached 12,160), output 19, reasoning 0이다. | 두 CLI 실기는 `--dangerously-bypass-hook-trust`와 draft binary를 가리키는 임시 `TOKENSAVER_DOCS_RUNTIME_HOME`을 사용했다. 데스크톱 trust UI 및 공개 v0.5.8의 기본 runtime 자동 다운로드/설치는 검증하지 않았다. 공개 전 draft release 설치 및 smoke 절차를 완료한다. | 일반 설치·신뢰 뒤 Codex plugin이 공개 runtime을 bootstrap해 첫 문서 질문에 정확한 답·citation/archive를 내야 한다. 현재 CLI 1회는 hook/model 경로의 부분 통과이며 desktop UI·기본 bootstrap 통과나 토큰 절감 증거는 아니다. |
 | 2 | **Codex 비용 역전 분석** `[~]` PR #15 비교기 통계/요약 검증과 PR #21 rollout lifecycle 검증이 main에 들어왔고, 관련 테스트 50개를 재실행해 통과했다. 12월 1일 A-1/C-1 10턴 로그 각 1개는 TokenSaver 근거 0자·품질 미확인이라 부적격이다. 별도의 동일 합성 policy/prompt 1턴 pilot에서는 Codex 0.173.0·gpt-6-luna 기준 A input 52,683 (cached 하위분류 45,440), output 197; C input 21,772 (cached 12,160), output 19였다. 양쪽 답과 `[L2]` 인용은 맞았고 A에는 archive가 없고 C는 11개 archive 파일을 만들었다. 단일 짝이라 비용 역전 원인을 판정하거나 절감 성공으로 처리하지 않는다. | 비용 예상과 수집기를 먼저 고정하고, 동일 CODEX_HOME base config에서 TokenSaver toggle만 바꾼 독립 A/C 세션을 반복한다. 같은 10턴을 완주해 정상 종료·답/citation 품질을 검사하고 1/3/10턴 usage를 기록한다. 원시 rollout은 로컬에서만 처리한다. | A/C 각 조건에서 동일 환경·문서·모델·10턴을 사용한 정상 종료 세션 3회 이상. 중앙값·범위와 제외 사유, 답·citation 품질을 기록한다. 기존 10턴 참고 로그와 이번 1턴 pilot은 이 완료 기준을 충족하지 않는다. |
 | 3 | **OpenCode 고정 비용 및 Orca smoke** `[~]` OpenCode 2.4.4의 실제 전역 config source에는 `github:winter0123/tokensaver-docs#main::path:plugins/opencode`가 있지만, `opencode plugin list`에는 `orca-opencode-status-tui`만 표시됐다. 별도 임시 프로젝트·격리 config에서 저장소의 OpenCode 플러그인을 직접 로드해 `opencode/big-pickle`에 `hi`를 보냈고, C 로그에서 TokenSaver plugin load를 확인했다. A/C 모두 정상 응답, 도구 호출 0회, provider cost 0이었다. 3회 독립 session씩의 비중복 전체 토큰(input+cache read/write+output+reasoning) 중앙값은 A 9,346 (범위 9,346–9,347), C 11,271 (범위 11,271–11,271)로, C가 1,925토큰(+20.6%) 더 썼다. 세 번 모두 C의 prompt context는 11,259, A는 9,335였다. `opencode mcp list`는 `No MCP servers configured`를 반환했다. | Orca에서 사용자가 실제로 쓰는 OpenCode session에 업데이트된 플러그인이 로드되는지, MCP handshake 없이 plugin-only로 동작하는지 별도 확인한다. 이후 plugin off/on 비문서 `hi` 조건을 Orca UI에서도 반복하고 response time/usage를 기록한다. 전역 config source와 plugin list의 차이가 실제 로드 상태에 미치는 영향도 확인한다. | Orca UI에서 TokenSaver plugin의 성공적 활성화, MCP 연결 부재, `hi` 응답 및 3회 usage 중앙값/범위가 확인돼야 한다. CLI 임시 프로젝트 파일럿은 Orca 실기 완료를 대체하지 않는다. |
-| 4 | **OpenCode 문서 누적 비용** `[~]` clean A/C 3턴 짝은 조건당 1회이며 연결군이 13.2% 높았다. 12월 4일 추가 합성 10턴 A/C 한 쌍은 A 205,183, C 133,715(−71,468, −34.8%)였고 10개 답 모두 정확했다. 다만 C가 후속 9턴에서 이미 전달한 근거를 재주입했고, 시험은 단일 짝이므로 절감 성공으로 판정하지 않는다. | 같은 세션에서 이미 보낸 동일 근거를 중복 주입하지 않도록 OpenCode prompt hook을 수정한다. 이후 같은 버전/모델/문서로 1·3·10턴 A/C를 반복하고, 첫 질문·같은 근거 후속·새 쟁점·새 대화 재검색을 나눠 계측한다. | 반복 근거 재주입 회귀 테스트 통과, 조건별 독립 실행 3회 이상, 답·예외·citation 정확도 통과. input/output/reasoning/cache를 비중복 합산한다. 연결군이 더 쓰면 절감 성공으로 처리하지 않고 원인을 분석한다. Orca UI 실기는 별도로 남는다. |
+| 4 | **OpenCode 문서 누적 비용** `[~]` 같은 모델/버전/문서/질문 10개로 수정 후 독립 A/C 세 쌍을 완료했다. A usage 201,280/214,280/215,652(중앙값 214,280), C 140,359/144,833/124,816(중앙값 140,359). 쌍별 감소율 중앙값 32.4%(범위 30.3–42.1%). 각 조건 답·인용 30/30 정확. 단, C 첫 세션에서 관련 없는 관리 메모 excerpt 1개가 추가 전달됐다. 따라서 반복 결과는 유망하지만 관련 근거 정밀도·기타 흐름이 남아 출시 성공으로 판정하지 않는다. | 무관한 검색 excerpt의 선택 원인을 확인한다. 같은 근거 반복 질문, 새 쟁점, 원문 변경, 새 대화 재검색을 나눠 첫 요청부터 계측한다. U1~U6, Orca 실기, Codex 비교와 합쳐 출시 판정을 갱신한다. | 같은 근거 `[L<n>]`+내용 줄 재전송은 각 C 세션에서 0회였다. OpenCode A/C 10턴 세션 조건별 3회와 정답·citation 기준은 충족했다. CI Python 행렬 12개 통과, native macOS ARM64 통과; macOS Intel 및 Windows native build가 아직 실행 중이다. TokenSaver 연결군 전체 10턴 중앙 usage는 미연결군보다 34.5% 낮고, 세 쌍의 paired 감소율 중앙값은 32.4%다. 이 결과를 다른 모델/프로젝트/Orca UI로 일반화하지 않는다. |
 | 5 | **U1~U6 호스트 흐름** `[~]` 여러 시나리오는 Codex/OpenCode에서 단일 실기했지만, 모든 행동의 반복 검증은 없다. | U1 첨부 사실 질문 → U2 두 문서/PDF 비교 → U3 같은 세션 후속 → U4 전체 요약·예외 → U5 조사 저장 후 새 대화 검색 → U6 기존 파일 편집 순으로 Codex와 OpenCode에서 실행한다. | 각 행동에서 호스트별 최소 3회, 정답·citation·예외·보관본·Markdown/이미지·호출 수를 기록한다. 편집은 불필요한 archive/reader 호출이 없는지 확인한다. 첨부 경로가 호스트에 노출되지 않는 경우는 지원으로 추정하지 말고 미측정/제약으로 기록한다. |
 | 6 | **Reader·이미지·플랫폼 검증** `[~]` 이미지 save-path와 payload 추정은 확인했지만 실제 선택 UI, Reader 합산 비용, Claude/Windows 실사용은 남았다. | Reader 켬/끔의 동일 질문 품질·전체 비용을 비교한다. 비전 미지원 시 “모델 변경 / 이미지 저장 후 경로 표시” 선택을 실제 UI에서 확인한다. Claude Code와 Windows 설치·실행을 각 호스트에서 검증한다. | 기본 문서 질문은 별도 Reader를 불필요하게 부르지 않는다. Reader를 쓴다면 Reader+주 모델의 총비용과 정답 품질이 모두 기록돼야 한다. 이미지 원본/Markdown 경로 및 모델 선택 결과, OS별 설치 결과를 남긴다. |
 | 7 | **출시 판정** `[ ]` | 1~6 단계 결과를 같은 지원 범위 기준으로 종합한다. 남은 실패는 지원 제한 또는 수정 작업으로 지정한다. | 호스트별 자동 처리 성공률, 정확도, 1/3/10턴 총사용량, 비문서 overhead, 설치/실패율, 반복 횟수·중앙값·범위가 있어야 한다. 답 품질을 유지하며 총량 감소가 반복 입증되지 않으면 출시 통과로 표시하지 않는다. |
@@ -1026,3 +1026,40 @@ PR #33 `9b2aa892101dd776932743ecd9cc34ba41596402`는 Codex hook의 non-executabl
 - 비중복 전체 usage(각 turn `input + cache.read + cache.write + output + reasoning`; cache를 input에 다시 더하지 않음) 누계는 A 205,183, C 133,715였다. 단일 짝 산술은 C−A −71,468(−34.8%)이다. 이 결과만으로 절감 성공을 선언하지 않는다. 조건별 독립 반복이 없고 합성 문서/CLI 환경이기 때문이다.
 - 세션 context를 관찰한 결과, C는 같은 문서·같은 대화의 후속 질문에서 이미 전달된 refund/VAT/damage evidence를 2~10턴에 총 9회 다시 보냈다. A에는 재독서가 없었으므로, 이는 계획의 “같은 근거 반복 전송 0회” 기준에 실패한 구현 결함이다. 다만 반복 근거가 총량 차이에서 차지한 정확한 토큰 수는 별도로 집계하지 않았으며, 고정 호스트 문맥·이전 대화 비용과 나누어 인과 추정하지 않는다.
 - 조치: OpenCode prompt hook이 세션별로 이미 전달한 줄 근거를 기억하고, 동일한 `[L<n>]`+내용 줄은 생략하며 새 쟁점에서 처음 발견된 줄만 추가하도록 수정한다. 명시적 원문 재검증 요청은 기존 재검증 흐름을 보존한다. 수정 뒤 자동 회귀를 확인하고, 동일 A/C 시나리오를 조건별 독립 세션 3회 이상 반복한다. 이 10턴 pilot은 참고용이며 출시 게이트의 반복 기준을 충족하지 않는다.
+
+
+### 2026-12-04 — OpenCode 동일 근거 재주입 수정
+
+- 10턴 pilot에서 확인한 후속 근거 반복을 막도록 `plugins/opencode/index.js`를 수정했다. 세션 상태에 이전에 전송한 `[L<n>]`+본문 줄을 보존하고, 다음 질문에서 동일한 줄을 다시 얻어도 prompt에 추가하지 않는다. 새로 검색된 줄만 추가하고, 원문 변경으로 줄 내용이 달라지면 변경된 내용을 전달한다.
+- 사용자가 원문/원본을 다시 읽어 검증하라고 명시하면 기존 근거 중복 방지를 우회해 근거를 다시 전달한다. 상대경로로 적은 파일명과 이전 세션의 절대경로도 같은 파일로 정규화해 후속 첨부를 인식한다.
+- `test_inline_attachment_supplies_archived_evidence_before_first_model_call` 회귀 시나리오를 확장했다. 같은 질문 반복에서 evidence와 추가 system guidance가 없는지, 원문 변경 뒤 새 줄이 오는지, 명시적 재검증에서 현재 줄이 다시 오는지 확인한다. OpenCode 관련 테스트 8개 전체 통과; 총 실행 145.287초. Bundle build 통과. 테스트는 로컬 v0.5.8 draft native runtime과 임시 패키지 경로로 실행했다.
+- 코드 변경은 `codex/opencode-dedupe-evidence-20261204`에 있으며 PR #39로 올릴 예정이다. 아직 PR CI 및 실제 OpenCode 10턴 비용 재시험은 하지 않았다. 그러므로 “같은 근거 재전송 0회”는 구현 회귀 기준에서 통과했지만, 실제 호스트의 대화 비용 효과는 미검증이다.
+
+
+### 2026-12-04 — OpenCode 수정 후 단일 10턴 A/C 재시험
+
+- 같은 OpenCode 2.4.4, `opencode/big-pickle`, 격리 OpenCode 서버, 동일 synthetic `policy.md`와 원래 10개 질문을 사용했다. C에는 PR #39 코드 번들을 project-local plugin으로 설치했고, A에는 plugin을 두지 않았다. CLI 자동화의 stdin에는 heredoc 코드가 섞이지 않도록 `DEVNULL`을 명시했으며 API context에서 10개 사용자 메시지가 실제 질문인지와 스크립트 문자열 부재를 확인했다. provider cost는 두 세션 모두 0이었다.
+- API의 비중복 usage(`input + cache.read + cache.write + output + reasoning`) 누계는 A 201,280, C 140,359였다. 한 쌍의 산술 차이는 C−A −60,921(−30.3%)이다. 10개 응답 모두 14일 반품, VAT 포함, 파손 48시간 사실과 `[L<n>]` 출처를 정확히 답했다. A는 첫 질문에서 `read` 1회, 후속 재독서 0회였다.
+- C의 prompt context에는 evidence 포함 user message가 4개 있었다. 부가세 `[L447-L450]`, 파손 `[L671-L674]`, 반품 `[L223-L226]`은 각 쟁점에서 처음 한 번씩만 보냈고, 같은 줄은 후속 질문에 재전송하지 않았다. 나머지 한 message는 무관한 administrative note 발췌(`[L95…]`)였다. 따라서 동일 근거 중복 기준은 이 한 세션에서 통과했지만 검색 결과 정밀도 기준은 아직 실패다.
+- 단일 A/C 짝이므로 30.3%를 재현된 절감률로 일반화하지 않는다. 최초 post-fix 시도 중 한 세션은 OpenCode child process가 자동화 heredoc을 stdin으로 받아 질문에 실행 스크립트가 섞여 무효 처리했다. 위 측정은 새 session에서 stdin을 차단해 다시 실행한 정상 대화이며 API 기록에서도 스크립트 혼입이 없음을 확인했다.
+- PR #39 CI 첫 실행은 기존 `test_model_plugin.py`가 동일 evidence가 다시 붙는다고 기대해 실패했다. 테스트 fixture를 새 쟁점에는 새 evidence를, 명시적 원문 재검증에는 같은 evidence를 보내는지 확인하도록 수정했다. `test_model_plugin.py` 47개(21.165초), `test_opencode_plugin.py` 8개(148.973초)는 수정 후 로컬에서 모두 통과했다. 수정 commit `ca782e2` push 후 Python matrix 12개와 native macOS ARM64는 통과했고, macOS Intel 및 Windows native build 결과는 아래 반복 실험 기록 시점에 pending이었다.
+
+
+### 2026-12-04 — OpenCode 수정 후 3쌍 A/C 10턴 반복
+
+- 조건: OpenCode 2.4.4, `opencode/big-pickle`, 동일 synthetic `policy.md`(674행/49,950자), 동일한 10개 질문, 같은 isolated config/data. A는 project-local TokenSaver plugin 없음, C는 PR #39 수정 번들. 각 조건 3개 독립 session, 총 6개 session. 자동 CLI의 stdin은 차단했고 API에서 사용자 질문 문자열 일치, 10턴 완주, 스크립트 혼입 부재를 각각 확인했다. 모든 호출의 provider cost는 0.
+- session별 전체 usage(각 assistant turn `input + cache.read + cache.write + output + reasoning`, cache 중복 합산 없음):
+
+  | 조건/세션 | 10턴 총 token | read tool | evidence 사용자 메시지 | 답·citation |
+  |---|---:|---:|---:|---|
+  | A1 `ses_dc06b9787ffek3a3aSFMUNJXMX` | 201,280 | 1 | 0 | 10/10 정확 |
+  | A2 `ses_dc0613099ffecgo15nVyewlM5j` | 214,280 | 1 | 0 | 10/10 정확 |
+  | A3 `ses_dc05f63dcffeHbRPKEeH2Ea4M2` | 215,652 | 1 | 0 | 10/10 정확 |
+  | C1 `ses_dc06f0c62ffesnZr7cAYFGJS6U` | 140,359 | 0 | 4 | 10/10 정확 |
+  | C2 `ses_dc060bf78ffeewlMq9Mwp0iOrB` | 144,833 | 0 | 3 | 10/10 정확 |
+  | C3 `ses_dc05f0eecffepQjPV6MN9D5fOz` | 124,816 | 0 | 3 | 10/10 정확 |
+
+- A 중앙값/범위는 214,280 / 201,280–215,652, C는 140,359 / 124,816–144,833다. 동일 순서로 짝지은 A→C 차이는 −60,921(−30.3%), −69,447(−32.4%), −90,836(−42.1%); paired 감소율 중앙값 32.4%다. 조건 중앙값 간 차이는 −73,921(−34.5%)다. 하나의 모델·프로젝트 synthetic fixture에서만 얻은 3쌍이므로 전체 제품 성과로 확대하지 않는다.
+- 수정 C에서 동일한 근거 줄은 같은 세션 후속 질문에 다시 삽입되지 않았다. C2/C3는 각 VAT·파손·반품의 새 쟁점마다 한 번씩 evidence를 전달했다. C1은 같은 세 가지 외에 무관한 administrative note `[L95…]`가 한 번 더 포함됐으므로 검색 excerpt 정밀도 개선은 남았다.
+- 모든 A/C 세션의 핵심 정답은 14일 반품(`[L224]`), VAT 포함(`[L448]`), 파손 48시간(`[L672]`)이었다. A는 세 세션 모두 원문 read를 첫 문서 질문에서 1회 사용했고 후속 read는 없었다. C는 0회의 모델 read 도구 호출로 bounded evidence를 전달했다. 다른 지원 호스트/파일 종류는 검증하지 않았다.
+- PR #39 `ca782e2` 업데이트 후 GitHub Actions Python OS/Python matrix 12개가 모두 통과했다. Native bundle workflow에서 macOS ARM64가 통과했고, macOS Intel과 Windows는 아직 실행 중이다. native 3개 플랫폼과 전체 CI가 완료되기 전 병합하지 않는다.

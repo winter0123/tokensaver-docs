@@ -73,8 +73,11 @@ elif args and args[0]=='context':
                 "truncated":True,"next":{"file":"docs/tokensaver-docs/converted/policy.md","start_line":2},"args":args}
     else:
         query=args[args.index('--')+2] if '--' in args else args[2]
-        result={"status":"no_match" if query=='unmatched' or 'weather' in query.lower() else "ready",
-                "sources":[source],"excerpts":[{"file":source,"start_line":1,"end_line":1,"status":"완료","text":"Evidence for "+source}],"args":args}
+        if query=='unmatched' or 'weather' in query.lower():
+            result={"status":"no_match","sources":[source],"excerpts":[],"args":args}
+        else:
+            evidence='Exception evidence for ' if 'exception' in query.lower() else 'Evidence for '
+            result={"status":"ready","sources":[source],"excerpts":[{"file":source,"start_line":1,"end_line":1,"status":"완료","text":evidence+source}],"args":args}
 elif args and args[0]=='knowledge':
     with open('knowledge-calls.log','a') as stream: stream.write(json.dumps(args)+'\\n')
     result={"status":"ready"}
@@ -277,9 +280,8 @@ assert.ok(!first.text.includes('custom orders are excluded.'));
 const followUp = {text:'What about the exception?',files:[]};
 await promptHook({sessionID:'same',messageID:'2',prompt:followUp});
 assert.ok(followUp.text.includes('Local document evidence'));
-assert.ok(followUp.text.includes('[L1] Evidence for'));
-assert.ok(!followUp.text.includes('Deadline is seven days'));
-assert.ok(!followUp.text.includes('custom orders are excluded.'));
+assert.ok(followUp.text.includes('[L1] Exception evidence for'));
+assert.ok(!followUp.text.includes('[L1] Evidence for'));
 const guidance={sessionID:'same',system:[]};
 await contextHook(guidance);
 const instruction=guidance.system.map(item=>item.text).join(' ');
@@ -287,6 +289,10 @@ assert.match(instruction,/already supplied bounded evidence/);
 
 const readTool=tools.get('tokensaver_docs_read');
 await assert.rejects(readTool.execute({file:'policy.md'},{sessionID:'same'}),/evidence is complete/);
+const verify = {text:'What about the exception? Please reread the original policy.md and verify it.',files:[]};
+await promptHook({sessionID:'same',messageID:'3',prompt:verify});
+assert.ok(verify.text.includes('Local document evidence'));
+assert.ok(verify.text.includes('[L1] Exception evidence for'));
 
 const newSession={text:'What about the exception?',files:[]};
 await promptHook({sessionID:'different',messageID:'1',prompt:newSession});
@@ -301,8 +307,8 @@ await contextHook(reset);
 assert.equal(reset.system.length,0);
 
 const calls=(await fixtureFs.readFile('cli-calls.jsonl','utf8')).trim().split('\\n').map(JSON.parse);
-assert.equal(calls.filter(args=>args[0]==='context').length,3);
-assert.deepEqual(calls.filter(args=>args[0]==='context').map(args=>args[args.indexOf('--max-tokens')+1]),['300','300','300']);
+assert.equal(calls.filter(args=>args[0]==='context').length,4);
+assert.deepEqual(calls.filter(args=>args[0]==='context').map(args=>args[args.indexOf('--max-tokens')+1]),['300','300','300','300']);
 assert.equal(calls.filter(args=>args[0]==='prepare').length,0);
 console.log(JSON.stringify({first:first.text,followUp:followUp.text,instruction}));
 """)

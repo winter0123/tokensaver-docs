@@ -171,6 +171,16 @@ function labelContextEvidence(evidence) {
   })};
 }
 
+function removePreviouslySentEvidence(evidence, previousLines = [], allowSourceRecheck = false) {
+  if (allowSourceRecheck || !Array.isArray(previousLines) || previousLines.length === 0) return evidence;
+  const sent = new Set(previousLines);
+  const excerpts = (evidence?.excerpts ?? []).map(excerpt => ({
+    ...excerpt,
+    text:excerpt.text.split('\n').filter(line => !sent.has(line)).join('\n'),
+  })).filter(excerpt => excerpt.text.length > 0);
+  return {...evidence,excerpts};
+}
+
 function requestsWholeDocumentSummary(text) {
   return /\b(?:summari[sz]e|summary of (?:the )?(?:whole|entire|complete)|all sections)\b|(?:문서|내용).{0,20}(?:전체|전부).{0,12}요약|전체\s*요약|모든\s*섹션.{0,12}요약/i.test(String(text ?? ''));
 }
@@ -1454,7 +1464,7 @@ export default {
       }
       if (request?.documents && [...request.documents.values()].some(state => !state.attempts || state.status === 'no_match')) {
         event.system.push({type:'text',text:documentQuestionGuidance(request)});
-      } else if (request?.documents?.size && [...request.documents.values()].every(state => state.status === 'ready')) {
+      } else if (request?.evidenceAdded !== false && request?.documents?.size && [...request.documents.values()].every(state => state.status === 'ready')) {
         event.system.push({type:'text',text:'TokenSaver already supplied bounded evidence for these documents. Use it directly; do not search or read them again unless the user explicitly asks to verify the original. Answer concisely and cite as <project-relative source filename> [L<n>], copying the exact tag. For an explicitly requested whole-document summary only, continue from the exact next range.'});
       }
       if (request?.conversion) {
@@ -1506,7 +1516,8 @@ export default {
       const previousSources = [...(previous?.documents ?? [])].filter(([, state]) => state.status === 'ready').map(([path]) => path);
       const sources = active ? [] : documentQuestionSources(text, prompt?.files, previousSources);
       const reusesPreviousSources = previousSources.length > 0 &&
-        sources.length === previousSources.length && sources.every(source => previousSources.includes(source));
+        sources.length === previousSources.length && sources.every(source =>
+          previousSources.some(previousSource => resolveSessionPath(source,directory) === resolveSessionPath(previousSource,directory)));
       // Replace local attachments only after bounded evidence is ready for each source.
       if (directory && sources.length > 0 && sources.length <= 4 &&
           (prompt?.files?.length === sources.length || reusesPreviousSources)) {
@@ -1529,24 +1540,35 @@ export default {
             documents.length = 0;
             break;
           }
-          documents.push({source:canonical,evidence:labelContextEvidence(evidence)});
+          const labeledEvidence=labelContextEvidence(evidence);
+          const previousDocument=findDocument(previous,canonical);
+          const evidenceLines=previousDocument?.evidenceLines ?? [];
+          const freshEvidence=removePreviouslySentEvidence(labeledEvidence,evidenceLines,
+            requestsSourceVerification(text));
+          documents.push({source:canonical,evidence:freshEvidence,
+            evidenceLines:[...new Set([...evidenceLines,...labeledEvidence.excerpts.flatMap(excerpt => excerpt.text.split('\n'))])]});
         }
         if (reusesPreviousSources && documents.length !== sources.length) {
           requestBySession.delete(sessionID);
           return;
         }
         if (documents.length === sources.length) {
-            event.prompt.files = [];
-            event.prompt.text = text + '\nLocal document evidence (converted Markdown lines):\n' + documents.map(({source,evidence}) => {
+            const evidenceAdded=documents.some(({evidence}) => evidence.excerpts.length > 0);
+            if (evidenceAdded) {
+              event.prompt.files = [];
+              event.prompt.text = text + '\nLocal document evidence (converted Markdown lines):\n' + documents.map(({source,evidence}) => {
+                if (!evidence.excerpts.length) return '';
               const sourcePath=relative(root,source).split(/[\\/]/).join('/');
               const excerpts=evidence.excerpts.map(excerpt => excerpt.text).join('\n');
               const next=requestsWholeDocumentSummary(text) && evidence.truncated && evidence.next
                 ? `\n[Continue at ${relative(root,evidence.next.file).split(/[\\/]/).join('/')} line ${evidence.next.start_line}]` : '';
               return `${sourcePath}\n${excerpts}${next}`;
-            }).join('\n\n');
-            setSessionRequest(sessionID,{text,messageID:event.messageID,allowContinuation:requestsWholeDocumentSummary(text),allowSourceRecheck:requestsSourceVerification(text),documents:new Map(documents.map(({source,evidence}) => [source,{
+              }).filter(Boolean).join('\n\n');
+            }
+            setSessionRequest(sessionID,{text,messageID:event.messageID,evidenceAdded,allowContinuation:requestsWholeDocumentSummary(text),allowSourceRecheck:requestsSourceVerification(text),documents:new Map(documents.map(({source,evidence,evidenceLines}) => [source,{
               attempts:1,status:'ready',next:evidence.next && typeof evidence.next.file === 'string'
                 ? {...evidence.next,file:resolveSessionPath(evidence.next.file,root)} : null,
+              evidenceLines,
               contextFiles:contextEvidencePaths(source,evidence,root),
               directory:root,
             }]))});
