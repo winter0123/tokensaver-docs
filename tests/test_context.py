@@ -52,6 +52,29 @@ class ContextTests(unittest.TestCase):
             self.assertNotIn('shipping costs', str(result['excerpts']))
             self.assertFalse(result['truncated'])
 
+    def test_common_question_words_do_not_rank_repeated_admin_notes_over_clause(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'policy.md'
+            notes = ''.join(
+                f'## Administrative Note {i:03}\n'
+                f'- Internal process reference {i:03}: review the routine handling notes.\n'
+                '- Standard requests follow the normal sequence and retain their status.\n'
+                '- The assigned operations team records completion in its log.\n'
+                for i in range(1, 166)
+            )
+            source.write_text(
+                '# Customer Policy\n\n' + notes +
+                '## Refunds\n- Standard returns: submit a request within 14 calendar days after delivery.\n',
+                encoding='utf-8',
+            )
+            result = document_context(
+                source,
+                'Using policy.md, what is the standard refund deadline? Cite the source as policy.md [L<n>].',
+                root / 'out', max_tokens=500,
+            )
+            self.assertIn('14 calendar days', result['excerpts'][0]['text'])
+
     def test_broad_summary_respects_tiny_character_budgets(self):
         from tokensaver_docs.context import context_records
         with tempfile.TemporaryDirectory() as tmp:
