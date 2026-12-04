@@ -18,6 +18,19 @@ class ReleaseTests(unittest.TestCase):
         with (ROOT/'pyproject.toml').open('rb') as stream:
             self.assertEqual(tomllib.load(stream)['project']['version'],__version__)
         self.assertEqual(json.loads((ROOT/'plugins/opencode/package.json').read_text())['version'],__version__)
+        self.assertEqual(json.loads((ROOT/'marketplace-plugin/.codex-plugin/plugin.json').read_text())['version'],__version__)
+        pins = (
+            'plugins/opencode/runtime.js',
+            'plugins/opencode/scripts/run.sh',
+            'plugins/opencode/scripts/run.ps1',
+            'marketplace-plugin/scripts/run.sh',
+            'marketplace-plugin/scripts/run.ps1',
+            'marketplace-plugin/scripts/codex-hook.sh',
+            'marketplace-plugin/scripts/codex-hook.ps1',
+        )
+        for relative in pins:
+            with self.subTest(path=relative):
+                self.assertIn('v' + __version__, (ROOT/relative).read_text(encoding='utf-8'))
 
     def fixture(self, artifacts):
         for system,cpu in (('darwin','arm64'),('darwin','x64'),('win32','x64')):
