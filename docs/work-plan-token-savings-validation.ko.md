@@ -1,8 +1,8 @@
 # 전체 대화 토큰 절감 검증·개선 계획
 
-초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-03
+초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-04
 코드 기준 브랜치/커밋: `main` / `ab2b0682a72659e964b7e451bd30bf79c89682ee` (PR #23 이후 코드 변경 없음)
-문서 이력 기준: PR #24 병합 커밋 `599ca0cdbb6e2a33457e5f08fc4fb7a0643ebc0f`
+문서 이력 기준: `main` / `32aa7400c662069d1667cb58961ed869a0fe566e` (PR #25)
 상태: 진행 중 · 출시 판정 보류
 목표: 문서 기능이 실행됐는지가 아니라, 사용자가 같은 품질의 답을 얻을 때 문서 관련 대화 전체 토큰이 실제로 줄었는지 호스트별로 확인한다.
 
@@ -26,9 +26,9 @@
 | 3. 원문 최초 전달 시점 | `[~]` | OpenCode prompt hook 경계 테스트와 Codex 실제 UserPromptSubmit 근거 입력이 있다. | 실제 host 최종 request의 고정 안내·evidence 중복/토큰 경계를 완전히 관측하지 못했고, Codex 데스크톱 첨부는 미측정이다. |
 | 4. 원본 1회 보관·질문별 전송량 | `[~]` | clean OpenCode 3턴 짝에서 압축 전 연결군 input+cache가 17.3% 높았고, 같은 A 기준 최신 압축 코드 재시험은 13.2% 높았다. 둘 다 조건당 1회뿐이다. 이전 OpenCode Python-heredoc 비용표본은 사용자 메시지 오염으로 폐기한다. Codex 10턴 수치는 raw session export가 없어 prompt provenance를 재검증해야 한다. | host 고정 prompt/플러그인 설명/evidence/이력이 차지하는 양을 분리하고, 수정 코드의 반복 대조에서 답 품질을 유지하며 총 물량을 낮춰야 한다. |
 | 5. 모델·이미지 선택 | `[~]` | 이미지 `save-path`는 실제 CLI에서 AI 호출 0회, 원본 이미지 보존과 Markdown 경로 기록을 통과했다. | 실제 OpenCode/Codex 비전 미지원 모델 선택 UI, 별도 reader 합산 비용 및 정확도 시험은 남았다. |
-| 6. 출시 판정 | `[ ]` | PR #10/#11/#13, #15/#16, #18/#19/#21이 main에 병합됐다. PR #19 OpenCode 검증기 fail-closed 강화와 PR #21 Codex rollout lifecycle 검증 강화는 각 PR head의 6개 OS/Python matrix를 통과했고, PR #19/#21 native bundle도 세 플랫폼 모두 통과했다. PR #20·#22·#23·#24는 이력 및 기준선을 반영한 계획 문서 갱신으로 각각 6개 OS/Python matrix를 통과했다. | 실제 Orca/OpenCode·Codex 흐름, A~D 반복 비용 원인 분석, Reader/이미지·Claude/Windows 실사용 검증이 남는다. 자동화 CI 통과는 제품 출시 판정이나 토큰 절감 증거가 아니다. |
+| 6. 출시 판정 | `[ ]` | PR #10/#11/#13, #15/#16, #18/#19/#21이 main에 병합됐다. PR #19 OpenCode 검증기 fail-closed 강화와 PR #21 Codex rollout lifecycle 검증 강화는 각 PR head의 6개 OS/Python matrix를 통과했고, PR #19/#21 native bundle도 세 플랫폼 모두 통과했다. PR #20·#22·#23·#24·#25는 병합/CI 이력 및 기준선을 반영한 계획 문서 갱신이다. | 실제 Orca/OpenCode·Codex 흐름, A~D 반복 비용 원인 분석, Reader/이미지·Claude/Windows 실사용 검증이 남는다. 자동화 CI 통과는 제품 출시 판정이나 토큰 절감 증거가 아니다. |
 
-코드 기준선은 PR #23 병합 커밋 `ab2b0682a72659e964b7e451bd30bf79c89682ee`이며, 이후 PR #24는 계획 문서만 변경했다. PR #24 병합 커밋은 `599ca0cdbb6e2a33457e5f08fc4fb7a0643ebc0f`이다. PR #24 병합 후 main run [47023873077](https://github.com/winter0123/tokensaver-docs/actions/runs/47023873077)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. PR #18 계획 문서 기준선 갱신은 merge commit `98bae05d47a5466945837eaaf40249448ec328f2`로, PR #19 OpenCode 검증기의 예상하지 못한 MCP/호스트 도구 호출 거부 및 입력 검증 강화는 merge commit `4e32cda739c193335570d9b89b60a9cea2007ed6`로 main에 병합했다. PR #19 최신 head `76c54bffe54343f878fe14db5fe8b5859c749be1`의 Tests run [46996336665](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336665)와 Native bundle run [46996336802](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336802)는 모두 성공했다. PR #18 병합 후 main Tests run [46996296700](https://github.com/winter0123/tokensaver-docs/actions/runs/46996296700)도 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. PR #19 병합 후 main push run [47001816049](https://github.com/winter0123/tokensaver-docs/actions/runs/47001816049)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. 자동화 테스트와 native bundle 검증은 실제 Orca 동작이나 토큰 절감의 증거가 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py`는 현재 트리에 없어 현재 검증 범위에 포함되지 않는다.
+코드 기준선은 PR #23 병합 커밋 `ab2b0682a72659e964b7e451bd30bf79c89682ee`이고, 이후 PR #24·#25는 계획 문서 변경이다. 현재 main 문서 기준은 PR #25 병합 커밋 `32aa7400c662069d1667cb58961ed869a0fe566e`다. PR #24 병합 후 main run [47023873077](https://github.com/winter0123/tokensaver-docs/actions/runs/47023873077)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. PR #18 계획 문서 기준선 갱신은 merge commit `98bae05d47a5466945837eaaf40249448ec328f2`로, PR #19 OpenCode 검증기의 예상하지 못한 MCP/호스트 도구 호출 거부 및 입력 검증 강화는 merge commit `4e32cda739c193335570d9b89b60a9cea2007ed6`로 main에 병합했다. PR #19 최신 head `76c54bffe54343f878fe14db5fe8b5859c749be1`의 Tests run [46996336665](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336665)와 Native bundle run [46996336802](https://github.com/winter0123/tokensaver-docs/actions/runs/46996336802)는 모두 성공했다. PR #18 병합 후 main Tests run [46996296700](https://github.com/winter0123/tokensaver-docs/actions/runs/46996296700)도 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. PR #19 병합 후 main push run [47001816049](https://github.com/winter0123/tokensaver-docs/actions/runs/47001816049)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다. 자동화 테스트와 native bundle 검증은 실제 Orca 동작이나 토큰 절감의 증거가 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py`는 현재 트리에 없어 현재 검증 범위에 포함되지 않는다.
 
 ## 남은 작업 실행 순서
 
@@ -36,7 +36,7 @@
 
 | 순서 | 작업 및 현재 상태 | 다음에 할 일 | 완료 기준 / 필요한 입력 |
 |---|---|---|---|
-| 1 | **Codex 비용 역전 분석** `[~]` 분석기·A~D 비교기가 있고, A/C 10턴은 각 1회 시험했다. C는 입력 13.87% 적었지만 citation 행이 틀려 품질 실패다. 원시 rollout JSONL은 저장소에 없다. | 먼저 동일 설정의 A~D 실험 가능 조건과 사용량을 점검한다. 기존 JSONL을 받을 수 있으면 로컬 분석기로 집계한다. 새 실험이면 조건·세션을 독립시켜 로그를 모으고, 비용이 과도하면 10턴 반복을 강행하지 말고 저비용 유효 시험 설계를 확정한 뒤 진행한다. | 모델/effort/CLI/권한/스킬·플러그인·문서가 고정되고 조건별 독립 실행 3회 이상, 10턴 완주, 답·citation 품질 통과. 중앙값·범위 및 실패 원인을 기록한다. 원시 JSONL은 저장소에 올리지 않는다. |
+| 1 | **Codex 비용 역전 분석** `[~]` PR #15 비교기 통계/요약 검증과 PR #21 rollout lifecycle 검증이 main에 들어왔다. 최신 main의 해당 테스트 50개를 재실행해 통과했다. 실제 자료는 여전히 없다. A/C 10턴은 조건당 1회이며 C citation 품질 실패다. | A~D rollout JSONL이 제공되면 로컬에서 우선 집계한다. 새 실행은 기존 파일럿의 큰 사용량을 고려해 조건과 예상 비용을 먼저 검토한다. 원시 로그는 저장소에 올리지 않는다. | A~D 동일 조건별 정상 종료 독립 세션 3회 이상, 10턴 완주, 답·citation 품질 통과. 중앙값·범위와 제외 사유를 기록한다. 입력 자료 전에는 미완료 유지. |
 | 2 | **OpenCode 고정 비용 및 Orca smoke** `[~]` MCP 자동 등록 제거와 native bundle CI는 통과했으나 사용자의 Orca 세션에서 새 플러그인 로드는 확인되지 않았다. 기존 `hi` 수치는 소수 실행이며 provider 지연 변동도 있었다. | 업데이트된 플러그인이 실제 로드되는지와 MCP handshake/중복 도구 등록이 없는지 먼저 확인한다. 같은 모델·provider·OpenCode 버전으로 플러그인 off/on 비문서 `hi`를 짝지어 측정한다. | 로그에서 plugin-only 경로 확인, `hi` 정상 종료·응답시간·input/cache/output 기록. 조건별 최소 3회 및 중앙값/범위. 외부 provider 지연과 native tool 고정 문맥 비용을 구분한다. |
 | 3 | **OpenCode 문서 누적 비용** `[~]` clean A/C 3턴 짝은 조건당 1회이며 연결군이 13.2% 높았다. | 고정 비용 실험과 같은 버전/모델/첨부를 사용해 문서 A/C를 1·3·10턴에서 반복한다. 첫 질문, 같은 문서 후속, 새 쟁점·새 대화 재검색을 나눠 기록한다. | 조건별 독립 실행 3회 이상, 답·예외·citation 정확도 통과. 실제 input/output/reasoning/cache를 합산하고 cache 하위 항목을 중복 합산하지 않는다. 연결군이 더 많이 쓰면 절감 성공으로 처리하지 않고 원인을 분석한다. |
 | 4 | **U1~U6 호스트 흐름** `[~]` 여러 시나리오는 Codex/OpenCode에서 단일 실기했지만, 모든 행동의 반복 검증은 없다. | U1 첨부 사실 질문 → U2 두 문서/PDF 비교 → U3 같은 세션 후속 → U4 전체 요약·예외 → U5 조사 저장 후 새 대화 검색 → U6 기존 파일 편집 순으로 Codex와 OpenCode에서 실행한다. | 각 행동에서 호스트별 최소 3회, 정답·citation·예외·보관본·Markdown/이미지·호출 수를 기록한다. 편집은 불필요한 archive/reader 호출이 없는지 확인한다. 첨부 경로가 호스트에 노출되지 않는 경우는 지원으로 추정하지 말고 미측정/제약으로 기록한다. |
@@ -945,3 +945,11 @@
 - PR #24 [docs: refresh plan baseline after PR23](https://github.com/winter0123/tokensaver-docs/pull/24)을 main에 squash 병합했다. merge commit은 `599ca0cdbb6e2a33457e5f08fc4fb7a0643ebc0f`이다.
 - PR #24 병합 후 main push run [47023873077](https://github.com/winter0123/tokensaver-docs/actions/runs/47023873077)은 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합 모두 성공했다.
 - PR #24는 PR #23의 병합 이력과 CI 결과를 계획 문서에 반영한 문서 전용 변경이다. 실제 호스트 검증 및 토큰 절감 실측 상태는 바뀌지 않는다.
+
+
+### 2026-12-04 — 최신 main 변경 검토 및 첫 단계 검증
+
+- 최신 main은 `32aa740`(PR #25)이다. 코드 기준은 PR #23의 `ab2b068`; 그 뒤 PR #24/#25는 계획 문서 이력 갱신이다. PR #19는 예상치 못한 OpenCode tool/MCP 실행을 fail-closed로 거부하고, PR #21은 중첩/고아 Codex task lifecycle을 비용 표본 부적격으로 처리한다.
+- 최신 main을 임시 추출해 `tests.test_compare_codex_conditions`, `tests.test_opencode_verification`, `tests.test_codex_rollout`을 실행했다. **50개 테스트 모두 통과**했다. 저장소 테스트 파일은 실행으로 변경하지 않았다.
+- A~D 실사용 비용 비교는 아직 실행되지 않았다. 저장소에 대상 rollout JSONL은 없고, 사용자가 별도 로그를 이번 요청에 제공하지 않았다. 기존 A/C 한 쌍은 조건당 1회이며 C citation 품질이 실패했고, 조건당 input이 1.3–1.5M tokens 규모였다. 이를 A~D 12회 반복으로 바로 확대하지 않는다.
+- 다음 순서는 기존 A~D rollout 자료를 받아 분석하거나, 예상 사용량이 낮은 유효 pilot의 조건을 먼저 확정하는 것이다. 실제 로그/측정 전까지 Codex 비용 원인과 토큰 절감 판정은 미완료다.
