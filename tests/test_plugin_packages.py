@@ -56,7 +56,7 @@ class PluginPackagingTests(unittest.TestCase):
             self.assertIn('ran',routed.stdout)
             self.assertEqual(json.loads(capture.read_text()),json.loads(event))
             cpu = 'arm64' if platform.machine().lower() in ('arm64','aarch64') else 'x64'
-            cached = root/'cache/v0.5.8'/f'darwin-{cpu}'/'bin/tokensaver-docs'
+            cached = root/'cache/v0.5.9'/f'darwin-{cpu}'/'bin/tokensaver-docs'
             cached.parent.mkdir(parents=True)
             cached.touch()
             cached.chmod(0o755)

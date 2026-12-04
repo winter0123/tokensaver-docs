@@ -18,7 +18,7 @@ When the user asks to convert a file, create Markdown, or save a research report
 - macOS: `sh "<plugin-root>/scripts/run.sh" COMMAND [ARGS...]`
 - Windows: `powershell.exe -NoProfile -File "<plugin-root>\scripts\run.ps1" COMMAND [ARGS...]`
 
-The first invocation downloads the pinned `v0.5.8` native archive from the official TokenSaver Docs GitHub Release, verifies its SHA-256 against the published checksums, and stores the binary in per-user cache. **Inform the user before first download and obtain approval when necessary.** No manual MCP registration or runtime PATH setup is needed. A new version requires updating the pinned release in the launchers. Supported binaries: macOS arm64/x64 and Windows x64. Linux is not covered by binary bootstrap. Network access, execution policy and download size can affect first use.
+The first invocation downloads the pinned `v0.5.9` native archive from the official TokenSaver Docs GitHub Release, verifies its SHA-256 against the published checksums, and stores the binary in per-user cache. **Inform the user before first download and obtain approval when necessary.** No manual MCP registration or runtime PATH setup is needed. A new version requires updating the pinned release in the launchers. Supported binaries: macOS arm64/x64 and Windows x64. Linux is not covered by binary bootstrap. Network access, execution policy and download size can affect first use.
 
 ## Conversion
 
