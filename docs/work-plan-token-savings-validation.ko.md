@@ -971,4 +971,9 @@
 - `codex-hook.sh`가 `sh "$root/scripts/run.sh" knowledge hook`으로 실행하도록 바꿨다. 회귀 테스트 fixture의 `run.sh`는 실행 권한을 주지 않고도 hook을 통해 호출되는지 검사한다.
 - 로컬 검증: `tests.test_plugin_packages.PluginPackagingTests.test_marketplace_codex_hook_skips_cold_unrelated_prompts_and_routes_documents` 통과, `sh -n marketplace-plugin/scripts/codex-hook.sh` 통과, `git diff --check` 통과.
 - 이 수정은 checkout에 설치한 marketplace hook의 launcher 호출 결함을 고친 코드 수정이다. 기존 사용자 설치에 반영하려면 새 plugin 버전이 필요하다. Codex UI에서 실제 marketplace 설치·신뢰·첫 문서 질문을 실행하는 검증, 실제 archive/evidence 생성, A/C 반복 비용 비교는 아직 남아 있으며 토큰 절감 성공으로 보지 않는다.
-- 다음 구현/검증 순서: 이 수정의 CI와 병합을 확인한 뒤 native draft-release workflow를 수동 실행해 macOS/Windows 번들을 검증한다. v0.5.8 runtime 다운로드 주소가 현재 404이므로 release asset이 유효해지기 전까지 기존 hook의 자동 설치 성공은 확인되지 않는다. 검증된 draft는 공개 전 검토 단계로 두고, 실제 Codex 설치 검증과 Codex/OpenCode 반복 토큰 측정은 계속 미완료로 유지한다.
+- 당시 예정했던 다음 단계는 native draft-release workflow 실행이었으나, workflow 정의를 확인해 실행 시 tag와 공개 prerelease를 생성함을 발견해 보류했다. v0.5.8 runtime 다운로드 주소가 현재 404이므로 release asset이 유효해지기 전까지 기존 hook의 자동 설치 성공은 확인되지 않는다.
+- `[x]` PR #33을 main에 squash 병합했다. merge commit은 `9b2aa892101dd776932743ecd9cc34ba41596402`이다.
+- `[x]` PR #33의 Python 테스트 matrix(Windows/macOS/Linux × Python 3.11/3.13) 12개와 native bundle Windows, macOS ARM64, macOS Intel 3개가 모두 통과했다. Intel 첫 실행은 whisper.cpp clone 중 GitHub DNS 실패로만 실패했고, 같은 job 재실행에서 전체 빌드·검증이 통과했다.
+- `[ ]` 사용자 설치에 이 수정을 전달하고 실제 Codex marketplace 설치·trust·첫 질문을 검증한다. 현재 `v0.5.8` tag/release asset이 없어 launcher의 자동 runtime 다운로드는 404다. PR CI artifact는 사용자의 설치 경로에 배포된 runtime이 아니다.
+- **출시 workflow 주의:** `.github/workflows/native-draft-release.yml`은 이름과 달리 실행 시 version tag를 push하고 `gh release create --prerelease`로 prerelease를 공개한다. 공개 전 검토만 가능한 draft workflow는 `.github/workflows/release.yml`이지만, 먼저 동일 버전 tag가 있어야 한다. 그러므로 native draft-release workflow를 실행하는 것을 단순한 테스트로 취급하면 안 된다. 실제 tag/prerelease 공개 또는 draft 생성은 별도 출시 결정이므로, 사용자 설치 검증 전에 실행하지 않았다.
+- 다음 순서는 출시 방식을 정해 검토 가능한 설치 artifact를 만드는 것, 그 artifact로 Codex 실제 설치/신뢰/첫 문서 질문을 통과시키는 것이다. 그 다음 Codex hook 기반 A/C 비용 반복과 OpenCode/Orca 실기 비용 비교를 진행한다. 사용자 세션이 없거나 provider quota가 막힌 항목은 측정하지 않은 상태로 유지한다.
