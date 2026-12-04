@@ -25,4 +25,4 @@ if [ ! -x "$binary" ] && ! grep -Eiq '"hook_event_name"[[:space:]]*:[[:space:]]*
   printf '{}\n'
   exit 0
 fi
-"$root/scripts/run.sh" knowledge hook < "$input"
+sh "$root/scripts/run.sh" knowledge hook < "$input"

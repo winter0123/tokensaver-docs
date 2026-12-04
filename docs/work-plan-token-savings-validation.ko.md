@@ -963,3 +963,12 @@
 - 무플러그인 로컬 기준을 보기 위해 `opencode/big-pickle`로 한 번 실행했다. `hi`에 12.56초 후 응답했다(input 20,046 / output 27 / reasoning 121, cache read/write 0). 모델은 `glob` 도구를 1회 호출했다. 단일 실행이며 Orca의 사용자 설정·TokenSaver 활성 상태를 재현하지 않으므로 고정 overhead 비교나 출시 판정에 포함하지 않는다.
 - 같은 OpenCode 2.4.4·`opencode/big-pickle`·`hi`를 빈 임시 디렉터리에서도 1회 실행했다. 3.79초 후 응답했고 input 9,441 / output 20 / reasoning 27 / cache 0, 도구 호출 0회였다. 프로젝트 안의 무플러그인 실행보다 input 10,605, 시간 8.77초가 더 컸다. 프로젝트 실행에서 `glob` 검색이 발생한 점과 연결된 차이로 보이지만, 단일 표본이고 provider/스케줄 지연도 통제되지 않아 인과관계는 미확정이다. 이 차이는 TokenSaver plugin 비용으로 귀속하지 않는다.
 - 다음 조치: 로컬 기본 provider의 402 잔액 제약은 사용자가 provider 설정/크레딧을 직접 바꾸지 않는 한 해소할 수 없다. 이후 TokenSaver가 설치된 실제 Orca/OpenCode 세션에서 같은 모델 `hi`와 문서 질문을 수행하고, plugin-only/MCP 부재 및 usage를 기록한다. 사용자 세션이 열려 있지 않아 그 검증은 현재 미완료다.
+
+
+### 2026-12-04 — Codex marketplace hook 실행 경로 수정
+
+- Codex marketplace hook의 최종 실행문이 `scripts/run.sh`를 직접 실행하고 있었으나 패키지 내 launcher 파일 mode는 `100644`다. 따라서 Unix에서 marketplace hook이 문서 질문을 분류해도 launcher 실행이 `Permission denied`로 실패할 수 있었다. 앞서 수행한 synthetic A/C pilot에서 C가 TokenSaver evidence/archive를 만들지 못한 원인과 일치하지만, 해당 pilot 프로세스의 원시 stderr를 보존하지 않았으므로 원인 귀속은 코드 경로와 재현 테스트에 근거한 강한 추정으로 기록한다.
+- `codex-hook.sh`가 `sh "$root/scripts/run.sh" knowledge hook`으로 실행하도록 바꿨다. 회귀 테스트 fixture의 `run.sh`는 실행 권한을 주지 않고도 hook을 통해 호출되는지 검사한다.
+- 로컬 검증: `tests.test_plugin_packages.PluginPackagingTests.test_marketplace_codex_hook_skips_cold_unrelated_prompts_and_routes_documents` 통과, `sh -n marketplace-plugin/scripts/codex-hook.sh` 통과, `git diff --check` 통과.
+- 이 수정은 checkout에 설치한 marketplace hook의 launcher 호출 결함을 고친 코드 수정이다. 기존 사용자 설치에 반영하려면 새 plugin 버전이 필요하다. Codex UI에서 실제 marketplace 설치·신뢰·첫 문서 질문을 실행하는 검증, 실제 archive/evidence 생성, A/C 반복 비용 비교는 아직 남아 있으며 토큰 절감 성공으로 보지 않는다.
+- 다음 구현/검증 순서: 이 수정의 CI와 병합을 확인한 뒤 native draft-release workflow를 수동 실행해 macOS/Windows 번들을 검증한다. v0.5.8 runtime 다운로드 주소가 현재 404이므로 release asset이 유효해지기 전까지 기존 hook의 자동 설치 성공은 확인되지 않는다. 검증된 draft는 공개 전 검토 단계로 두고, 실제 Codex 설치 검증과 Codex/OpenCode 반복 토큰 측정은 계속 미완료로 유지한다.
