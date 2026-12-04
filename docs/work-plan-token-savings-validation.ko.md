@@ -1,8 +1,8 @@
 # 전체 대화 토큰 절감 검증·개선 계획
 
 초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-04
-코드 기준 브랜치/커밋: `main` / `ca84d46` (PR #39 OpenCode 후속 근거 중복 수정 병합)
-문서 이력 기준: `main` / `ca84d46` (PR #39까지의 최신 계획 기록)
+코드 기준 브랜치/커밋: `main` / `9074a68` (PR #40 Codex 검색 순위 수정 및 runtime 실패 시 원문 직접 읽기 방지 병합)
+문서 이력 기준: `main` / `9074a68` (PR #40까지의 최신 계획 기록)
 상태: 진행 중 · 출시 판정 보류
 목표: 문서 기능이 실행됐는지가 아니라, 사용자가 같은 품질의 답을 얻을 때 문서 관련 대화 전체 토큰이 실제로 줄었는지 호스트별로 확인한다.
 
@@ -21,10 +21,10 @@
 
 | 계획 | 현재 상태 | 확인된 내용 | 남은 핵심 검증 |
 |---|---|---|---|
-| 1. 자동 실행 누락 지점 | `[~]` | OpenCode 숨은 MCP 자동 등록 제거와 PR #39 같은 근거 재주입 차단이 main에 병합됐다. 실제 실행 중 OpenCode 2.4.4에서 전역 GitHub TokenSaver plugin 설정이 로드되고 MCP 서버 0개인 상태로 `tokensaver_docs_context` 호출까지 확인했다. | v0.5.8은 현재 GitHub draft release라 public bootstrap URL `/releases/download/v0.5.8`이 404를 반환한다. 질문은 원문 직접 읽기로 fallback해 응답하지만 archive/evidence 경로는 실패한다. Codex 사용량 제한으로 실기 A/C 반복도 미완료다. draft를 공개해 공개 bootstrap 경로를 고칠지에 대한 release 승인이 필요하며, Codex desktop trust UI도 남았다. |
+| 1. 자동 실행 누락 지점 | `[~]` | OpenCode 숨은 MCP 자동 등록 제거와 PR #39 같은 근거 재주입 차단이 main에 병합됐다. 실제 실행 중 OpenCode 2.4.4에서 전역 GitHub TokenSaver plugin 설정이 로드되고 MCP 서버 0개인 상태로 `tokensaver_docs_context` 호출까지 확인했다. PR #40은 Codex 검색 관련성을 수정하고 runtime 오류 시 원문 직접 읽기로 우회하지 않도록 지침을 추가해 main `9074a68`에 병합됐다. | v0.5.8 draft runtime은 일반 사용자 bootstrap URL에서 404다. v0.5.8 바이너리는 이번 검색 수정 이전에 만들어졌으므로 단순 draft 공개로는 해결되지 않는다. 현재 main 코드로 새 native runtime release를 빌드하고 공개해야 한다. Codex 사용량 제한 때문에 A/C 비용 반복은 미완료이며 Codex desktop trust UI도 남았다. |
 | 2. 사용자 행동별 처리 | `[~]` | OpenCode에서 U2 비교, U3 후속, U4 요약, U5 새 대화 검색, U6 편집을 실제 모델로 실행했다. Codex에서 U1/U3/U5/U6 주요 경로를 실기했다. | Codex U2/U4, 호스트별 반복, 복잡 PDF/실사용 문서는 남았다. |
 | 3. 원문 최초 전달 시점 | `[~]` | OpenCode prompt hook 경계 테스트와 Codex 실제 UserPromptSubmit 근거 입력이 있다. | 실제 host 최종 request의 고정 안내·evidence 중복/토큰 경계를 완전히 관측하지 못했고, Codex 데스크톱 첨부는 미측정이다. |
-| 4. 원본 1회 보관·질문별 전송량 | `[~]` | OpenCode 수정 코드의 동일 환경 3쌍 10턴 A/C에서는 중앙값 총량이 A 214,280, C 140,359로 C가 34.5% 낮았고 30/30 답변·citation이 맞았다. Codex 신규 1쌍에서는 A 입력 1,882,883, C 입력 1,219,155로 관찰상 낮았으나 A의 VAT 인용 3건이 틀리고 C 첫 환불 질문은 근거가 없어 실패했으므로 절감 표본에서 제외한다. | OpenCode는 Orca 실사용 및 다른 문서/모델 범위가 남았다. Codex는 검색 관련성 수정 후 독립 3쌍으로 정확도·실제 전체 usage를 다시 측정하고, 호스트 안내·plugin 안내·evidence·도구 이력을 분리해야 한다. |
+| 4. 원본 1회 보관·질문별 전송량 | `[~]` | OpenCode 수정 코드의 동일 환경 3쌍 10턴 A/C에서는 중앙값 총량이 A 214,280, C 140,359로 C가 34.5% 낮았고 30/30 답변·citation이 맞았다. Codex 신규 1쌍은 A의 VAT citation 3건이 틀리고 C 첫 환불 질문은 근거가 없어 실패했다. PR #40에서 원인을 수정했고 전체 396 테스트, Python matrix 12개, native 3개 플랫폼이 통과해 main `9074a68`에 병합됐다. 수정 후 Codex 실기는 7턴까지 답/citation은 맞았지만 사용량 제한으로 중단됐다. | OpenCode는 Orca 실사용 및 다른 문서/모델 범위가 남았다. Codex는 사용량이 허용될 때 새 runtime으로 A/C 독립 3쌍·10턴을 실행해 정확도와 실제 전체 usage를 다시 측정하고, 호스트 안내·plugin 안내·evidence·도구 이력을 분리해야 한다. |
 | 5. 모델·이미지 선택 | `[~]` | 이미지 `save-path`는 실제 CLI에서 AI 호출 0회, 원본 이미지 보존과 Markdown 경로 기록을 통과했다. | 실제 OpenCode/Codex 비전 미지원 모델 선택 UI, 별도 reader 합산 비용 및 정확도 시험은 남았다. |
 | 6. 출시 판정 | `[ ]` | PR #10/#11/#13, #15/#16, #18/#19/#21이 main에 병합됐다. PR #19 OpenCode 검증기 fail-closed 강화와 PR #21 Codex rollout lifecycle 검증 강화는 각 PR head의 6개 OS/Python matrix를 통과했고, PR #19/#21 native bundle도 세 플랫폼 모두 통과했다. PR #20·#22·#23·#24·#25·#28·#30은 병합 이력 및 검증 상태를 반영한 계획 문서 갱신이다. | 실제 Orca/OpenCode·Codex 흐름, A~D 반복 비용 원인 분석, Reader/이미지·Claude/Windows 실사용 검증이 남는다. 자동화 CI 통과는 제품 출시 판정이나 토큰 절감 증거가 아니다. |
 
@@ -1082,5 +1082,14 @@ PR #33 `9b2aa892101dd776932743ecd9cc34ba41596402`는 Codex hook의 non-executabl
 - `opencode` 2.4.4 daemon이 실행 중임을 확인했다. `~/.config/opencode/opencode.json`에는 `github:winter0123/tokensaver-docs#main::path:plugins/opencode`, `opencode mcp list`는 비어 있었다. `opencode plugin list`는 이 GitHub plugin을 표시하지 않았지만, 임시 project에서 문서 질문을 보냈을 때 실제 `tokensaver_docs_context` tool이 호출돼 plugin 로드는 확인됐다. 즉 OpenCode plugin 경로는 동작하며 MCP는 필요하지 않다.
 - 새 임시 project에서 `hi` 질문은 `opencode/big-pickle`로 약 5.8초 뒤 응답했다. 다만 빈 폴더 탐색 때문에 glob/shell 도구 2개를 사용하고 “여기서 무엇을 할까요?”라고 답했다. 최근 저장된 기존 Greeting 세션도 성공했으므로 현재 관측만으로 호스트가 전반적으로 무응답이라고 결론 내릴 수는 없다. 비용은 0이었다.
 - 같은 project의 `policy.md` 환불 기한 질문에서 TokenSaver tool이 실행됐지만 runtime launcher는 `v0.5.8` GitHub Release 자산을 다운로드하다 404를 반환했다. GitHub release API상 v0.5.8은 `isDraft=true`; asset download URLs는 `untagged-*` 아래다. 그 뒤 model은 `grep`/`read`로 원문을 직접 열고 답해 14일 `[L2]`를 맞혔으나 plugin archive/evidence 및 토큰 절감은 실패했다. fallback direct-read는 제품이 보장하는 TokenSaver 경로로 세면 안 된다.
-- 결론/후속: 지금 가장 시급한 배포 blocker는 자동 bootstrap이 draft release에 고정된 점이다. 이미 생성된 v0.5.8 release를 공개하면 URL이 유효해질 가능성이 높으나, public release 발행은 별도의 외부 공개 행위이므로 여기서는 수행하지 않았다. PR #40 CI와 Codex ranking fix를 마무리한 뒤 승인 가능한 구체 release를 준비하고, 공개 전/후 smoke 및 fallback 동작을 검증한다.
+- 결론/후속: 지금 가장 시급한 배포 blocker는 자동 bootstrap이 v0.5.8 draft release에 고정된 점이다. v0.5.8 native binary는 PR #40의 검색 순위 수정 전 빌드됐으므로 공개만으로는 충분하지 않다. 현재 main 코드로 새 version의 native runtime/package를 빌드해 공개해야 한다. public release 발행은 별도의 외부 공개 행위라 이 작업에서 하지 않았다. 공개 전/후 smoke와 오류 시 fail-closed 동작도 다시 검증한다.
 - 완화: OpenCode 및 Codex/일반 skill에 TokenSaver tool/runtime 오류가 나면 정확한 원인을 보고하고 중단하며, 원문을 generic filesystem tool로 다시 열지 말라는 지침을 추가했다. 플러그인 패키지 검사 2개가 통과했다. 이는 전체 문서 fallback으로 생기는 추가 토큰 낭비를 막는 완화이며, 공개 runtime URL이 수정될 때까지 자동 archive/evidence 기능 자체는 실패 상태다.
+
+
+### 2026-12-04 — Codex 검색 순위 수정과 PR #40 병합
+
+- `tokensaver_docs/context.py` 검색어 점수에서 흔한 영어 질문/citation 보조어를 제외했다. 기존 점수기는 `is`, `the`, `using`, `cite`, `source` 같은 단어가 반복 관리 메모의 본문에 들어간다는 이유로 실제 조항보다 메모를 우선할 수 있었다. 165개 반복 관리 메모 뒤에 있는 환불 clause를 우선 발췌하는 회귀 테스트를 추가했다.
+- PR #40은 runtime 오류가 난 경우 TokenSaver skill이 원문을 generic read/search로 직접 여는 fallback을 하지 않고 오류를 알리게 했다. 이로써 bootstrap이 안 될 때 문서 전문을 다시 넣어 토큰을 더 쓰는 것을 줄인다. 자동 archive/evidence 동작 자체는 runtime release가 해결할 때까지 여전히 실패한다.
+- 검증: context 22, knowledge 36, Codex rollout 18 및 전체 396 test 통과(12 환경 skip). PR #40 Python OS/Python matrix 12개와 native macOS ARM64/Intel, Windows 3개 모두 통과. PR #40은 merge commit `9074a6896293d0b956fed773972a6d1e626b0584`로 main에 반영됐다.
+- 실기 한계: 수정된 local runtime의 Codex C session은 첫 7개 답과 citation이 정확했지만, 8번째 turn 전에 CLI usage limit에 걸렸다. 이 세션은 10턴 비용 표본으로 세지 않는다. A/C 조건별 독립 3회 비용·품질 검증은 여전히 미완료다.
+- 다음 실행: 최신 main에서 native runtime을 새 version으로 빌드하고 공개 가능한 package를 준비한다. 이미 v0.5.8 tag/release가 존재하며 해당 binary는 PR #40 코드보다 이전이다. 새 public release를 만들려면 version bump·native builds·checksum validation·사용자 공개 승인이 필요하다. Codex 비용 표본은 usage limit 해제 뒤 별도 진행한다.
