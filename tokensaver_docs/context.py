@@ -9,6 +9,13 @@ from .engine import convert, discover
 from .shared_cache import cache_root
 from .storage import digest, file_hash, load_profiles, load_state
 
+QUERY_STOP_WORDS = frozenset({
+    'a', 'an', 'and', 'are', 'as', 'at', 'by', 'cite', 'do', 'does', 'for', 'from',
+    'give', 'how', 'in', 'include', 'is', 'it', 'me', 'of', 'on', 'or', 'please',
+    'show', 'source', 'tell', 'the', 'to', 'use', 'using', 'was', 'were', 'what',
+    'when', 'where', 'which', 'who', 'why', 'with',
+})
+
 
 def serialize_context(result):
     return json.dumps(result, ensure_ascii=False, separators=(',', ':'))
@@ -109,7 +116,7 @@ def context_records(records, query, *, max_tokens=None, max_chars=6000, serializ
     single_document = None
     document_count = 0
     pending_records=[]
-    words=re.findall(r'[^\W_]+', query.casefold())
+    words=[word for word in re.findall(r'[^\W_]+', query.casefold()) if word not in QUERY_STOP_WORDS]
     for record in records:
         path=record.get('output')
         source_terms = set(re.findall(r'[^\W_]+', record.get('label', '').casefold()))
