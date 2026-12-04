@@ -32,7 +32,7 @@ For document questions use `context INPUT "focused query" --max-tokens 1200 --pr
 
 Keep focused clause summaries on their literal evidence. For a whole-document summary, cover evidence across sections and continue from `next` with bounded reads when results are truncated. Do not present partial excerpts as a complete summary or send them through a configured reader model for another narrowing pass.
 
-If the command fails, report the precise cause; do not fall back to unverified downloading or executing code. Installing this marketplace package does not modify legacy `tokensaver-docs-marketplace` entries. Avoid enabling both legacy and new plugin copies at once.
+If a TokenSaver tool or runtime fails, report the precise cause and stop. Do not read the original file or attachment with generic filesystem/search tools as a fallback; that bypasses archival and bounded retrieval and can resend the full document. Retry only after the runtime problem is resolved or when the user explicitly asks for direct reading. Do not fall back to unverified downloading or executing code. Installing this marketplace package does not modify legacy `tokensaver-docs-marketplace` entries. Avoid enabling both legacy and new plugin copies at once.
 
 On `model_incompatible`, offer changing the model or rerunning with `--image-mode save-path` to save image files and display only [이미지] and their relative paths.
 

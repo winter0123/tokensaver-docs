@@ -9,6 +9,8 @@ After saving a requested research document, call `capture_research` (OpenCode: `
 
 Keep focused clause summaries on their literal evidence. For a whole-document summary, cover evidence across sections and continue from `next` with a bounded read when the result is truncated. Do not present partial excerpts as a complete summary or send them through a configured reader model for another narrowing pass.
 
+If a TokenSaver document tool or its runtime fails, report the exact error and stop. Do not read the original file or attachment with generic filesystem/search tools as a fallback; that bypasses archival and bounded retrieval and can resend the full document. Retry only after the runtime problem is resolved or when the user explicitly asks for direct reading.
+
 ## Changing the model in OpenCode
 
 Only when requested, use the existing service and model selector:

@@ -19,6 +19,7 @@ class PluginPackagingTests(unittest.TestCase):
         self.assertIn('## Automatic document routing', skill)
         self.assertIn('the user does not need to mention TokenSaver Docs', skill)
         self.assertIn('run `context` on the named file before answering', skill)
+        self.assertIn('Do not read the original file or attachment with generic filesystem/search tools as a fallback', skill)
         self.assertEqual(manifest['skills'], './skills/')
         self.assertEqual(manifest['hooks'], './hooks/hooks.json')
         hooks = json.loads((ROOT/'marketplace-plugin/hooks/hooks.json').read_text())['hooks']
@@ -107,6 +108,7 @@ class PluginPackagingTests(unittest.TestCase):
             )
             self.assertIn('TokenSaver 서비스', packaged_opencode_skill)
             self.assertIn('same-session follow-up', packaged_opencode_skill)
+            self.assertIn('Do not read the original file or attachment with generic filesystem/search tools as a fallback', packaged_opencode_skill)
             self.assertIn('skills',json.loads((output/'opencode/package.json').read_text())['files'])
             local_skill=(ROOT/'skills/tokensaver-docs/SKILL.md').read_text(encoding='utf-8').split('---',2)[1]
             self.assertIn('Markdown',local_skill)
