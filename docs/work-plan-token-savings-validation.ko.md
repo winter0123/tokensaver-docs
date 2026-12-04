@@ -21,10 +21,10 @@
 
 | 계획 | 현재 상태 | 확인된 내용 | 남은 핵심 검증 |
 |---|---|---|---|
-| 1. 자동 실행 누락 지점 | `[~]` | Codex project hook과 OpenCode 자동 처리 코드가 있고, OpenCode의 숨은 MCP 자동 등록을 제거해 main에 병합했다. 사용자가 OpenCode 플러그인 재설치를 완료했다고 확인했다. | Orca에서 실제 새 플러그인 로드, MCP 연결 로그 부재, `hi`·첫 문서 질문의 성공을 아직 확인하지 않았다. Codex 첨부만 있는 경로 및 marketplace 설치·신뢰도 남았다. |
+| 1. 자동 실행 누락 지점 | `[~]` | Codex project hook과 OpenCode 자동 처리 코드가 있고, OpenCode의 숨은 MCP 자동 등록을 제거해 main에 병합했다. 사용자가 OpenCode 플러그인 재설치를 완료했다고 확인했다. 이번 로컬 확인의 OpenCode 2.4.4 플러그인 목록에는 TokenSaver가 없어, 사용자 Orca 실행과 같은 상태라고 볼 수 없다. | Orca 사용자 세션에서 실제 새 플러그인 로드, MCP 연결 로그 부재, `hi`·첫 문서 질문의 성공을 확인해야 한다. Codex 첨부만 있는 경로 및 marketplace 설치·신뢰도도 남았다. |
 | 2. 사용자 행동별 처리 | `[~]` | OpenCode에서 U2 비교, U3 후속, U4 요약, U5 새 대화 검색, U6 편집을 실제 모델로 실행했다. Codex에서 U1/U3/U5/U6 주요 경로를 실기했다. | Codex U2/U4, 호스트별 반복, 복잡 PDF/실사용 문서는 남았다. |
 | 3. 원문 최초 전달 시점 | `[~]` | OpenCode prompt hook 경계 테스트와 Codex 실제 UserPromptSubmit 근거 입력이 있다. | 실제 host 최종 request의 고정 안내·evidence 중복/토큰 경계를 완전히 관측하지 못했고, Codex 데스크톱 첨부는 미측정이다. |
-| 4. 원본 1회 보관·질문별 전송량 | `[~]` | clean OpenCode 3턴 짝에서 압축 전 연결군 input+cache가 17.3% 높았고, 같은 A 기준 최신 압축 코드 재시험은 13.2% 높았다. 둘 다 조건당 1회뿐이다. 이전 OpenCode Python-heredoc 비용표본은 사용자 메시지 오염으로 폐기한다. Codex 10턴 수치는 raw session export가 없어 prompt provenance를 재검증해야 한다. | host 고정 prompt/플러그인 설명/evidence/이력이 차지하는 양을 분리하고, 수정 코드의 반복 대조에서 답 품질을 유지하며 총 물량을 낮춰야 한다. |
+| 4. 원본 1회 보관·질문별 전송량 | `[~]` | clean OpenCode 3턴 짝에서 압축 전 연결군 input+cache가 17.3% 높았고, 같은 A 기준 최신 압축 코드 재시험은 13.2% 높았다. 둘 다 조건당 1회뿐이다. 이전 OpenCode Python-heredoc 비용표본은 사용자 메시지 오염으로 폐기한다. Codex 10턴 로컬 로그를 추가 발견했으나 플러그인 근거 및 답 품질을 입증하지 못했다. | host 고정 prompt/플러그인 설명/evidence/이력이 차지하는 양을 분리하고, 수정 코드의 반복 대조에서 답 품질을 유지하며 총 물량을 낮춰야 한다. |
 | 5. 모델·이미지 선택 | `[~]` | 이미지 `save-path`는 실제 CLI에서 AI 호출 0회, 원본 이미지 보존과 Markdown 경로 기록을 통과했다. | 실제 OpenCode/Codex 비전 미지원 모델 선택 UI, 별도 reader 합산 비용 및 정확도 시험은 남았다. |
 | 6. 출시 판정 | `[ ]` | PR #10/#11/#13, #15/#16, #18/#19/#21이 main에 병합됐다. PR #19 OpenCode 검증기 fail-closed 강화와 PR #21 Codex rollout lifecycle 검증 강화는 각 PR head의 6개 OS/Python matrix를 통과했고, PR #19/#21 native bundle도 세 플랫폼 모두 통과했다. PR #20·#22·#23·#24·#25는 병합/CI 이력 및 기준선을 반영한 계획 문서 갱신이다. | 실제 Orca/OpenCode·Codex 흐름, A~D 반복 비용 원인 분석, Reader/이미지·Claude/Windows 실사용 검증이 남는다. 자동화 CI 통과는 제품 출시 판정이나 토큰 절감 증거가 아니다. |
 
@@ -36,8 +36,8 @@
 
 | 순서 | 작업 및 현재 상태 | 다음에 할 일 | 완료 기준 / 필요한 입력 |
 |---|---|---|---|
-| 1 | **Codex 비용 역전 분석** `[~]` PR #15 비교기 통계/요약 검증과 PR #21 rollout lifecycle 검증이 main에 들어왔다. 최신 main의 해당 테스트 50개를 재실행해 통과했다. 실제 자료는 여전히 없다. A/C 10턴은 조건당 1회이며 C citation 품질 실패다. | A~D rollout JSONL이 제공되면 로컬에서 우선 집계한다. 새 실행은 기존 파일럿의 큰 사용량을 고려해 조건과 예상 비용을 먼저 검토한다. 원시 로그는 저장소에 올리지 않는다. | A~D 동일 조건별 정상 종료 독립 세션 3회 이상, 10턴 완주, 답·citation 품질 통과. 중앙값·범위와 제외 사유를 기록한다. 입력 자료 전에는 미완료 유지. |
-| 2 | **OpenCode 고정 비용 및 Orca smoke** `[~]` MCP 자동 등록 제거와 native bundle CI는 통과했으나 사용자의 Orca 세션에서 새 플러그인 로드는 확인되지 않았다. 기존 `hi` 수치는 소수 실행이며 provider 지연 변동도 있었다. | 업데이트된 플러그인이 실제 로드되는지와 MCP handshake/중복 도구 등록이 없는지 먼저 확인한다. 같은 모델·provider·OpenCode 버전으로 플러그인 off/on 비문서 `hi`를 짝지어 측정한다. | 로그에서 plugin-only 경로 확인, `hi` 정상 종료·응답시간·input/cache/output 기록. 조건별 최소 3회 및 중앙값/범위. 외부 provider 지연과 native tool 고정 문맥 비용을 구분한다. |
+| 1 | **Codex 비용 역전 분석** `[~]` PR #15 비교기 통계/요약 검증과 PR #21 rollout lifecycle 검증이 main에 들어왔고, 관련 테스트 50개를 재실행해 통과했다. 12월 1일 로컬 기록에서 A-1/C-1 10턴 로그 각 1개를 추가로 찾아 집계했다. 같은 Codex 0.172.0·gpt-6-luna 조건에서 input은 A 274,684 / C 252,814(단일 표본상 C 8.0% 감소)였지만, 두 로그 모두 TokenSaver evidence/skill 표시가 0자이고 프로세스 종료 코드·답변/citation 품질을 확인할 수 없다. 따라서 조건 재현과 품질 검증이 안 된 참고 표본이며 비용 역전 원인을 판정할 수 없다. | A~D 로그 및 실행 조건의 출처를 대조하고, A/C 표본의 플러그인·훅 활성화와 정답/citation 품질을 검증한다. 원시 로그는 로컬에서만 처리한다. 신규 실행은 비용 예상과 하네스를 먼저 확인한다. | A~D 동일 조건별 정상 종료 독립 세션 3회 이상, 10턴 완주, 답·citation 품질 통과. 중앙값·범위와 제외 사유를 기록한다. 현재 확인한 A/C 단일 표본은 이 기준을 충족하지 않아 미완료 유지. |
+| 2 | **OpenCode 고정 비용 및 Orca smoke** `[~]` MCP 자동 등록 제거와 native bundle CI는 통과했다. 이번 로컬 OpenCode 2.4.4에는 TokenSaver가 설치되지 않았다. 기본 OpenRouter `hi`는 1.36초에 402 quota 오류(요청 max_tokens 64,000, 잔여 허용량 5,965)로 중단됐다. 별도 `opencode/big-pickle` `hi`는 12.56초에 성공했으며 input 20,046 / output 27 / reasoning 121, 도구 `glob` 1회였다. 이는 사용자 Orca와 별개인 로컬 무플러그인 표본이다. | Orca 사용자 세션에서 업데이트된 플러그인 로드와 MCP 부재를 먼저 확인한다. 이후 같은 모델·provider·OpenCode 버전으로 plugin off/on 비문서 `hi`를 짝지어 잰다. 로컬 OpenRouter 기본 경로는 크레딧/max_tokens 문제 해결 전까지 비교 불가다. | plugin-only 경로 및 MCP handshake 부재 확인, `hi` 응답시간·input/cache/output 기록. 조건별 최소 3회와 중앙값/범위. provider 오류/지연과 native tool 고정 문맥 비용을 분리한다. |
 | 3 | **OpenCode 문서 누적 비용** `[~]` clean A/C 3턴 짝은 조건당 1회이며 연결군이 13.2% 높았다. | 고정 비용 실험과 같은 버전/모델/첨부를 사용해 문서 A/C를 1·3·10턴에서 반복한다. 첫 질문, 같은 문서 후속, 새 쟁점·새 대화 재검색을 나눠 기록한다. | 조건별 독립 실행 3회 이상, 답·예외·citation 정확도 통과. 실제 input/output/reasoning/cache를 합산하고 cache 하위 항목을 중복 합산하지 않는다. 연결군이 더 많이 쓰면 절감 성공으로 처리하지 않고 원인을 분석한다. |
 | 4 | **U1~U6 호스트 흐름** `[~]` 여러 시나리오는 Codex/OpenCode에서 단일 실기했지만, 모든 행동의 반복 검증은 없다. | U1 첨부 사실 질문 → U2 두 문서/PDF 비교 → U3 같은 세션 후속 → U4 전체 요약·예외 → U5 조사 저장 후 새 대화 검색 → U6 기존 파일 편집 순으로 Codex와 OpenCode에서 실행한다. | 각 행동에서 호스트별 최소 3회, 정답·citation·예외·보관본·Markdown/이미지·호출 수를 기록한다. 편집은 불필요한 archive/reader 호출이 없는지 확인한다. 첨부 경로가 호스트에 노출되지 않는 경우는 지원으로 추정하지 말고 미측정/제약으로 기록한다. |
 | 5 | **Reader·이미지·플랫폼 검증** `[~]` 이미지 save-path와 payload 추정은 확인했지만 실제 선택 UI, Reader 합산 비용, Claude/Windows 실사용은 남았다. | Reader 켬/끔의 동일 질문 품질·전체 비용을 비교한다. 비전 미지원 시 “모델 변경 / 이미지 저장 후 경로 표시” 선택을 실제 UI에서 확인한다. Claude Code와 Windows 설치·실행을 각 호스트에서 검증한다. | 기본 문서 질문은 별도 Reader를 불필요하게 부르지 않는다. Reader를 쓴다면 Reader+주 모델의 총비용과 정답 품질이 모두 기록돼야 한다. 이미지 원본/Markdown 경로 및 모델 선택 결과, OS별 설치 결과를 남긴다. |
@@ -45,8 +45,8 @@
 
 ### 다음 실행에 필요한 자료
 
-- **Codex**: A~D를 이미 실행한 원시 Codex CLI rollout JSONL 또는 동일 조건의 새 독립 세션 자료. 원시 로그는 로컬에서만 분석하고 공유용에는 redacted 집계 JSON만 남긴다. 데스크톱 실행은 정상 종료 코드/usage를 얻지 못하면 CLI 표본과 섞지 않는다.
-- **OpenCode/Orca**: 업데이트된 플러그인으로 실행한 일반 `hi`와 문서 질문 결과, OpenCode 버전/provider/model, 응답시간·usage, 플러그인 및 MCP 로그. API 키와 개인 경로는 제거한다.
+- **Codex**: 조건을 식별할 수 있는 A~D 원시 Codex CLI rollout JSONL 또는 동일 조건의 새 독립 세션 자료가 필요하다. 2026-12-04 점검에서 로컬 2026-12-01 기록 18개 중 A-1/C-1 경로의 10턴 로그 각 1개를 찾아 분석했지만, TokenSaver 관련 표시가 없고 실제 프로세스 종료 코드와 답 품질을 로그만으로 입증할 수 없어 적격 표본으로 처리하지 않았다. 원시 로그는 로컬에서만 분석하고 공유용에는 redacted 집계 JSON만 남긴다. 데스크톱 실행은 정상 종료 코드/usage를 얻지 못하면 CLI 표본과 섞지 않는다.
+- **OpenCode/Orca**: 이번 로컬 기본 설정의 `hi`는 OpenRouter 402 quota 오류로 끝났고, 무료 모델의 무플러그인 기준은 1회만 얻었다. 사용자 Orca 세션에서 업데이트된 TokenSaver 플러그인으로 실행한 일반 `hi`와 문서 질문 결과, provider/model, 응답시간·usage, 플러그인 및 MCP 로그가 여전히 필요하다. API 키와 개인 경로는 제거한다.
 - **비용 통제**: 기존 Codex A/C 10턴 한 쌍이 이미 1.3–1.5M input tokens 규모였다. 같은 10턴 실험을 12회 즉시 반복하지 않는다. 실험 전 예상 사용량과 승인된 저비용 측정 방법을 정하고, pilot에서 답 품질·하네스가 확인된 후 확대한다.
 
 ## 현재까지의 토큰 측정과 해석
@@ -951,5 +951,14 @@
 
 - 최신 main은 `32aa740`(PR #25)이다. 코드 기준은 PR #23의 `ab2b068`; 그 뒤 PR #24/#25는 계획 문서 이력 갱신이다. PR #19는 예상치 못한 OpenCode tool/MCP 실행을 fail-closed로 거부하고, PR #21은 중첩/고아 Codex task lifecycle을 비용 표본 부적격으로 처리한다.
 - 최신 main을 임시 추출해 `tests.test_compare_codex_conditions`, `tests.test_opencode_verification`, `tests.test_codex_rollout`을 실행했다. **50개 테스트 모두 통과**했다. 저장소 테스트 파일은 실행으로 변경하지 않았다.
-- A~D 실사용 비용 비교는 아직 실행되지 않았다. 저장소에 대상 rollout JSONL은 없고, 사용자가 별도 로그를 이번 요청에 제공하지 않았다. 기존 A/C 한 쌍은 조건당 1회이며 C citation 품질이 실패했고, 조건당 input이 1.3–1.5M tokens 규모였다. 이를 A~D 12회 반복으로 바로 확대하지 않는다.
-- 다음 순서는 기존 A~D rollout 자료를 받아 분석하거나, 예상 사용량이 낮은 유효 pilot의 조건을 먼저 확정하는 것이다. 실제 로그/측정 전까지 Codex 비용 원인과 토큰 절감 판정은 미완료다.
+- A~D 실사용 비용 비교는 아직 완료되지 않았다. 저장소에는 대상 rollout JSONL이 없다. 로컬 Codex 기록에서는 `A-1` 10턴 1회(input 274,684)와 `C-1` 10턴 1회(input 252,814)를 추가 확인했다. 동일한 Codex CLI 0.172.0·gpt-6-luna였지만 두 세션 모두 분석기에서 TokenSaver evidence/skill 문자열이 0자로 집계됐고, 정확한 플러그인/훅 상태·프로세스 종료 코드·답변 citation 품질을 입증하지 못했다. 따라서 C의 단일 로그 input이 8.0% 낮았다는 산술만 기록하며, A/C 비용 비교나 절감 근거로 인정하지 않는다. 이 값은 기존 계획의 1.3–1.5M input 수치와도 달라 서로 다른 표본 또는 집계 경계일 수 있으므로 원출처 대조가 필요하다.
+- 후속 분석에서 찾은 `C-1` 4턴 및 1턴 로그 각 1개는 계획된 10턴 표본이 아니므로 A~D 비교에 포함하지 않는다. 다음 순서는 조건을 식별할 수 있는 기존 로그/원출처를 대조하고, 확보되지 않으면 예상 input 규모와 품질 판정 방법을 먼저 명시한 작은 유효 pilot을 실행하는 것이다. 적격 반복 전까지 Codex 비용 원인과 절감 판정은 미완료다.
+
+
+### 2026-12-04 — Codex 로그 재발견 및 로컬 OpenCode 응답 확인
+
+- Codex CLI 0.173.0에서 최근 로컬 기록 18개를 원문 출력 없이 analyzer로 점검했다. 이 중 `A-1` 10턴 1개와 `C-1` 10턴 1개가 있었다. 두 표본은 Codex CLI 0.172.0·gpt-6-luna이며 input은 각각 274,684 / 252,814이다. C 표본은 A보다 8.0% 낮지만, 플러그인 evidence/skill 표식이 둘 다 0자이고 프로세스 종료 코드 및 답/citation 품질이 확인되지 않는다. 실행 조건과 자격이 확인될 때까지 참고 데이터로만 둔다. 계획서 앞부분의 기존 1.3–1.5M input 측정치와 표본/집계 경계가 달라 출처 대조가 필요하다. 원시 rollout은 로컬 밖으로 복사하지 않았다.
+- Orca 1.4.286 runtime은 실행 중이며 접근 가능했지만 현재 작업공간의 Orca 탭과 터미널은 비어 있었다. 현재 활성 Orca plugin 목록에는 TokenSaver가 없었다. 이는 사용자 OpenCode 플러그인과 별개의 Orca 확장 목록이다. 사용자가 가리킨 기존 Orca/OpenCode 세션을 직접 검증하지 못했다.
+- 로컬 OpenCode 2.4.4의 `opencode plugin list`에는 `orca-opencode-status-tui`만 있고 TokenSaver plugin이 없다. 기본 OpenRouter 모델로 `hi`를 보낸 결과는 1.36초 후 provider 402로 실패했다. 오류는 요청 최대 출력 64,000 토큰 대비 현재 허용량 5,965 토큰을 표시했다. 모델 본문 usage는 생성되지 않았다.
+- 무플러그인 로컬 기준을 보기 위해 `opencode/big-pickle`로 한 번 실행했다. `hi`에 12.56초 후 응답했다(input 20,046 / output 27 / reasoning 121, cache read/write 0). 모델은 `glob` 도구를 1회 호출했다. 단일 실행이며 Orca의 사용자 설정·TokenSaver 활성 상태를 재현하지 않으므로 고정 overhead 비교나 출시 판정에 포함하지 않는다.
+- 다음 조치: 로컬 기본 provider의 402 잔액 제약은 사용자가 provider 설정/크레딧을 직접 바꾸지 않는 한 해소할 수 없다. 이후 TokenSaver가 설치된 실제 Orca/OpenCode 세션에서 같은 모델 `hi`와 문서 질문을 수행하고, plugin-only/MCP 부재 및 usage를 기록한다. 사용자 세션이 열려 있지 않아 그 검증은 현재 미완료다.
