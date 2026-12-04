@@ -1,8 +1,8 @@
 # 전체 대화 토큰 절감 검증·개선 계획
 
 초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-04
-코드 기준 브랜치/커밋: `main` / `9b2aa892101dd776932743ecd9cc34ba41596402` (PR #33 Codex hook launcher 수정)
-문서 이력 기준: `main` / `1c7f5af84b3b8fccd628b824fd1be256da036045` (PR #34)
+코드 기준 브랜치/커밋: `main` / `1732498` (PR #35 v0.5.8 draft hook 검증 기록 병합; PR #33 코드 수정 포함)
+문서 이력 기준: `main` / `1732498` (PR #35까지의 최신 계획 기록)
 상태: 진행 중 · 출시 판정 보류
 목표: 문서 기능이 실행됐는지가 아니라, 사용자가 같은 품질의 답을 얻을 때 문서 관련 대화 전체 토큰이 실제로 줄었는지 호스트별로 확인한다.
 
@@ -1000,3 +1000,4 @@ PR #33 `9b2aa892101dd776932743ecd9cc34ba41596402`는 Codex hook의 non-executabl
 - 단일 pilot 산술: C−A input `−30,911` (`−58.7%`), output `−178`. 이는 조건별 1회 결과일 뿐이다. cache 토큰은 input의 하위분류이며 따로 더하지 않는다. C는 hook trust 우회와 임시 runtime 경로를 썼고, 세션별 plugin/tool 실행과 전체 host context 차이를 아직 구성 요소별로 분해하지 않았다. 따라서 58.7%를 토큰 절감 성과로 주장하지 않으며 A/C 비용 역전 원인도 판정하지 않는다.
 - 제외한 시도: CLI `-c ...enabled=false` override는 plugin을 실제로 끄지 못해 archive가 생성됐으므로 A가 아니다. `--ignore-user-config` 실행은 다른 사용자 plugin/context까지 빠졌고 A와 같은 설정을 재현하지 못해 직접 비교에서 제외한다. 임시 `CODEX_HOME`의 `codex plugin list` 확인은 원격 catalog 조회 timeout으로 모델 호출 전 종료했으며 비용 표본이 아니다.
 - 다음 실행: 먼저 token 예상과 event collector를 고정하고, 동일 임시 config 방법으로 조건별 10턴 완주 세션을 추가한다. 조건별 독립 실행 3회, 정확도/citation 판정, 중앙값/범위가 채워질 때까지 토큰 절감은 미검증이다. 데스크톱 trust UI와 공개 runtime bootstrap은 비용 pilot과 별개로 남아 있다.
+- 기록 커밋 `c009052`는 원격 브랜치 `codex/docs-record-codex-one-turn-pilot`에 push됐음을 확인했다. 현재 GitHub API 및 `github.com` DNS 연결 오류로 PR 생성·상태를 확인하지 못했으므로, 병합된 변경으로 취급하지 않는다.
