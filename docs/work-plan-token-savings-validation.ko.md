@@ -1,7 +1,7 @@
 # 전체 대화 토큰 절감 검증·개선 계획
 
-초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-02
-기준 브랜치/커밋: `main` / `d18fc375730ec7125240b79dc34e49597e0709f1` (PR #13 병합)
+초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-04
+기준 브랜치/커밋: `main` / `311c26b5b20792c5275a456f9f9aae4edfa57fdf` (PR #17 병합)
 상태: 진행 중 · 출시 판정 보류
 목표: 문서 기능이 실행됐는지가 아니라, 사용자가 같은 품질의 답을 얻을 때 문서 관련 대화 전체 토큰이 실제로 줄었는지 호스트별로 확인한다.
 
@@ -25,9 +25,9 @@
 | 3. 원문 최초 전달 시점 | `[~]` | OpenCode prompt hook 경계 테스트와 Codex 실제 UserPromptSubmit 근거 입력이 있다. | 실제 host 최종 request의 고정 안내·evidence 중복/토큰 경계를 완전히 관측하지 못했고, Codex 데스크톱 첨부는 미측정이다. |
 | 4. 원본 1회 보관·질문별 전송량 | `[~]` | clean OpenCode 3턴 짝에서 압축 전 연결군 input+cache가 17.3% 높았고, 같은 A 기준 최신 압축 코드 재시험은 13.2% 높았다. 둘 다 조건당 1회뿐이다. 이전 OpenCode Python-heredoc 비용표본은 사용자 메시지 오염으로 폐기한다. Codex 10턴 수치는 raw session export가 없어 prompt provenance를 재검증해야 한다. | host 고정 prompt/플러그인 설명/evidence/이력이 차지하는 양을 분리하고, 수정 코드의 반복 대조에서 답 품질을 유지하며 총 물량을 낮춰야 한다. |
 | 5. 모델·이미지 선택 | `[~]` | 이미지 `save-path`는 실제 CLI에서 AI 호출 0회, 원본 이미지 보존과 Markdown 경로 기록을 통과했다. | 실제 OpenCode/Codex 비전 미지원 모델 선택 UI, 별도 reader 합산 비용 및 정확도 시험은 남았다. |
-| 6. 출시 판정 | `[ ]` | PR #10/#11/#13이 main에 병합됐다. 추가로 PR #15 Codex 비교기 입력·세션/요약 일관성 검증과 PR #16 OpenCode 공개 결과 경로 비노출 수정이 각각 최신 head의 6개 OS/Python 테스트 matrix 및 3개 플랫폼 native bundle 검증을 통과했다(세부 run은 2026-12-02 로그). Codex A/C 10턴 파일럿은 조건당 1회이고 citation 품질 실패, OpenCode 최신 clean 비용 비교는 3턴 조건당 1회이며 연결군 사용량이 더 컸다. | PR #15/#16은 각각 merge commit `e68bf9a3f2b367155e1315a8b7f8dd426c9ff4c4`, `cb1f3628b96dd042cdf42744483720aef19fd4a9`로 main에 병합했다. 병합 후에도 실제 Orca/OpenCode·Codex 흐름, A~D 비용 원인 분석, 반복 비용·정확도 측정, Reader/이미지·Claude/Windows 실사용 검증이 남는다. 자동화 CI 통과는 제품 출시 판정이나 토큰 절감 증거가 아니다. |
+| 6. 출시 판정 | `[ ]` | PR #10/#11/#13/#15/#16이 main에 병합됐다. PR #15는 Codex 비교기 입력·세션/요약 일관성 검증을, PR #16은 OpenCode 공개 결과의 로컬 경로·도구 입력 비노출을 강화했고, 각 PR의 6개 OS/Python 테스트 matrix와 3개 플랫폼 native bundle CI가 통과했다. A/C 10턴 파일럿은 조건당 1회이며 citation 품질 실패, OpenCode 3턴 비교도 조건당 1회이고 연결군 사용량이 더 컸다. | 실제 Orca/OpenCode·Codex 흐름, A~D 비용 원인 분석, 반복 비용·정확도 측정, Reader/이미지·Claude/Windows 실사용 검증이 남는다. PR #15/#16 merge commit은 `e68bf9a`/`cb1f362`, 최신 main 기록 커밋은 PR #17 `311c26b`다. CI 통과를 제품 출시나 토큰 절감 성공으로 간주하지 않는다. |
 
-최신 main 전체 회귀 실행은 커밋 `9e79206f78ae38957a6f9b87cafee47608b8e992`, Actions run `46782346377`이며 Ubuntu·macOS·Windows × Python 3.11·3.13 여섯 조합에서 통과했다. PR #13의 현재 head에서도 Python 테스트 matrix와 native preview run `46801277686`의 세 플랫폼이 모두 통과했다. 이 결과는 코드/번들 빌드 검증이며, 실제 Orca 동작이나 토큰 절감의 증거는 아니다. 과거 기록의 구형 `qa/official-docs-20261105/test_audio_url.py`는 현재 트리에 없어 현재 검증 범위에 포함되지 않는다.
+최신 main 기록 커밋은 `311c26b`다. PR #15 테스트 run `46815955343`/`46815961066`, native run `46815961166`; PR #16 테스트 run `46815172816`/`46815158112`, native run `46815172914`에서 해당 검증 matrix와 세 플랫폼 번들이 통과했다. 자동화 검증은 실제 Orca 동작이나 토큰 절감의 증거가 아니다. 과거 `qa/official-docs-20261105/test_audio_url.py`는 현재 트리에 없다.
 
 ## 남은 작업 실행 순서
 
@@ -35,7 +35,7 @@
 
 | 순서 | 작업 및 현재 상태 | 다음에 할 일 | 완료 기준 / 필요한 입력 |
 |---|---|---|---|
-| 1 | **Codex 비용 역전 분석** `[~]` 분석기·A~D 비교기가 있고, A/C 10턴은 각 1회 시험했다. C는 입력 13.87% 적었지만 citation 행이 틀려 품질 실패다. 원시 rollout JSONL은 저장소에 없다. | 먼저 동일 설정의 A~D 실험 가능 조건과 사용량을 점검한다. 기존 JSONL을 받을 수 있으면 로컬 분석기로 집계한다. 새 실험이면 조건·세션을 독립시켜 로그를 모으고, 비용이 과도하면 10턴 반복을 강행하지 말고 저비용 유효 시험 설계를 확정한 뒤 진행한다. | 모델/effort/CLI/권한/스킬·플러그인·문서가 고정되고 조건별 독립 실행 3회 이상, 10턴 완주, 답·citation 품질 통과. 중앙값·범위 및 실패 원인을 기록한다. 원시 JSONL은 저장소에 올리지 않는다. |
+| 1 | **Codex 비용 역전 분석** `[~]` PR #15에서 비교기 통계 입력 및 session/summary 불일치 거부를 보강했고, 이번 점검에서 분석기·비교기 관련 테스트 28개가 통과했다. A/C 10턴 기존 실행은 각 1회이며 C의 인용 품질 실패로 비용 절감 증거가 아니다. | A~D 실제 rollout 자료가 공유되면 로컬 분석기로 우선 집계한다. 새 실행은 기존 파일럿의 높은 input 사용량을 고려해 실험 조건과 예상 비용부터 검토한다. 원시 rollout JSONL은 저장소에 올리지 않는다. | A~D 각 조건에 동일 기준을 적용한 독립 세션 3회 이상, 10턴 완주, 답·citation 품질 통과. 중앙값·범위 및 제외 사유를 기록한다. 자료가 없으면 단계는 미완료로 유지한다. |
 | 2 | **OpenCode 고정 비용 및 Orca smoke** `[~]` MCP 자동 등록 제거와 native bundle CI는 통과했으나 사용자의 Orca 세션에서 새 플러그인 로드는 확인되지 않았다. 기존 `hi` 수치는 소수 실행이며 provider 지연 변동도 있었다. | 업데이트된 플러그인이 실제 로드되는지와 MCP handshake/중복 도구 등록이 없는지 먼저 확인한다. 같은 모델·provider·OpenCode 버전으로 플러그인 off/on 비문서 `hi`를 짝지어 측정한다. | 로그에서 plugin-only 경로 확인, `hi` 정상 종료·응답시간·input/cache/output 기록. 조건별 최소 3회 및 중앙값/범위. 외부 provider 지연과 native tool 고정 문맥 비용을 구분한다. |
 | 3 | **OpenCode 문서 누적 비용** `[~]` clean A/C 3턴 짝은 조건당 1회이며 연결군이 13.2% 높았다. | 고정 비용 실험과 같은 버전/모델/첨부를 사용해 문서 A/C를 1·3·10턴에서 반복한다. 첫 질문, 같은 문서 후속, 새 쟁점·새 대화 재검색을 나눠 기록한다. | 조건별 독립 실행 3회 이상, 답·예외·citation 정확도 통과. 실제 input/output/reasoning/cache를 합산하고 cache 하위 항목을 중복 합산하지 않는다. 연결군이 더 많이 쓰면 절감 성공으로 처리하지 않고 원인을 분석한다. |
 | 4 | **U1~U6 호스트 흐름** `[~]` 여러 시나리오는 Codex/OpenCode에서 단일 실기했지만, 모든 행동의 반복 검증은 없다. | U1 첨부 사실 질문 → U2 두 문서/PDF 비교 → U3 같은 세션 후속 → U4 전체 요약·예외 → U5 조사 저장 후 새 대화 검색 → U6 기존 파일 편집 순으로 Codex와 OpenCode에서 실행한다. | 각 행동에서 호스트별 최소 3회, 정답·citation·예외·보관본·Markdown/이미지·호출 수를 기록한다. 편집은 불필요한 archive/reader 호출이 없는지 확인한다. 첨부 경로가 호스트에 노출되지 않는 경우는 지원으로 추정하지 말고 미측정/제약으로 기록한다. |
@@ -895,3 +895,11 @@
 - PR #16 최신 head `1bd4a3d9e41741e213a1897b3c57ea39cb13c48f`의 Tests run [46815172816](https://github.com/winter0123/tokensaver-docs/actions/runs/46815172816) 및 [46815158112](https://github.com/winter0123/tokensaver-docs/actions/runs/46815158112)은 6개 OS/Python 조합 모두 성공했다. Native bundle run [46815172914](https://github.com/winter0123/tokensaver-docs/actions/runs/46815172914)도 세 플랫폼 모두 성공했다.
 - 두 PR의 자동화 테스트와 CI native bundle 검증은 통과했으나, 이 결과는 실제 사용자 PC 설치/호스트 로드, 실제 모델 request trace, Codex A~E 반복 실험, OpenCode/Orca 실사용 또는 토큰 절감 성과를 입증하지 않는다. 이 항목들은 기존 미완료 상태를 유지한다.
 - PR #16은 검증 성공 후 2026-12-02 병합했다(merge commit `cb1f3628b96dd042cdf42744483720aef19fd4a9`). PR #15도 계획 문서 갱신을 포함한 최신 head의 6개 OS/Python 테스트 matrix가 통과한 뒤 2026-12-02 병합했다(merge commit `e68bf9a3f2b367155e1315a8b7f8dd426c9ff4c4`).
+
+
+### 2026-12-04 — 최신 main 변경 검토 및 첫 단계 검증
+
+- 최신 main은 `311c26b`(PR #17)이며 PR #15의 Codex 비교기 검증 강화, PR #16의 OpenCode 검증 보고서 경로/입력 비노출 수정이 포함돼 있다. PR #17은 이 병합 결과를 계획서에 기록했다.
+- 최신 main을 임시 추출해 `tests.test_compare_codex_conditions`와 `tests.test_opencode_verification`을 실행했다. **28개 테스트 모두 통과**했다. 저장소 파일은 테스트 실행으로 변경하지 않았다.
+- Codex 비용 역전 분석은 아직 실사용 표본이 없다. A/C 10턴 단일 짝은 C 입력이 13.87% 낮았지만 citation이 틀려 품질 실패였고, 두 조건 각각 1회뿐이다. 기존 실행량이 조건당 1.3–1.5M input tokens 규모였으므로 A~D 12회 반복을 바로 실행하지 않는다.
+- 다음에 필요한 자료는 A~D 비교 대상인 실제 Codex rollout JSONL 또는 예상 사용량을 확인한 저비용 유효 실험 조건이다. 제공 전까지 A~D 실험과 토큰 절감 판정은 미완료다.
