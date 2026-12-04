@@ -1,8 +1,8 @@
 # 전체 대화 토큰 절감 검증·개선 계획
 
 초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-04
-코드 기준 브랜치/커밋: `main` / `1732498` (PR #35 v0.5.8 draft hook 검증 기록 병합; PR #33 코드 수정 포함)
-문서 이력 기준: `main` / `1732498` (PR #35까지의 최신 계획 기록)
+코드 기준 브랜치/커밋: `main` / `a0a5973` (PR #36 Codex A/C 1턴 pilot 기록까지 병합; PR #33 hook 수정 포함)
+문서 이력 기준: `main` / `a0a5973` (PR #36까지의 최신 계획 기록)
 상태: 진행 중 · 출시 판정 보류
 목표: 문서 기능이 실행됐는지가 아니라, 사용자가 같은 품질의 답을 얻을 때 문서 관련 대화 전체 토큰이 실제로 줄었는지 호스트별로 확인한다.
 
@@ -38,7 +38,7 @@ PR #33 `9b2aa892101dd776932743ecd9cc34ba41596402`는 Codex hook의 non-executabl
 |---|---|---|---|
 | 1 | **v0.5.8 draft 전달 및 Codex 설치 확인** `[~]` PR #33 hook 수정과 3개 OS native CI가 통과했다. v0.5.8 tag/draft를 만들고 Codex arm64 archive checksum을 확인했다. `codex plugin add tokensaver-docs@tokensaver`로 local cache를 갱신한 뒤, Codex CLI 0.173.0에서 `gpt-6-luna`로 synthetic policy 첫 질문을 했다. 답은 “14 days after delivery” `[L2]`; archive 파일 11개. 사용량은 input 21,772 (cached 12,160), output 19, reasoning 0이다. | 두 CLI 실기는 `--dangerously-bypass-hook-trust`와 draft binary를 가리키는 임시 `TOKENSAVER_DOCS_RUNTIME_HOME`을 사용했다. 데스크톱 trust UI 및 공개 v0.5.8의 기본 runtime 자동 다운로드/설치는 검증하지 않았다. 공개 전 draft release 설치 및 smoke 절차를 완료한다. | 일반 설치·신뢰 뒤 Codex plugin이 공개 runtime을 bootstrap해 첫 문서 질문에 정확한 답·citation/archive를 내야 한다. 현재 CLI 1회는 hook/model 경로의 부분 통과이며 desktop UI·기본 bootstrap 통과나 토큰 절감 증거는 아니다. |
 | 2 | **Codex 비용 역전 분석** `[~]` PR #15 비교기 통계/요약 검증과 PR #21 rollout lifecycle 검증이 main에 들어왔고, 관련 테스트 50개를 재실행해 통과했다. 12월 1일 A-1/C-1 10턴 로그 각 1개는 TokenSaver 근거 0자·품질 미확인이라 부적격이다. 별도의 동일 합성 policy/prompt 1턴 pilot에서는 Codex 0.173.0·gpt-6-luna 기준 A input 52,683 (cached 하위분류 45,440), output 197; C input 21,772 (cached 12,160), output 19였다. 양쪽 답과 `[L2]` 인용은 맞았고 A에는 archive가 없고 C는 11개 archive 파일을 만들었다. 단일 짝이라 비용 역전 원인을 판정하거나 절감 성공으로 처리하지 않는다. | 비용 예상과 수집기를 먼저 고정하고, 동일 CODEX_HOME base config에서 TokenSaver toggle만 바꾼 독립 A/C 세션을 반복한다. 같은 10턴을 완주해 정상 종료·답/citation 품질을 검사하고 1/3/10턴 usage를 기록한다. 원시 rollout은 로컬에서만 처리한다. | A/C 각 조건에서 동일 환경·문서·모델·10턴을 사용한 정상 종료 세션 3회 이상. 중앙값·범위와 제외 사유, 답·citation 품질을 기록한다. 기존 10턴 참고 로그와 이번 1턴 pilot은 이 완료 기준을 충족하지 않는다. |
-| 3 | **OpenCode 고정 비용 및 Orca smoke** `[~]` MCP 자동 등록 제거와 native bundle CI는 통과했다. 이번 로컬 OpenCode 2.4.4에는 TokenSaver가 설치되지 않았다. 기본 OpenRouter `hi`는 1.36초에 402 quota 오류(요청 max_tokens 64,000, 허용량 5,965)로 중단됐다. 별도 `opencode/big-pickle`은 프로젝트 안에서 `hi`에 12.56초/input 20,046으로 응답했고 `glob` 1회, 빈 임시 디렉터리에서는 3.79초/input 9,441·도구 호출 0회였다. 각각 1회뿐인 무플러그인 표본이라 프로젝트 실행의 추가량을 플러그인 비용으로 볼 수 없다. | Orca 사용자 세션에서 업데이트된 플러그인 로드와 MCP 부재를 먼저 확인한다. 이후 같은 모델·provider·OpenCode 버전으로 plugin off/on 비문서 `hi`를 짝지어 잰다. 로컬 OpenRouter 기본 경로는 크레딧/max_tokens 문제 해결 전까지 비교 불가다. | plugin-only 경로 및 MCP handshake 부재 확인, `hi` 응답시간·input/cache/output 기록. 조건별 최소 3회와 중앙값/범위. provider 오류/지연, 프로젝트 탐색, native tool 고정 문맥 비용을 분리한다. |
+| 3 | **OpenCode 고정 비용 및 Orca smoke** `[~]` OpenCode 2.4.4의 실제 전역 config source에는 `github:winter0123/tokensaver-docs#main::path:plugins/opencode`가 있지만, `opencode plugin list`에는 `orca-opencode-status-tui`만 표시됐다. 별도 임시 프로젝트·격리 config에서 저장소의 OpenCode 플러그인을 직접 로드해 `opencode/big-pickle`에 `hi`를 보냈고, C 로그에서 TokenSaver plugin load를 확인했다. A/C 모두 정상 응답, 도구 호출 0회, provider cost 0이었다. 3회 독립 session씩의 비중복 전체 토큰(input+cache read/write+output+reasoning) 중앙값은 A 9,346 (범위 9,346–9,347), C 11,271 (범위 11,271–11,271)로, C가 1,925토큰(+20.6%) 더 썼다. 세 번 모두 C의 prompt context는 11,259, A는 9,335였다. `opencode mcp list`는 `No MCP servers configured`를 반환했다. | Orca에서 사용자가 실제로 쓰는 OpenCode session에 업데이트된 플러그인이 로드되는지, MCP handshake 없이 plugin-only로 동작하는지 별도 확인한다. 이후 plugin off/on 비문서 `hi` 조건을 Orca UI에서도 반복하고 response time/usage를 기록한다. 전역 config source와 plugin list의 차이가 실제 로드 상태에 미치는 영향도 확인한다. | Orca UI에서 TokenSaver plugin의 성공적 활성화, MCP 연결 부재, `hi` 응답 및 3회 usage 중앙값/범위가 확인돼야 한다. CLI 임시 프로젝트 파일럿은 Orca 실기 완료를 대체하지 않는다. |
 | 4 | **OpenCode 문서 누적 비용** `[~]` clean A/C 3턴 짝은 조건당 1회이며 연결군이 13.2% 높았다. | 고정 비용 실험과 같은 버전/모델/첨부를 사용해 문서 A/C를 1·3·10턴에서 반복한다. 첫 질문, 같은 문서 후속, 새 쟁점·새 대화 재검색을 나눠 기록한다. | 조건별 독립 실행 3회 이상, 답·예외·citation 정확도 통과. 실제 input/output/reasoning/cache를 합산하고 cache 하위 항목을 중복 합산하지 않는다. 연결군이 더 많이 쓰면 절감 성공으로 처리하지 않고 원인을 분석한다. |
 | 5 | **U1~U6 호스트 흐름** `[~]` 여러 시나리오는 Codex/OpenCode에서 단일 실기했지만, 모든 행동의 반복 검증은 없다. | U1 첨부 사실 질문 → U2 두 문서/PDF 비교 → U3 같은 세션 후속 → U4 전체 요약·예외 → U5 조사 저장 후 새 대화 검색 → U6 기존 파일 편집 순으로 Codex와 OpenCode에서 실행한다. | 각 행동에서 호스트별 최소 3회, 정답·citation·예외·보관본·Markdown/이미지·호출 수를 기록한다. 편집은 불필요한 archive/reader 호출이 없는지 확인한다. 첨부 경로가 호스트에 노출되지 않는 경우는 지원으로 추정하지 말고 미측정/제약으로 기록한다. |
 | 6 | **Reader·이미지·플랫폼 검증** `[~]` 이미지 save-path와 payload 추정은 확인했지만 실제 선택 UI, Reader 합산 비용, Claude/Windows 실사용은 남았다. | Reader 켬/끔의 동일 질문 품질·전체 비용을 비교한다. 비전 미지원 시 “모델 변경 / 이미지 저장 후 경로 표시” 선택을 실제 UI에서 확인한다. Claude Code와 Windows 설치·실행을 각 호스트에서 검증한다. | 기본 문서 질문은 별도 Reader를 불필요하게 부르지 않는다. Reader를 쓴다면 Reader+주 모델의 총비용과 정답 품질이 모두 기록돼야 한다. 이미지 원본/Markdown 경로 및 모델 선택 결과, OS별 설치 결과를 남긴다. |
@@ -1001,3 +1001,19 @@ PR #33 `9b2aa892101dd776932743ecd9cc34ba41596402`는 Codex hook의 non-executabl
 - 제외한 시도: CLI `-c ...enabled=false` override는 plugin을 실제로 끄지 못해 archive가 생성됐으므로 A가 아니다. `--ignore-user-config` 실행은 다른 사용자 plugin/context까지 빠졌고 A와 같은 설정을 재현하지 못해 직접 비교에서 제외한다. 임시 `CODEX_HOME`의 `codex plugin list` 확인은 원격 catalog 조회 timeout으로 모델 호출 전 종료했으며 비용 표본이 아니다.
 - 다음 실행: 먼저 token 예상과 event collector를 고정하고, 동일 임시 config 방법으로 조건별 10턴 완주 세션을 추가한다. 조건별 독립 실행 3회, 정확도/citation 판정, 중앙값/범위가 채워질 때까지 토큰 절감은 미검증이다. 데스크톱 trust UI와 공개 runtime bootstrap은 비용 pilot과 별개로 남아 있다.
 - 기록 커밋 `c009052`는 원격 브랜치 `codex/docs-record-codex-one-turn-pilot`에 push됐음을 확인했다. 현재 GitHub API 및 `github.com` DNS 연결 오류로 PR 생성·상태를 확인하지 못했으므로, 병합된 변경으로 취급하지 않는다.
+
+
+### 2026-12-04 — OpenCode 비문서 hi A/C 고정 비용 pilot
+
+- 실제 OpenCode 2.4.4의 `debug config`에는 전역 config source로 `github:winter0123/tokensaver-docs#main::path:plugins/opencode`가 보였지만, `opencode plugin list` 출력에는 `orca-opencode-status-tui`만 보였다. 따라서 전역 설정을 그대로 둔 첫 시험은 A와 C의 plugin 상태가 같다고 입증할 수 없어 제외했다.
+- 홈의 OpenCode 설정·설치 상태를 수정하지 않고 `/private/tmp/tokensaver-opencode-pilot.*` 아래에 같은 synthetic project A/C를 만들었다. `OPENCODE_CONFIG_DIR`를 빈 임시 config로 고정하고 `--standalone`을 사용했다. A에는 TokenSaver plugin을 두지 않고, C에는 main의 `plugins/opencode`를 project-local `.opencode/plugins/tokensaver-docs`로 복사했다. 두 조건 모두 `opencode v2.4.4`, `opencode/big-pickle`, 동일한 `hi` 입력, 새 대화로 3회씩 실행했다. C 세 로그 모두 OpenCode가 TokenSaver `index.js`를 loading plugin으로 읽은 흔적이 있다.
+- 6개 실행은 모두 정상 종료(`reason=stop`), 비어 있지 않은 응답, tool call 0회, provider cost 0이었다. 실행 순서는 A1/C1, C2/A2, A3/C3으로 교차했다. 임시 설정에서 `opencode mcp list`는 `No MCP servers configured`를 반환했고, C 실행 로그에도 MCP handshake 또는 MCP tool 등록은 관찰되지 않았다. 이는 standalone CLI/plugin 경로 확인이며 Orca UI 검증은 아니다.
+- OpenCode JSON usage에서 `input`은 non-cached input이고 `cache.read`/`cache.write`는 분리된 값이다. 전체 입력 문맥은 `input + cache.read + cache.write`; 전체 사용량은 여기에 output과 reasoning을 더했다. 중복 합산 없이 계산한 조건별 결과:
+
+  | 조건 | non-cached input 중앙값/범위 | cache read 중앙값/범위 | prompt context 중앙값/범위 | output 중앙값/범위 | 전체 토큰 중앙값/범위 | CLI 시작~종료 중앙값/범위 |
+  |---|---:|---:|---:|---:|---:|---:|
+  | A: TokenSaver 없음 | 6,519 / 6,519–6,519 | 2,816 / 2,816–2,816 | 9,335 / 9,335–9,335 | 11 / 11–12 | 9,346 / 9,346–9,347 | 2.660초 / 2.311–3.208초 |
+  | C: project-local TokenSaver | 8,443 / 5,755–8,443 | 2,816 / 2,816–5,504 | 11,259 / 11,259–11,259 | 12 / 12–12 | 11,271 / 11,271–11,271 | 2.654초 / 2.434–3.463초 |
+
+- 이 단순 비문서 turn에서 C의 전체 사용량은 A보다 1,925토큰(20.6%) 많았다. 응답 길이는 각 29–35자였고 두 조건 모두 정답 품질 문제는 없었다. 요청 문맥 증가가 확인됐으므로 이 pilot은 문서 절감 성공 증거가 아니다. 시간은 OpenCode process 시작부터 종료까지의 debug-log timestamp 차이로, 앱 시작 비용을 포함하며 모델 추론만의 latency로 해석하지 않는다.
+- 다음은 Orca UI의 실제 사용자 OpenCode session에서 같은 plugin-only/MCP 부재 및 `hi` 흐름을 확인하는 것이다. 이후 문서 A/C의 1·3·10턴 시험을 별도 진행한다. 이번 표본은 조건별 3회 기준을 채운 CLI 고정비 pilot일 뿐이며 provider/model이 다른 환경이나 Orca UI로 일반화하지 않는다.
