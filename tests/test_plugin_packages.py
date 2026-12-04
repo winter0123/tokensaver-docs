@@ -38,7 +38,8 @@ class PluginPackagingTests(unittest.TestCase):
             capture = root/'captured.json'
             launcher = scripts/'run.sh'
             launcher.write_text(f'#!/bin/sh\ncat > "{capture}"\nprintf \'{{"status":"ran"}}\\n\'\n')
-            launcher.chmod(0o755)
+            # The packaged launcher is intentionally non-executable; the hook
+            # must invoke it through sh instead of relying on its mode bit.
             hook = ROOT/'marketplace-plugin/scripts/codex-hook.sh'
             env = {**os.environ, 'PLUGIN_ROOT':str(root), 'TOKENSAVER_DOCS_RUNTIME_HOME':str(root/'cache')}
             event = json.dumps({'hook_event_name':'UserPromptSubmit','cwd':str(root),'prompt':'What is two plus two?'})
