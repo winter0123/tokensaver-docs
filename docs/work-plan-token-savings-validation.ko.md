@@ -1,8 +1,8 @@
 # 전체 대화 토큰 절감 검증·개선 계획
 
-초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-04
-코드 기준 브랜치/커밋: `main` / `0027e3d` (PR #41 계획 상태 갱신까지 포함한 후보 기준점)
-문서 이력 기준: `main` / `0027e3d` (PR #41까지의 최신 계획 기록)
+초안 작성: 2026-11-30 · 최신 상태 확인: 2026-12-07
+코드 기준 브랜치/커밋: `main` / `555ad72` (PR #42 v0.5.9 런타임 병합)
+문서 이력 기준: `main` / `555ad72` (PR #42 병합까지의 계획 기록; 이 기록은 PR #43에서 갱신 예정)
 상태: 진행 중 · 출시 판정 보류
 목표: 문서 기능이 실행됐는지가 아니라, 사용자가 같은 품질의 답을 얻을 때 문서 관련 대화 전체 토큰이 실제로 줄었는지 호스트별로 확인한다.
 
@@ -21,7 +21,7 @@
 
 | 계획 | 현재 상태 | 확인된 내용 | 남은 핵심 검증 |
 |---|---|---|---|
-| 1. 자동 실행 누락 지점 | `[~]` | OpenCode 숨은 MCP 자동 등록 제거와 PR #39 같은 근거 재주입 차단이 main에 병합됐다. 실제 실행 중 OpenCode 2.4.4에서 전역 GitHub TokenSaver plugin 설정이 로드되고 MCP 서버 0개인 상태로 `tokensaver_docs_context` 호출까지 확인했다. PR #40은 Codex 검색 관련성을 수정하고 runtime 오류 시 원문 직접 읽기로 우회하지 않도록 지침을 추가해 main `9074a68`에 병합됐다. | v0.5.8 draft runtime은 일반 사용자 bootstrap URL에서 404다. v0.5.8 바이너리는 이번 검색 수정 이전에 만들어졌으므로 단순 draft 공개로는 해결되지 않는다. PR #42 후보에서 v0.5.9로 버전 핀을 동기화하고 native release CI를 준비 중이다. PR 병합은 공개 prerelease 자동 발행을 유발하므로 사용자 승인 전에는 보류한다. Codex 사용량 제한 때문에 A/C 비용 반복은 미완료이며 Codex desktop trust UI도 남았다. |
+| 1. 자동 실행 누락 지점 | `[~]` | OpenCode 숨은 MCP 자동 등록 제거와 PR #39 같은 근거 재주입 차단이 main에 병합됐다. 실제 실행 중 OpenCode 2.4.4에서 전역 GitHub TokenSaver plugin 설정이 로드되고 MCP 서버 0개인 상태로 `tokensaver_docs_context` 호출까지 확인했다. PR #40은 Codex 검색 관련성을 수정하고 runtime 오류 시 원문 직접 읽기로 우회하지 않도록 지침을 추가해 main `9074a68`에 병합됐다. | v0.5.9 prerelease가 main 병합 후 공개 발행됐고, Codex macOS ARM64 bootstrap URL에서 302→200 및 실제 ZIP 공개 체크섬 일치를 확인했다. v0.5.8 runtime bootstrap 404는 이 배포 경로에서 해소됐다. 실제 Codex/OpenCode 설치·신뢰 UI와 일반 문서 대화는 아직 검증해야 한다. Codex 사용량 제한 때문에 A/C 비용 반복은 미완료이며 Codex desktop trust UI도 남았다. |
 | 2. 사용자 행동별 처리 | `[~]` | OpenCode에서 U2 비교, U3 후속, U4 요약, U5 새 대화 검색, U6 편집을 실제 모델로 실행했다. Codex에서 U1/U3/U5/U6 주요 경로를 실기했다. | Codex U2/U4, 호스트별 반복, 복잡 PDF/실사용 문서는 남았다. |
 | 3. 원문 최초 전달 시점 | `[~]` | OpenCode prompt hook 경계 테스트와 Codex 실제 UserPromptSubmit 근거 입력이 있다. | 실제 host 최종 request의 고정 안내·evidence 중복/토큰 경계를 완전히 관측하지 못했고, Codex 데스크톱 첨부는 미측정이다. |
 | 4. 원본 1회 보관·질문별 전송량 | `[~]` | OpenCode 수정 코드의 동일 환경 3쌍 10턴 A/C에서는 중앙값 총량이 A 214,280, C 140,359로 C가 34.5% 낮았고 30/30 답변·citation이 맞았다. Codex 신규 1쌍은 A의 VAT citation 3건이 틀리고 C 첫 환불 질문은 근거가 없어 실패했다. PR #40에서 원인을 수정했고 전체 396 테스트, Python matrix 12개, native 3개 플랫폼이 통과해 main `9074a68`에 병합됐다. 수정 후 Codex 실기는 7턴까지 답/citation은 맞았지만 사용량 제한으로 중단됐다. | OpenCode는 Orca 실사용 및 다른 문서/모델 범위가 남았다. Codex는 사용량이 허용될 때 새 runtime으로 A/C 독립 3쌍·10턴을 실행해 정확도와 실제 전체 usage를 다시 측정하고, 호스트 안내·plugin 안내·evidence·도구 이력을 분리해야 한다. |
@@ -1095,11 +1095,13 @@ PR #33 `9b2aa892101dd776932743ecd9cc34ba41596402`는 Codex hook의 non-executabl
 - 다음 실행: 최신 main에서 native runtime을 새 version으로 빌드하고 공개 가능한 package를 준비한다. 이미 v0.5.8 tag/release가 존재하며 해당 binary는 PR #40 코드보다 이전이다. 새 public release를 만들려면 version bump·native builds·checksum validation·사용자 공개 승인이 필요하다. Codex 비용 표본은 usage limit 해제 뒤 별도 진행한다.
 
 
-### 2026-12-04 — v0.5.9 런타임 후보 준비
+### 2026-12-04~07 — v0.5.9 런타임 후보 준비 및 공개
 
-- 기준점: `main` commit `0027e3d424ae4b6b74cbf5dda847a8fb3daa3dec` (PR #41 계획 갱신 포함). 작업 브랜치 `codex/v0.5.9-runtime-release-candidate`에서 PR #40의 검색 순위 수정이 포함된 source runtime을 새 버전으로 패키징한다. v0.5.8은 draft이고 Codex/OpenCode 기본 bootstrap URL이 404이므로 기존 버전을 공개하는 것으로는 해결되지 않는다.
+- 기준점: `main` commit `0027e3d424ae4b6b74cbf5dda847a8fb3daa3dec` (PR #41 계획 갱신 포함). 작업 브랜치 `codex/v0.5.9-runtime-release-candidate`에서 PR #40 검색 순위 수정이 포함된 source runtime을 v0.5.9로 패키징했다. v0.5.8은 draft이고 기본 bootstrap URL이 404였으므로 새 버전이 필요했다.
 - v0.5.9 버전 동기화 대상: Python package, OpenCode plugin/package/runtime launcher, Codex marketplace manifest와 shell/PowerShell hook 및 launcher, marketplace 문서와 skill pin, package cache test. `test_source_package_versions_match`를 확장해 모든 실행 경로의 버전 핀이 `tokensaver_docs.__version__`과 일치하는지 검사한다.
 - 검증: `git diff --check` 통과. 버전 일치 및 bundle 덮어쓰기 방지 대상 테스트 통과. 전체 suite `TOKENSAVER_DOCS_CACHE_DIR=/private/tmp/tokensaver-test-cache-v059 .venv/bin/python -m unittest discover -s tests -v`: 396 passed, 12 skipped. 이 결과는 source/test 검증이며 native release build와 실제 host bootstrap 통과를 뜻하지 않는다.
-- 출시 자동화 경계: `.github/workflows/native-draft-release.yml`은 main에 `pyproject.toml` 또는 `tokensaver_docs/__init__.py` 버전 변경이 들어가면 native Windows/macOS 빌드 후 tag를 push하고 `gh release create --prerelease`로 GitHub prerelease를 공개 생성한다. 따라서 이 PR의 병합 자체가 공개 발행을 시작한다. 후보 PR과 CI를 준비하되, 공개 prerelease 발행 및 병합은 사용자의 명시 승인 전까지 보류한다.
-- PR #42: https://github.com/winter0123/tokensaver-docs/pull/42 에 후보를 올렸다. PR CI에서 Python OS/Python matrix 12개와 native Windows, macOS ARM64, macOS Intel 빌드·실행파일 smoke·패키징·OpenCode 연동 검사가 모두 통과했다. workflow run: https://github.com/winter0123/tokensaver-docs/actions/runs/47295030781. 이 CI는 공개 bootstrap 다운로드나 실제 사용자 환경의 설치/신뢰/문서 질의는 검증하지 않는다.
-- 다음: 공개 v0.5.9를 발행할지 사용자 승인이 필요하다. 승인 전에는 PR을 병합하지 않으며 runtime bootstrap 404는 해결된 것으로 표시하지 않는다. Codex usage cap 해제 후 A/C 3쌍 10턴 실험, Orca 실기 및 desktop trust는 계속 미완료다.
+- 출시 자동화 경계: `.github/workflows/native-draft-release.yml`은 main의 `pyproject.toml`/`tokensaver_docs/__init__.py` 버전 변경 시 native Windows/macOS 빌드 후 tag를 push하고 `gh release create --prerelease`로 공개 release를 만든다. PR #42 병합에 대한 사용자의 승인을 받아 v0.5.9를 실제 발행했다. 최초 release workflow에서 macOS Intel job이 실패해 release 생성이 보류됐으나, 해당 job만 재실행해 세 플랫폼 모두 성공시켰다.
+- PR #42: https://github.com/winter0123/tokensaver-docs/pull/42 는 2026-12-04에 main commit `555ad72f8f0934678837da29a7437ed2313377b1`로 병합됐다. PR CI의 Python OS/Python matrix 12개와 native Windows, macOS ARM64, macOS Intel build·실행파일 smoke·package·OpenCode 연동 검사가 통과했다. 최종 PR workflow: https://github.com/winter0123/tokensaver-docs/actions/runs/47296962180. 문서 기록 커밋 뒤 중복 실행된 Ubuntu 3.11 job에서 소유 프로세스의 자식 종료 타이밍 테스트가 한 번 실패했지만, 동일 커밋의 재실행과 별도 matrix 실행에서 통과했다.
+- 공개 prerelease workflow https://github.com/winter0123/tokensaver-docs/actions/runs/47300065462 는 최초 macOS Intel job 실패로 release를 만들지 못했다. 실패 job만 재실행하자 Intel을 포함한 세 플랫폼 모두 통과했고, workflow 전체 성공으로 종료됐다. 이 재실행은 환경/일시 실패를 해결했으며 이번 기록만으로 최초 실패 원인을 확정하지 않는다.
+- 공개 release: [TokenSaver Docs v0.5.9](https://github.com/winter0123/tokensaver-docs/releases/tag/v0.5.9), tag `v0.5.9`, `isDraft=false`, `isPrerelease=true`; Codex/Claude/OpenCode 및 공용 Windows/macOS archive 총 12개, checksums와 설치 스크립트가 게시됐다. Codex macOS ARM64 bootstrap URL에 `curl -I -L`을 실행해 302 뒤 HTTP 200 및 62,254,243 byte asset을 확인했다. 실제 archive를 다운로드해 SHA-256 `16305d1839d6a48c1a5f909deb0a9f8c164982b5d11e9010f99b40138a1c253a`가 공개 `checksums.txt`와 일치함을 검증했다. 이는 자산 제공/무결성 확인이며 사용자의 로컬 Codex plugin install/trust 및 첫 문서 질의 성공을 뜻하지 않는다.
+- 남음: v0.5.9의 공개 자산과 Codex macOS ARM64 ZIP checksum은 확인했다. 설치·신뢰 UI와 실제 Codex/OpenCode 문서 대화는 아직 미검증이다. Codex usage cap 해제 후 A/C 3쌍 10턴 비용 측정, Orca 실기, Reader·이미지 선택 UI, Claude/Windows 실기 검증을 진행한다. v0.5.9 공개만으로 출시 토큰절감 효과를 승인하지 않는다.
