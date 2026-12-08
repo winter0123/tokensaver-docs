@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.9 — preview
+
+- Align the Claude Code marketplace manifest with the Codex manifest and native runtime version.
+- Keep the Codex/Claude marketplace package and the OpenCode Git plugin as separate host-specific installation paths.
+- Publish marketplace installation and verification status against the v0.5.9 prerelease.
+
 ## 0.5.6 — preview
 
 - Show TokenSaver Docs with a document icon and a shorter description in the Codex plugin list.

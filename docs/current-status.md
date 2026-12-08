@@ -1,5 +1,12 @@
 # TokenSaver Docs — preview status
 
+## v0.5.9 public preview
+
+- Published the v0.5.9 prerelease with platform-specific Codex, Claude Code and OpenCode bundles, plus unified platform archives and SHA-256 checksums.
+- The Codex and Claude Code marketplace package is located in `marketplace-plugin/`; OpenCode remains a separate Git plugin under `plugins/opencode/`.
+- Codex and OpenCode manifests/launchers already reported v0.5.9. This update aligns the Claude Code manifest version with the same release.
+- [Release and downloads](https://github.com/winter0123/tokensaver-docs/releases/tag/v0.5.9) · [Source CI](https://github.com/winter0123/tokensaver-docs/actions/runs/47736693491)
+
 ## v0.5.6 public preview
 
 - The Codex package includes the TokenSaver Docs display name, document icon and shorter description.

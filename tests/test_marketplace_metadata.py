@@ -28,6 +28,19 @@ class MarketplaceMetadataTests(unittest.TestCase):
         self.assertIn("context INPUT", skill)
         self.assertIn("prepare INPUT", skill)
 
+
+    def test_marketplace_manifests_and_native_launchers_share_project_version(self):
+        import tomllib
+
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        expected = project["project"]["version"]
+        codex = json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
+        claude = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(codex["version"], expected)
+        self.assertEqual(claude["version"], expected)
+        self.assertIn(f"version=v{expected}", (PLUGIN / "scripts/run.sh").read_text(encoding="utf-8"))
+        self.assertIn(f"$version = 'v{expected}'", (PLUGIN / "scripts/run.ps1").read_text(encoding="utf-8"))
+
     def test_platform_launchers(self):
         shell = PLUGIN / "scripts/run.sh"
         powershell = PLUGIN / "scripts/run.ps1"
