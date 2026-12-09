@@ -191,7 +191,7 @@ class SharedCacheTests(unittest.TestCase):
                 convert(source, root/'analyzed', profiles=profile, cache_dir=root/'cache', transcribe_images=True)
                 skipped = convert(source, root/'skipped', profiles=profile, cache_dir=root/'cache', transcribe_images=False)[0]
             text = Path(skipped['output']).read_text()
-            self.assertIn('](assets/', text)
+            self.assertIn('](images/', text)
             self.assertNotIn('analysis', text)
             self.assertEqual(calls.call_count, 1)
             self.assertTrue(any(p.read_bytes() == source.read_bytes() for p in (root/'skipped/assets').iterdir()))
