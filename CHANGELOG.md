@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.12 — preview
+
+- Save converted HTML/HTM Markdown beside each source file and extracted images in a sibling `images/` directory.
+- Keep explicit output-directory overrides and prevent generated images from being reprocessed during folder conversions.
+
 ## 0.5.11 — preview
 
 - Ship the HTML body-only output fix and balanced site-table column widths in a new native runtime.
