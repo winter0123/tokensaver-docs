@@ -33,9 +33,18 @@ def discover(source: Path, output: Path, *, include_markdown: bool = False) -> l
     for directory, dirs, files in os.walk(source, followlinks=False):
         base = Path(directory)
         dirs[:] = [d for d in dirs if d not in EXCLUDED and not d.startswith('.') and not (base / d).is_symlink() and not (base / d).resolve().is_relative_to(output)]
+        manifest = base / '.tokensaver-docs-images.json'
+        generated_images = set()
+        if manifest.is_file() and not manifest.is_symlink():
+            try:
+                names = json.loads(manifest.read_text(encoding='utf-8'))
+                if isinstance(names, list) and all(isinstance(name, str) for name in names):
+                    generated_images = set(names)
+            except (OSError, ValueError):
+                pass
         for name in files:
             p = base / name
-            if not p.is_symlink() and (p.suffix.lower() in SUPPORTED or (include_markdown and p.suffix.lower() == '.md')) and not p.resolve().is_relative_to(output):
+            if name not in generated_images and not p.is_symlink() and (p.suffix.lower() in SUPPORTED or (include_markdown and p.suffix.lower() == '.md')) and not p.resolve().is_relative_to(output):
                 found.append(p)
     return sorted(found)
 
