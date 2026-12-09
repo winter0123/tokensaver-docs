@@ -51,7 +51,7 @@ await assert.rejects(before({tool:'read',sessionID:'new',input:{filePath:path}})
                                 env=os.environ, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_inline_attachment_supplies_archived_evidence_before_first_model_call(self):
+    def test_inline_attachment_supplies_bounded_evidence_without_project_archive(self):
         script = r"""
 import assert from 'node:assert/strict';
 import {writeFile, readdir} from 'node:fs/promises';
@@ -76,7 +76,7 @@ await hooks.get('prompt')({sessionID:'test',messageID:'second',prompt});
 assert.ok(prompt.text.includes('seven days'));
 assert.ok(!prompt.text.includes('Stock count unchanged'));
 assert.ok(prompt.text.length < source.length);
-assert.equal((await readdir(join(directory,'docs/tokensaver-docs/raw/versions'))).length,1);
+await assert.rejects(readdir(join(directory,'docs/tokensaver-docs')), {code:'ENOENT'});
 const repeated = {text:'그럼 환불 기한은?',files:[]};
 await hooks.get('prompt')({sessionID:'test',messageID:'third',prompt:repeated});
 assert.ok(!repeated.text.includes('Local document evidence'), repeated.text);
@@ -100,7 +100,7 @@ assert.ok(compare.text.includes('policy.md'));
 assert.ok(compare.text.includes('exceptions.md'));
 assert.ok(!compare.text.includes('Unchanged detail.'));
 assert.ok(compare.text.length < source.length + exceptionSource.length);
-assert.equal((await readdir(join(directory,'docs/tokensaver-docs/raw/versions'))).length,4);
+await assert.rejects(readdir(join(directory,'docs/tokensaver-docs')), {code:'ENOENT'});
 const mismatch={text:compareQuestion+'\n\n<file name="policy.md">\n'+source+'\n</file>\n\n<file name="exceptions.md">\nstale content\n</file>',files:[]};
 await hooks.get('prompt')({sessionID:'mismatch',messageID:'fourth',prompt:mismatch});
 assert.ok(mismatch.text.includes('stale content'));

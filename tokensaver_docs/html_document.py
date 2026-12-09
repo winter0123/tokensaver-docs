@@ -20,8 +20,11 @@ from .shared_cache import shared_lock, UnitStore
 from .image_analysis import analyze_image
 
 LIMIT = 100 * 1024 * 1024
-HTML_VERSION = 5
+HTML_VERSION = 6
 FORMATS = {'PNG': '.png', 'JPEG': '.jpg', 'WEBP': '.webp', 'GIF': '.gif', 'BMP': '.bmp', 'TIFF': '.tiff'}
+TABLE_TAGS = {'table', 'caption', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'a',
+              'p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'del', 'code', 'pre', 'span',
+              'div', 'blockquote', 'sup', 'sub', 'ul', 'ol', 'li'}
 
 
 def checked_folder(path, boundary):
@@ -95,6 +98,15 @@ def parse_html(data, blobs, *, preserve_images=True):
     base_href = base.get('href', '') if base else ''
     for node in soup.find_all(['script', 'style', 'template', 'head']):
         node.decompose()
+    for node in soup.find_all('colgroup'):
+        if not node.find_parent('table'):
+            node.decompose()
+    for node in soup.find_all('p'):
+        number = node.get_text(' ', strip=True)
+        following = node.find_next_sibling()
+        if re.fullmatch(r'\d+\.?', number) and following and following.name in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
+            following.insert(0, number.rstrip('.') + '. ')
+            node.decompose()
     resources = []
     prefix = 'FTMDIMAGE' + digest(data)[:16]
     for index, node in enumerate(soup.find_all('img')):
@@ -118,12 +130,12 @@ def parse_html(data, blobs, *, preserve_images=True):
     for node in soup.find_all('a', href=True):
         if urlsplit(node['href'].strip()).scheme.lower() not in ('', 'http', 'https', 'mailto'):
             node.attrs.pop('href', None)
-    # Keep tables as HTML instead of flattening them to Markdown. This retains
-    # source colgroup widths and allows predictable cell padding in renderers.
-    table_fragments = []
-    for index, node in reversed(list(enumerate(soup.find_all('table')))):
-        token = f'{prefix}TABLE{index}END'
-        rows = node.find_all('tr')
+        elif node.find_parent('table') and node.get_text(' ', strip=True).rstrip('/') == node['href'].strip().rstrip('/'):
+            node.clear()
+            node.append('사이트 열기')
+    tables = []
+    for index, table in enumerate(node for node in soup.find_all('table') if not node.find_parent('table')):
+        rows = table.find_all('tr')
         header = next((row for row in rows if row.find('th')), rows[0] if rows else None)
         labels = [
             cell.get_text(' ', strip=True).replace(' ', '').replace('_', '').replace('-', '').lower()
@@ -137,19 +149,37 @@ def parse_html(data, blobs, *, preserve_images=True):
             and ('참고' in labels[3] or 'reference' in labels[3])
             and ('비고' in labels[4] or 'remark' in labels[4] or 'note' in labels[4])
         )
-        table_style = str(node.get('style', '')).strip().rstrip(';')
         layout = 'fixed' if semantic_five_column_table else 'auto'
-        node['style'] = '; '.join(part for part in (
-            table_style, f'border-collapse:collapse; width:100%; table-layout:{layout}'
-        ) if part)
+        for child in list(table.find_all(True)):
+            if child.name not in TABLE_TAGS:
+                child.unwrap()
+            elif child.name == 'col':
+                width = str(child.get('width', '')).strip()
+                if not re.fullmatch(r'\d+(?:\.\d+)?(?:%|px)?', width):
+                    match = re.search(r'(?:^|;)\s*width\s*:\s*(\d+(?:\.\d+)?(?:%|px))\s*(?:;|$)', str(child.get('style', '')), re.I)
+                    width = match.group(1) if match else ''
+                elif width and width[-1].isdigit():
+                    width += 'px'
+                child.attrs = {'style': f'width:{width};'} if width else {}
+            elif child.name == 'table':
+                child.attrs = {'style': 'width:100%;border-collapse:collapse;table-layout:auto;'}
+            elif child.name in ('th', 'td'):
+                attrs = {name: value for name in ('colspan', 'rowspan')
+                         if (value := str(child.get(name, ''))).isdigit() and 1 <= int(value) <= 1000}
+                if child.name == 'th' and child.get('scope') in ('row', 'col', 'rowgroup', 'colgroup'):
+                    attrs['scope'] = child['scope']
+                attrs['style'] = 'padding:0.45em 0.65em;border:1px solid currentColor;vertical-align:top;overflow-wrap:anywhere;'
+                child.attrs = attrs
+            elif child.name == 'a' and child.has_attr('href'):
+                child.attrs = {'href': child['href']}
+            else:
+                child.attrs = {}
         if semantic_five_column_table:
-            # Match the balanced layout in the source document: keep the name
-            # column compact while giving purpose and reference columns room.
             widths = ('12%', '23%', '25%', '25%', '15%')
-            colgroup = node.find('colgroup', recursive=False)
+            colgroup = table.find('colgroup', recursive=False)
             if colgroup is None:
                 colgroup = soup.new_tag('colgroup')
-                node.insert(0, colgroup)
+                table.insert(0, colgroup)
             cols = colgroup.find_all('col', recursive=False)
             if len(cols) != len(widths):
                 colgroup.clear()
@@ -157,27 +187,14 @@ def parse_html(data, blobs, *, preserve_images=True):
                 for col in cols:
                     colgroup.append(col)
             for col, width in zip(cols, widths):
-                style = '; '.join(
-                    part.strip() for part in str(col.get('style', '')).split(';')
-                    if part.strip() and not part.strip().lower().startswith('width:')
-                )
-                col['style'] = (style + '; ' if style else '') + f'width:{width}'
-        for cell in node.find_all(['th', 'td']):
-            cell_style = str(cell.get('style', '')).strip().rstrip(';')
-            cell['style'] = '; '.join(part for part in (
-                cell_style,
-                'border:1px solid #d1d5db; vertical-align:top; overflow-wrap:anywhere'
-            ) if part)
-            if cell.name == 'th':
-                cell['style'] += '; background:#f3f4f6'
-        table_fragments.append((index, token, str(node)))
-        node.replace_with(token)
-
+                col.attrs = {'style': f'width:{width};'}
+        table.attrs = {'style': f'width:100%;border-collapse:collapse;table-layout:{layout};'}
+        token = f'FTMDTABLE{digest(data)[:16]}{index}END'
+        tables.append((token, str(table)))
+        table.replace_with(token)
     text = markdownify(str(soup), heading_style='ATX', bs4_options='html.parser').strip()
-    for _, token, markup in sorted(table_fragments):
-        text = text.replace(token, markup)
-    if not text and not warnings:
-        raise ValueError('추출할 HTML 본문이 없습니다.')
+    for token, table in tables:
+        text = text.replace(token, table, 1)
     return {'text': text, 'resources': resources, 'base': base_href, 'warnings': warnings}
 
 
@@ -284,8 +301,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                         if mode == 'save-path':
                             replacement = f'[이미지] `{link}`\n\n'
                         elif not transcribe_images:
-                            message = '이미지 내용 정리 안 함. 내용을 정리하려면 해당 옵션을 선택하세요.'
-                            warnings.append(message)
+                            warnings.append('이미지는 연결했지만 분석하지 않았습니다.')
                         else:
                             image_failed = False
                             for frame, count, image in media.image_frames(saved, Path(tmp)):

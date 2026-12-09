@@ -23,10 +23,10 @@ class HtmlTests(unittest.TestCase):
                     source.write_text(style, encoding='utf-8')
                     result = convert(source, root/'out', cache_dir=root/'cache')[0]
                     self.assertEqual(result['status'], '확인필요')
-                    self.assertNotIn('배경 이미지', Path(result['output']).read_text())
+                    self.assertEqual(Path(result['output']).read_text(), '본문\n')
                     again = convert(source, root/'out', cache_dir=root/'cache')[0]
                     self.assertEqual(again['status'], '확인필요')
-                    self.assertNotIn('배경 이미지', Path(again['output']).read_text())
+                    self.assertEqual(Path(again['output']).read_text(), '본문\n')
 
     def test_output_contains_only_body_and_preserves_table_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -89,7 +89,7 @@ class HtmlTests(unittest.TestCase):
                 old = convert(source, root/'out', cache_dir=root/'cache')[0]
             updated = convert(source, root/'out', cache_dir=root/'cache')[0]
             self.assertEqual(updated['status'], '확인필요')
-            self.assertNotIn('배경 이미지', Path(updated['output']).read_text())
+            self.assertEqual(Path(updated['output']).read_text(), '본문\n')
             self.assertTrue(Path(old['output']).exists())
 
     def test_corrupt_embedded_png_does_not_prevent_text_conversion(self):
@@ -153,7 +153,7 @@ class HtmlTests(unittest.TestCase):
         image=source/'a.png';Image.new('RGB',(12,13),'blue').save(image)
         encoded=base64.b64encode(image.read_bytes()).decode()
         html=source/'guide.html'
-        html.write_text('<h1>안내</h1><p>사진 앞</p><img alt="규정 사진" src="data:image/png;base64,'+encoded+'"><p>사진 뒤</p><table><colgroup><col><col></colgroup><tr><th>환불</th><th>7일</th></tr></table>',encoding='utf-8')
+        html.write_text('<h1>안내</h1><p>사진 앞</p><img alt="규정 사진" src="data:image/png;base64,'+encoded+'"><p>사진 뒤</p><table><colgroup><col style="width:20%"><col style="width:80%"></colgroup><tr><th>환불</th><th>7일</th></tr></table>',encoding='utf-8')
         return html,image
 
     def test_html_tool_preserves_image_table_order_and_reuses(self):
@@ -164,6 +164,10 @@ class HtmlTests(unittest.TestCase):
                 self.assertEqual(first['status'],'확인필요',first)
                 text=Path(first['output']).read_text()
                 self.assertNotIn('base64',text)
+                self.assertIn('<table style="width:100%;border-collapse:collapse;table-layout:auto;">',text)
+                self.assertIn('padding:0.45em 0.65em',text)
+                self.assertIn('width:20%',text)
+                self.assertNotIn('이미지 내용 정리 안 함', text)
                 self.assertIn('<table',text)
                 self.assertIn('<colgroup>',text)
                 self.assertLess(text.index('사진 앞'),text.index('![규정 사진]'))
