@@ -285,7 +285,6 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                     untranscribed += 1
                                     image_errors += 1
                                     failures.append('실패')
-                                    pass  # Record the failure in conversion metadata; keep the Markdown body clean.
                                     continue
                             if image_mode == 'placeholder':
                                 untranscribed += 1
@@ -316,7 +315,6 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                     untranscribed += 1
                                     image_configuration_required = True
                                 failures.append('차단')
-                                pass  # Missing provider is reported in metadata, not in the Markdown body.
                                 continue
                             try:
                                 if kind == 'audio':
@@ -360,7 +358,6 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                         image_configuration_required = True
                                     else:
                                         image_errors += 1
-                                message = str(error) if isinstance(error, (providers.ConversionError, ValueError)) else '해당 구간 처리 실패. 다시 실행하면 미완료 구간부터 처리합니다.'
                                 failures.append('차단' if isinstance(error, providers.ProviderRequired) else '실패')
                                 if unit_link:
                                     parts.append(unit_link)
