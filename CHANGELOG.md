@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.10 — preview
+
+- Synchronize the Python distribution, Codex and Claude Code manifests, OpenCode package/runtime, and native bootstrap launchers at v0.5.10.
+
 ## 0.5.9 — preview
 
 - Align the Claude Code marketplace manifest with the Codex manifest and native runtime version.
