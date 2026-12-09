@@ -22,6 +22,8 @@ class PluginPackagingTests(unittest.TestCase):
             'plugins/opencode/runtime.js': f"const VERSION = 'v{version}';",
             'plugins/opencode/scripts/run.sh': f'version=v{version}',
             'plugins/opencode/scripts/run.ps1': f"$version = 'v{version}'",
+            'marketplace-plugin/scripts/run.sh': f'version=v{version}',
+            'marketplace-plugin/scripts/run.ps1': f"$version = 'v{version}'",
             'marketplace-plugin/scripts/codex-hook.sh': f'$base/v{version}/darwin-$cpu',
             'marketplace-plugin/scripts/codex-hook.ps1': f"'v{version}\\win32-x64",
         }
