@@ -31,7 +31,7 @@ The Git package includes its plugin JS, skill and startup runtime resolver. The 
 
 ## Runtime behavior
 
-The first actual document operation automatically downloads the **v0.5.9** native release appropriate for macOS arm64/x64 or Windows x64, unless a verified runtime is already cached or bundled. The archive is checked against the GitHub release `checksums.txt` before being unpacked into user-local storage. This step requires GitHub network access and may require consent for download/command execution. The checksum manifest is published on the same origin; it is not a cryptographic release signature. No OS package manager, Python installation, global PATH modifications, MCP registration or separate server process setup is required by this marketplace package.
+The first actual document operation automatically downloads the **v0.5.12** native release appropriate for macOS arm64/x64 or Windows x64, unless a verified runtime is already cached or bundled. The archive is checked against the GitHub release `checksums.txt` before being unpacked into user-local storage. This step requires GitHub network access and may require consent for download/command execution. The checksum manifest is published on the same origin; it is not a cryptographic release signature. No OS package manager, Python installation, global PATH modifications, MCP registration or separate server process setup is required by this marketplace package.
 
 Linux does not have an official native release archive yet; follow the source-install instructions instead. Unsupported platforms must fail clearly rather than claim installation succeeded.
 
