@@ -130,7 +130,7 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
     if any(p.suffix.lower() in ('.html', '.htm') for p in discover(source, output)):
         from .html_document import convert_html, checked_folder
         from .shared_cache import UnitStore
-        root = Path(source_root) if source_root is not None else (source if source.is_dir() else source.parent)
+        root = Path(source_root).resolve() if source_root is not None else (source.resolve() if source.is_dir() else source.resolve().parent)
         results = []
         failed_units, refreshed_units = {}, {}
         image_store = None
