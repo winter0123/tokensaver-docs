@@ -164,6 +164,7 @@ class HtmlTests(unittest.TestCase):
                 self.assertEqual(first['status'],'확인필요',first)
                 text=Path(first['output']).read_text()
                 self.assertNotIn('base64',text)
+                self.assertEqual(Path(first['output']).parent, html.parent)
                 self.assertIn('<table style="width:100%;border-collapse:collapse;table-layout:auto;">',text)
                 self.assertIn('padding:0.45em 0.65em',text)
                 self.assertIn('width:20%',text)
@@ -175,7 +176,8 @@ class HtmlTests(unittest.TestCase):
                 link=re.search(r'!\[.*?\]\((.*?)\)',text).group(1)
                 self.assertTrue(Path(link).name.startswith('guide-image-01-'))
                 self.assertTrue(Path(link).name.isascii())
-                self.assertEqual((Path(first['output']).parent/link).read_bytes(),image.read_bytes())
+                self.assertEqual(Path(link).parts[0], 'images')
+                self.assertEqual((html.parent/'images'/Path(link).name).read_bytes(),image.read_bytes())
                 again=convert(html,root/'out',cache_dir=root/'cache')[0]
                 self.assertTrue(again['cached'])
                 moved=html.with_suffix('.htm');moved.write_bytes(html.read_bytes())
@@ -202,7 +204,7 @@ class HtmlTests(unittest.TestCase):
             html.write_text('<p>본문</p><img src="https://invalid.example/a.png"><img src="../secret.png">')
             result=convert(html,root/'out',cache_dir=root/'cache')[0]
             self.assertEqual(result['status'],'확인필요',result)
-            self.assertFalse(list((root/'out').glob('assets/*')))
+            self.assertFalse(list((root/'docs'/'images').glob('*')))
             analyzed=convert(html,root/'analyzed',cache_dir=root/'cache',transcribe_images=True)[0]
             self.assertEqual(analyzed['status'],'부분완료')
             self.assertFalse(analyzed['image_configuration_required'])
@@ -278,12 +280,12 @@ class HtmlTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);html,_=self.fixture(root)
             convert(html,root/'out',cache_dir=root/'cache',transcribe_images=False)
-            state=load_state(root/'out')
+            state=load_state(html.parent)
             state['records'][html.name+'.md'].pop('image_analysis')
-            save_state(root/'out',state)
+            save_state(html.parent,state)
             result=convert(html,root/'out',cache_dir=root/'cache',transcribe_images=False)[0]
             self.assertTrue(result['cached'])
-            self.assertIs(load_state(root/'out')['records'][html.name+'.md']['image_analysis'],False)
+            self.assertIs(load_state(html.parent)['records'][html.name+'.md']['image_analysis'],False)
 
     def test_duplicate_failure_does_not_retry_without_a_new_run(self):
         from tokensaver_docs.providers import ConversionError
