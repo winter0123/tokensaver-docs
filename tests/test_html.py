@@ -23,10 +23,10 @@ class HtmlTests(unittest.TestCase):
                     source.write_text(style, encoding='utf-8')
                     result = convert(source, root/'out', cache_dir=root/'cache')[0]
                     self.assertEqual(result['status'], '확인필요')
-                    self.assertIn('배경 이미지', Path(result['output']).read_text())
+                    self.assertEqual(Path(result['output']).read_text(), '본문\n')
                     again = convert(source, root/'out', cache_dir=root/'cache')[0]
                     self.assertEqual(again['status'], '확인필요')
-                    self.assertIn('배경 이미지', Path(again['output']).read_text())
+                    self.assertEqual(Path(again['output']).read_text(), '본문\n')
 
     def test_old_html_cache_is_reparsed_for_background_warnings(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -38,7 +38,7 @@ class HtmlTests(unittest.TestCase):
                 old = convert(source, root/'out', cache_dir=root/'cache')[0]
             updated = convert(source, root/'out', cache_dir=root/'cache')[0]
             self.assertEqual(updated['status'], '확인필요')
-            self.assertIn('배경 이미지', Path(updated['output']).read_text())
+            self.assertEqual(Path(updated['output']).read_text(), '본문\n')
             self.assertTrue(Path(old['output']).exists())
 
     def test_corrupt_embedded_png_does_not_prevent_text_conversion(self):
@@ -114,6 +114,7 @@ class HtmlTests(unittest.TestCase):
                 text=Path(first['output']).read_text()
                 self.assertNotIn('base64',text)
                 self.assertIn('| ---',text)
+                self.assertNotIn('이미지 내용 정리 안 함', text)
                 self.assertLess(text.index('사진 앞'),text.index('![규정 사진]'))
                 self.assertLess(text.index('![규정 사진]'),text.index('사진 뒤'))
                 link=re.search(r'!\[.*?\]\((.*?)\)',text).group(1)

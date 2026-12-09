@@ -188,6 +188,10 @@ QMD BM25와 같은 합성 문서·질문으로 비교하는 재현 스크립트�
 
 아래 기능은 v0.5.1 프리뷰와 최신 소스에서 사용할 수 있습니다.
 
+일반 `prepare`/`convert`는 지정한 출력 폴더에 사용자용 Markdown만 만듭니다. 프로젝트 보관소에
+같은 문서를 다시 변환하지 않습니다. 조사 자료를 보관하려면 `docs/research/inbox/`에 저장한 뒤
+동기화하거나 `capture_research`/`knowledge capture`를 명시적으로 사용하세요.
+
 플러그인 ZIP으로 설치했다면 설치기가 출력한 전체 활성화 명령을 프로젝트에서 한 번
 실행합니다. 소스 CLI를 설치했다면 `tokensaver-docs knowledge enable .`을 사용합니다. 이 명령은
 `docs/research/inbox/`와 `docs/tokensaver-docs/`를 만들고 두 경로를 Git 무시 목록에

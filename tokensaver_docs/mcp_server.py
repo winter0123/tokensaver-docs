@@ -20,7 +20,7 @@ server = FastMCP('tokensaver-docs')
 def prepare_documents(source: str, output: str = 'converted', transcribe_images: bool | None = None,
                       image_mode: str | None = None, model_provider: str | None = None,
                       model: str | None = None, allow_unverified_model: bool = False, project: str | None = None) -> dict:
-    """Convert local files to Markdown using saved preferences. Omit model and mode by default. Return saved paths and image analysis status. Explicit external analysis requires user authorization."""
+    """Convert local files to Markdown using saved preferences; use capture_research separately to archive. The project field is retained for compatibility. Omit model and mode by default. Explicit external analysis requires user authorization."""
     from .preparation import prepare_documents as prepare
     return prepare(source, output, transcribe_images=transcribe_images, image_mode=image_mode,
                    model_provider=model_provider, model=model,

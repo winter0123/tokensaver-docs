@@ -72,6 +72,7 @@ def preference_profile(settings):
 def prepare_documents(source, output='converted', *, transcribe_images=_UNSET,
                       image_mode=None, model_provider=None, model=None,
                       allow_unverified_model=False, onboarding=False, project=None):
+    """Create one user-facing conversion; project is retained for compatibility, archiving is explicit."""
     strict = onboarding or image_mode is not None or model_provider is not None or model is not None
     if transcribe_images is _UNSET:
         transcribe_images = None if strict else False
@@ -180,30 +181,6 @@ def prepare_documents(source, output='converted', *, transcribe_images=_UNSET,
     result = {'status': status, 'total': len(records), 'files': [], 'truncated': False,
               'ai_calls': sum(r.get('ai_calls', 0) for r in records),
               'next': ('Ask the user to choose an image provider and model, then retry with the same paths. Never request API keys in chat.' if missing_model else 'Return output paths and status. For questions use context_documents on the same source/output. Never read raw HTML/Base64 or write a converter.')}
-    if project is not None and records:
-        from .knowledge import STORE, adopt, capture_files
-        root = Path(project).resolve()
-        sources = []
-        for record in records:
-            path = Path(record['file'])
-            if path.is_absolute() and path.is_relative_to(root) and not path.relative_to(root).is_relative_to(STORE):
-                sources.append(path)
-        if sources:
-            try:
-                for offset in range(0, len(sources), 100):
-                    result['archive_status'] = capture_files(root, sources[offset:offset + 100], local_only=True)['status']
-                    if result['archive_status'] != 'ready':
-                        break
-                    output_dir = Path(output).resolve()
-                    if output_dir.is_relative_to(root):
-                        for path in sources[offset:offset + 100]:
-                            if mode in ('analyze', 'save-path', 'placeholder'):
-                                try:
-                                    adopt(root, path.relative_to(root), output_dir.relative_to(root))
-                                except ValueError:
-                                    result['archive_conversion'] = 'local_preservation_only'
-            except (OSError, ValueError):
-                result['archive_status'] = 'unavailable'
     if settings_warning:
         result['settings_warning'] = 'invalid_saved_preferences'
     if pending_images and any(r.get('untranscribed_images', 0) for r in records):

@@ -93,9 +93,14 @@ def parse_html(data, blobs, *, preserve_images=True):
         warnings.append('병합 셀의 정확한 배치는 원본에서 확인하세요.')
     base = soup.find('base')
     base_href = base.get('href', '') if base else ''
-    title = soup.title.get_text(' ', strip=True) if soup.title else ''
     for node in soup.find_all(['script', 'style', 'template', 'head', 'colgroup']):
         node.decompose()
+    for node in soup.find_all('p'):
+        number = node.get_text(' ', strip=True)
+        following = node.find_next_sibling()
+        if re.fullmatch(r'\d+\.?', number) and following and following.name in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
+            following.insert(0, number.rstrip('.') + '. ')
+            node.decompose()
     resources = []
     prefix = 'FTMDIMAGE' + digest(data)[:16]
     for index, node in enumerate(soup.find_all('img')):
@@ -119,9 +124,10 @@ def parse_html(data, blobs, *, preserve_images=True):
     for node in soup.find_all('a', href=True):
         if urlsplit(node['href'].strip()).scheme.lower() not in ('', 'http', 'https', 'mailto'):
             node.attrs.pop('href', None)
+        elif node.find_parent('table') and node.get_text(' ', strip=True).rstrip('/') == node['href'].strip().rstrip('/'):
+            node.clear()
+            node.append('사이트 열기')
     text = markdownify(str(soup), heading_style='ATX', bs4_options='html.parser').strip()
-    if title:
-        text = '# ' + title + '\n\n' + text
     if not text:
         if warnings:
             text = '(정적 본문이 없습니다. 원본을 확인하세요.)'
@@ -232,11 +238,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                         replacement = f'![{alt}]({link})\n\n'
                         if mode == 'save-path':
                             replacement = f'[이미지] `{link}`\n\n'
-                        elif not transcribe_images:
-                            message = '이미지 내용 정리 안 함. 내용을 정리하려면 해당 옵션을 선택하세요.'
-                            replacement += '> ' + message
-                            warnings.append(message)
-                        else:
+                        elif transcribe_images:
                             image_failed = False
                             for frame, count, image in media.image_frames(saved, Path(tmp)):
                                 try:
@@ -270,7 +272,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
             if file_hash(source) != key:
                 raise ValueError('변환 중 HTML 원본이 변경됐습니다.')
             status = '부분완료' if failed else '확인필요' if warnings else '완료'
-            body = '## HTML 본문\n\n' + ''.join('> 확인 필요: ' + w + '\n\n' for w in parsed['warnings']) + text + '\n'
+            body = text + '\n'
             signature_data = {'body': body, 'image_mode': mode, 'image_model_key': image_model_key}
             signature = digest(json.dumps(signature_data, sort_keys=True).encode())
             state = load_state(output)
@@ -285,8 +287,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                     previous.update(image_analysis=bool(transcribe_images), image_errors=image_errors, image_mode=mode, image_model_key=image_model_key)
                     save_state(output, state)
                 return {'file': str(source), 'output': str(current), 'status': status, 'cached': True, 'structure_cached': reused, 'ai_calls': calls, 'images': len(parsed['resources']), 'untranscribed_images': len(parsed['resources'])-completed_images, 'image_configuration_required': configuration_required, 'image_errors': image_errors, 'image_mode': mode}
-            header = f'# {source.name}\n\n원본: {source}\n\n상태: {status}\n\n'
-            published = publish_new(target, header + body)
+            published = publish_new(target, body)
             history = list(previous.get('output_history', []))
             if previous.get('current_output'):
                 history.append(previous['current_output'])
