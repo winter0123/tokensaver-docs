@@ -149,3 +149,28 @@ class PlannedFixTests(unittest.TestCase):
         self.assertNotIn('**이미지 속 글자**', text)
         self.assertNotIn('**이미지 설명**', text)
         self.assertIn('머리 그림', text)
+
+    def test_xlsx_preserves_rows_and_columns_in_markdown_table(self):
+        path = self.root / 'orders.xlsx'
+        book = Workbook()
+        sheet = book.active
+        sheet.title = '날짜별 집계'
+        sheet.append(['주문 생성일(UTC)', '전체 주문 수', 'SHIPPED'])
+        sheet.append(['2026-11-20', 44, 44])
+        sheet.append([None, 7, '=B3+1'])
+        sheet.append(['note | text', 'line1\\nline2', None])
+        book.save(path)
+
+        result = convert(path, self.out)
+        self.assertEqual(result[0]['status'], '완료', result)
+        markdown = Path(result[0]['output']).read_text(encoding='utf-8')
+
+        self.assertIn(
+            '| 주문 생성일(UTC) | 전체 주문 수 | SHIPPED |\\n'
+            '| --- | --- | --- |\\n'
+            '| 2026-11-20 | 44 | 44 |',
+            markdown,
+        )
+        self.assertIn('|  | 7 | =B3+1 (계산값 없음) |', markdown)
+        self.assertIn('| note \\| text | line1<br>line2 |  |', markdown)
+        self.assertNotIn('| A1 |', markdown)
