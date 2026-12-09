@@ -218,6 +218,45 @@ class ContentRegressionTests(unittest.TestCase):
         self.assertFalse((self.root / 'converted').exists())
         self.assertEqual((self.root / 'same-folder.docx.md').read_text(encoding='utf-8').strip(), '본문')
 
+    def test_directory_conversion_keeps_markdown_and_generated_images_beside_sources(self):
+        source_dir = self.root / 'source'
+        source_dir.mkdir()
+        docx_path = source_dir / 'guide.docx'
+        image_path = self.root / 'inside.png'
+        Image.new('RGB', (8, 8), 'green').save(image_path)
+        doc = Document()
+        doc.add_paragraph('본문')
+        doc.add_picture(str(image_path))
+        doc.save(docx_path)
+
+        results = convert(source_dir, source_dir, transcribe_images=False)
+        self.assertEqual(len(results), 1)
+        markdown = source_dir / 'guide.docx.md'
+        self.assertTrue(markdown.is_file())
+        content = markdown.read_text(encoding='utf-8')
+        self.assertIn('](images/', content)
+        self.assertNotIn('본문 이미지', content)
+        self.assertNotIn('이미지 내용 정리 안 함', content)
+        generated, = (source_dir / 'images').glob('*.png')
+        self.assertEqual(generated.read_bytes(), image_path.read_bytes())
+        self.assertEqual(len(convert(source_dir, source_dir, transcribe_images=False)), 1)
+
+    def test_pdf_markdown_contains_text_only_not_page_or_warning_metadata(self):
+        path = self.root / 'text.pdf'
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=100, height=100)
+        from pypdf.generic import DecodedStreamObject
+        stream = DecodedStreamObject()
+        stream.set_data(b'BT /F1 12 Tf 10 10 Td (PDF body) Tj ET')
+        page[NameObject('/Contents')] = writer._add_object(stream)
+        with path.open('wb') as f:
+            writer.write(f)
+        result = convert(path, self.output)[0]
+        content = Path(result['output']).read_text(encoding='utf-8')
+        self.assertIn('PDF body', content)
+        for generated in (path.name, str(path), '원본:', '상태:', '페이지 1', '확인 필요:'):
+            self.assertNotIn(generated, content)
+
 
 if __name__ == '__main__':
     unittest.main()
