@@ -194,7 +194,7 @@ class SharedCacheTests(unittest.TestCase):
             self.assertIn('](images/', text)
             self.assertNotIn('analysis', text)
             self.assertEqual(calls.call_count, 1)
-            self.assertTrue(any(p.read_bytes() == source.read_bytes() for p in (root/'skipped/assets').iterdir()))
+            self.assertTrue(any(p.read_bytes() == source.read_bytes() for p in (root/'skipped/images').iterdir()))
 
     def test_stale_shared_result_is_rebuilt_without_losing_edits_or_media(self):
         import json
