@@ -159,6 +159,8 @@ Ordinary `prepare` and `convert` calls write the user-facing Markdown only to th
 selected output folder. They do not create a second project-archive conversion.
 To archive research, save it under `docs/research/inbox/` and sync, or call
 `capture_research` / `knowledge capture` explicitly.
+Ordinary document questions use an archived copy only when one already exists.
+Otherwise they use the selected conversion output and do not create an archive.
 
 The v0.5.1 preview and the source both support a local research archive. From
 your project directory,

@@ -822,13 +822,9 @@ def document_archive_records(project, source):
     if Path(name).is_relative_to(STORE):
         return []
     checked(root, name)
-    store = checked(root, STORE)
-    if path.is_file():
-        result = capture_files(root, [path], local_only=True)
-        if result['status'] == 'disabled':
-            return []
     if project_for(root) != root:
         return []
+    store = checked(root, STORE)
     record = active(versions(store)).get(name)
     return list(archive_records(root, store, [record])) if record else []
 

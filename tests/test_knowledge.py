@@ -436,17 +436,15 @@ class KnowledgeTests(unittest.TestCase):
         reply = hook({**event, 'prompt': '첨부한 문서에서 환불 기한은 언제야?'})
         self.assertEqual(reply, {})
 
-    def test_document_question_archives_source_for_later_sessions(self):
+    def test_document_question_does_not_create_project_archive(self):
         from tokensaver_docs.context import document_context
 
         source = self.root / 'contract.md'
         source.write_text('# Termination\nNotice is 30 days.\n', encoding='utf-8')
         output = self.root / 'converted'
         first = document_context(source, 'notice', output, project=self.root)
-        source.rename(self.root / 'moved.md')
-        repeat = document_context(source, 'notice', output, project=self.root)
-        self.assertEqual(first['excerpts'], repeat['excerpts'])
-        self.assertIn('30 days', search(self.root, 'notice'))
+        self.assertIn('30 days', '\n'.join(item['text'] for item in first['excerpts']))
+        self.assertFalse(self.store.exists())
 
     def test_capture_uses_explicit_files_and_keeps_markdown_images(self):
         report = self.root / 'report.md'
