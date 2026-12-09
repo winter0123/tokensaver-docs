@@ -156,6 +156,20 @@ class HtmlTests(unittest.TestCase):
         html.write_text('<h1>안내</h1><p>사진 앞</p><img alt="규정 사진" src="data:image/png;base64,'+encoded+'"><p>사진 뒤</p><table><colgroup><col style="width:20%"><col style="width:80%"></colgroup><tr><th>환불</th><th>7일</th></tr></table>',encoding='utf-8')
         return html,image
 
+    def test_folder_conversion_does_not_reprocess_generated_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root/'docs'
+            source.mkdir()
+            Image.new('RGB', (12, 13), 'blue').save(source/'source.png')
+            (source/'guide.html').write_text('<p>본문</p><img src="source.png">', encoding='utf-8')
+            first = convert(source, root/'out', cache_dir=root/'cache')
+            self.assertEqual(len(first), 2)
+            generated = list((source/'images').glob('*.png'))
+            self.assertEqual(len(generated), 1)
+            second = convert(source, root/'out', cache_dir=root/'cache')
+            self.assertEqual({Path(item['file']).name for item in second}, {'source.png', 'guide.html'})
+
     def test_html_tool_preserves_image_table_order_and_reuses(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);html,image=self.fixture(root)
