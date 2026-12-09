@@ -372,7 +372,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                     warnings.append('오디오 구간은 1초 겹칩니다. 경계의 반복 전사는 자동 삭제하지 않습니다. 표기 시간은 구간 기준입니다.')
                 status = '부분완료' if failures and record['units'] else ('차단' if failures and all(f == '차단' for f in failures) else '실패' if failures else '확인필요' if warnings else '완료')
                 text = '\n'.join(part.strip() for part in parts if part.strip()) + '\n'
-                if previous and current.is_file() and previous.get('output_hash') == file_hash(current):
+                if previous and previous.get('signature') == signature and current.is_file() and previous.get('output_hash') == file_hash(current):
                     atomic_write(current, text)
                     published = current
                 else:
