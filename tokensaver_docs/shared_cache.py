@@ -62,6 +62,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
     failed_units = {}
     refreshed_units = {}
     for path in discover(source, output):
+        path = path.resolve()
         if path.suffix.lower() in ('.html', '.htm'):
             from .html_document import convert_html
             try:
