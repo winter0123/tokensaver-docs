@@ -273,6 +273,21 @@ class ContentRegressionTests(unittest.TestCase):
         self.assertFalse((source_dir / 'converted').exists())
         self.assertEqual((nested / 'guide.docx.md').read_text(encoding='utf-8').strip(), 'Nested body')
 
+    def test_legacy_converted_folder_is_not_recursively_reprocessed(self):
+        source_dir = self.root / 'project'
+        legacy = source_dir / 'converted' / 'assets'
+        legacy.mkdir(parents=True)
+        docx_path = source_dir / 'guide.docx'
+        doc = Document()
+        doc.add_paragraph('Current source')
+        doc.save(docx_path)
+        Image.new('RGB', (8, 8), 'red').save(legacy / 'old-output.png')
+
+        results = convert(source_dir, source_dir, transcribe_images=False)
+        self.assertEqual([Path(item['file']).name for item in results], ['guide.docx'])
+        self.assertTrue((legacy / 'old-output.png').is_file())
+        self.assertFalse((legacy / 'old-output.png.md').exists())
+
 
 if __name__ == '__main__':
     unittest.main()
