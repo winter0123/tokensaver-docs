@@ -121,8 +121,8 @@ class ContentRegressionTests(unittest.TestCase):
         self.assertEqual(seen, [(255, 0, 0), (0, 0, 255)])
         self.assertEqual(result[0]['status'], '완료')
         text = (self.output / (path.name + '.md')).read_text()
-        self.assertIn('프레임 1/2', text)
-        self.assertIn('프레임 2/2', text)
+        self.assertNotIn('프레임 1/2', text)
+        self.assertNotIn('프레임 2/2', text)
         self.assertLess(text.index('1번째 전사'), text.index('2번째 전사'))
 
     def test_multiframe_tiff_resume_only_failed_frame(self):
@@ -182,6 +182,121 @@ class ContentRegressionTests(unittest.TestCase):
         self.assertEqual(ai.call_count, 1)
         self.assertEqual(target.read_text(), '과거 이미지 전사')
         self.assertIn('새 이미지 전사', Path(result[0]['output']).read_text())
+
+    def test_docx_headings_and_images_render_cleanly(self):
+        from docx.shared import Inches
+        path = self.root / '가이드.docx'
+        image_path = self.root / 'embedded.png'
+        Image.new('RGB', (8, 8), 'blue').save(image_path)
+        doc = Document()
+        doc.add_heading('1. 판매 API 연결 설정', level=1)
+        doc.add_heading('1.1 SPP 앱 등록', level=2)
+        doc.add_paragraph('SPP(Solution Provider Portal) 로그인')
+        doc.add_picture(str(image_path), width=Inches(0.2))
+        doc.save(path)
+
+        result = convert(path, self.output, transcribe_images=False)[0]
+        content = Path(result['output']).read_text(encoding='utf-8')
+        self.assertIn('# 1. 판매 API 연결 설정', content)
+        self.assertIn('## 1.1 SPP 앱 등록', content)
+        self.assertIn('SPP(Solution Provider Portal) 로그인', content)
+        self.assertIn('](images/', content)
+        for generated in ('가이드.docx', str(path), '원본:', '상태:', '본문 문단', '본문 이미지',
+                          '이미지 내용 정리 안 함', '확인 필요:', '전사 설정:'):
+            self.assertNotIn(generated, content)
+        images, = (self.output / 'images').glob('*.png')
+        self.assertEqual(images.read_bytes(), image_path.read_bytes())
+
+    def test_prepare_defaults_markdown_beside_source_for_document(self):
+        from tokensaver_docs.preparation import prepare_documents
+        path = self.root / 'same-folder.docx'
+        doc = Document()
+        doc.add_paragraph('본문')
+        doc.save(path)
+        result = prepare_documents(path, transcribe_images=False)
+        self.assertEqual(Path(result['files'][0]['output']).resolve(), (self.root / 'same-folder.docx.md').resolve())
+        self.assertFalse((self.root / 'converted').exists())
+        self.assertEqual((self.root / 'same-folder.docx.md').read_text(encoding='utf-8').strip(), '본문')
+
+    def test_directory_conversion_keeps_markdown_and_generated_images_beside_sources(self):
+        source_dir = self.root / 'source'
+        source_dir.mkdir()
+        docx_path = source_dir / 'guide.docx'
+        image_path = self.root / 'inside.png'
+        Image.new('RGB', (8, 8), 'green').save(image_path)
+        doc = Document()
+        doc.add_paragraph('본문')
+        doc.add_picture(str(image_path))
+        doc.save(docx_path)
+
+        results = convert(source_dir, source_dir, transcribe_images=False)
+        self.assertEqual(len(results), 1)
+        markdown = source_dir / 'guide.docx.md'
+        self.assertTrue(markdown.is_file())
+        content = markdown.read_text(encoding='utf-8')
+        self.assertIn('](images/', content)
+        self.assertNotIn('본문 이미지', content)
+        self.assertNotIn('이미지 내용 정리 안 함', content)
+        generated, = (source_dir / 'images').glob('*.png')
+        self.assertEqual(generated.read_bytes(), image_path.read_bytes())
+        self.assertEqual(len(convert(source_dir, source_dir, transcribe_images=False)), 1)
+
+    def test_pdf_markdown_contains_text_only_not_page_or_warning_metadata(self):
+        path = self.root / 'text.pdf'
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=100, height=100)
+        from pypdf.generic import DecodedStreamObject
+        stream = DecodedStreamObject()
+        stream.set_data(b'BT /F1 12 Tf 10 10 Td (PDF body) Tj ET')
+        page[NameObject('/Contents')] = writer._add_object(stream)
+        with path.open('wb') as f:
+            writer.write(f)
+        with patch('tokensaver_docs.engine.units', return_value=[{'id': 'page-1', 'title': '페이지 1', 'text': 'PDF body', 'warning': '확인 필요: fixture warning'}, {'id': 'warning', 'title': '확인 사항', 'text': 'PDF extraction warning', 'warning': '원본에서 확인하세요'}]):
+            result = convert(path, self.output)[0]
+        content = Path(result['output']).read_text(encoding='utf-8')
+        self.assertIn('PDF body', content)
+        for generated in (path.name, str(path), '원본:', '상태:', '페이지 1', '확인 필요:', 'PDF extraction warning', '원본에서 확인하세요'):
+            self.assertNotIn(generated, content)
+
+    def test_prepare_directory_with_nested_documents_uses_source_tree_as_output(self):
+        from tokensaver_docs.preparation import prepare_documents
+        source_dir = self.root / 'project'
+        nested = source_dir / 'references'
+        nested.mkdir(parents=True)
+        path = nested / 'guide.docx'
+        image_path = self.root / 'nested-image.png'
+        Image.new('RGB', (8, 8), 'purple').save(image_path)
+        doc = Document()
+        doc.add_paragraph('Nested body')
+        doc.add_picture(str(image_path))
+        doc.save(path)
+        result = prepare_documents(source_dir, transcribe_images=False)
+        self.assertEqual(len(result['files']), 1)
+        self.assertEqual(Path(result['files'][0]['output']).resolve(), (nested / 'guide.docx.md').resolve())
+        self.assertFalse((source_dir / 'converted').exists())
+        markdown = (nested / 'guide.docx.md').read_text(encoding='utf-8')
+        self.assertIn('Nested body', markdown)
+        self.assertIn('](images/', markdown)
+        saved_image, = (nested / 'images').glob('*.png')
+        self.assertEqual(saved_image.read_bytes(), image_path.read_bytes())
+        self.assertFalse((source_dir / 'images').exists())
+        repeated = prepare_documents(source_dir, transcribe_images=False)
+        self.assertEqual(len(repeated['files']), 1)
+
+    def test_legacy_converted_folder_is_not_recursively_reprocessed(self):
+        source_dir = self.root / 'project'
+        legacy = source_dir / 'converted' / 'assets'
+        legacy.mkdir(parents=True)
+        docx_path = source_dir / 'guide.docx'
+        doc = Document()
+        doc.add_paragraph('Current source')
+        doc.save(docx_path)
+        Image.new('RGB', (8, 8), 'red').save(legacy / 'old-output.png')
+
+        results = convert(source_dir, source_dir, transcribe_images=False)
+        self.assertEqual([Path(item['file']).name for item in results], ['guide.docx'])
+        self.assertTrue((legacy / 'old-output.png').is_file())
+        self.assertFalse((legacy / 'old-output.png.md').exists())
 
 
 if __name__ == '__main__':

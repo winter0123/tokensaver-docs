@@ -17,7 +17,7 @@ server = FastMCP('tokensaver-docs')
 
 
 @server.tool()
-def prepare_documents(source: str, output: str = 'converted', transcribe_images: bool | None = None,
+def prepare_documents(source: str, output: str | None = None, transcribe_images: bool | None = None,
                       image_mode: str | None = None, model_provider: str | None = None,
                       model: str | None = None, allow_unverified_model: bool = False, project: str | None = None) -> dict:
     """Convert local files to Markdown using saved preferences; use capture_research separately to archive. The project field is retained for compatibility. Omit model and mode by default. Explicit external analysis requires user authorization."""
@@ -51,9 +51,11 @@ def setup_local_audio(model: str, confirmed: bool = False) -> dict:
 
 
 @server.tool()
-def context_documents(source: str, query: str, output: str = 'converted', max_tokens: int = 1200, use_configured_providers: bool = False, project: str | None = None, reader_runtime: str | None = None, reader_model: str | None = None):
+def context_documents(source: str, query: str, output: str | None = None, max_tokens: int = 1200, use_configured_providers: bool = False, project: str | None = None, reader_runtime: str | None = None, reader_model: str | None = None):
     """Use first for local document questions. Return bounded, cited evidence; whole-document summaries span sections and mark omitted content. Continue truncated evidence before claiming full coverage. Enabling providers can send image or audio inputs externally and needs consent."""
     from .context import document_context, serialize_context
+    source_path = Path(source)
+    output = output or str(source_path if source_path.is_dir() else source_path.parent)
     return serialize_context(document_context(source, query, output, max_tokens=max_tokens,
                                               use_configured_providers=use_configured_providers, project=project, reader_runtime=reader_runtime, reader_model=reader_model))
 
@@ -95,7 +97,7 @@ def configure_provider(kind: str, provider: str, model: str, confirmed: bool = F
 
 
 @server.tool()
-def convert_documents(source: str, output: str, use_configured_providers: bool = False, refresh: bool = False, use_configured_audio_provider: bool = False) -> dict:
+def convert_documents(source: str, output: str | None = None, use_configured_providers: bool = False, refresh: bool = False, use_configured_audio_provider: bool = False) -> dict:
     """Convert files on disk; return paths/status only. use_configured_providers enables the image provider; use_configured_audio_provider separately enables audio. Each may transmit that input externally and needs its own consent."""
     configured = load_profiles() if use_configured_providers or use_configured_audio_provider else {}
     image_options = {}
@@ -108,7 +110,9 @@ def convert_documents(source: str, output: str, use_configured_providers: bool =
                 image_options['image_model_key'] = digest(json.dumps(selected, sort_keys=True).encode())
     profiles = {kind: profile for kind, profile in configured.items()
                 if (kind == 'image' and use_configured_providers) or (kind == 'audio' and use_configured_audio_provider)}
-    result = convert(Path(source), Path(output), profiles=profiles, cache_dir=cache_root(), refresh=refresh, transcribe_images=use_configured_providers, **image_options)
+    source_path = Path(source)
+    output_path = Path(output) if output is not None else (source_path if source_path.is_dir() else source_path.parent)
+    result = convert(source_path, output_path, profiles=profiles, cache_dir=cache_root(), refresh=refresh, transcribe_images=use_configured_providers, **image_options)
     return {'total': len(result), 'files': result[:50], 'truncated': len(result) > 50}
 
 

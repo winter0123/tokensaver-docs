@@ -50,7 +50,8 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
     source, output, cache_dir = Path(source).absolute(), Path(output).absolute(), Path(cache_dir).absolute()
     if source.is_symlink() or output.is_symlink() or cache_dir.is_symlink():
         raise ValueError('입력·출력·공통 캐시의 심볼릭 링크는 허용하지 않습니다.')
-    if source.resolve() == output.resolve() or source.resolve().is_relative_to(output.resolve()):
+    same_folder = (source.is_dir() and source.resolve() == output.resolve()) or (source.is_file() and source.resolve().parent == output.resolve())
+    if not same_folder and (source.resolve() == output.resolve() or source.resolve().is_relative_to(output.resolve())):
         raise ValueError('출력 폴더는 입력 파일 또는 그 상위 폴더와 달라야 합니다.')
     if not 1 < chunk_seconds <= 300:
         raise ValueError('오디오 구간은 2~300초로 지정하세요.')
@@ -110,9 +111,8 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                         for page in identity['pages']
                     ):
                         raise ValueError()
-                    linked_assets = identity['format'] in ('.docx', '.xlsx') or (
-                        identity['format'] == '.pdf' and image_mode in ('preserve', 'analyze', 'save-path'))
-                    if linked_assets and entry['record'].get('images', 0):
+                    linked_assets = identity['format'] in ('.docx', '.xlsx', '.pdf')
+                    if linked_assets and entry['record'].get('linked_images', entry['record'].get('images', 0)):
                         entry = None
                 except (ValueError, KeyError, TypeError):
                     raise ValueError('공통 캐시 무결성을 확인할 수 없습니다. 기존 결과를 보존했습니다. 명시적으로 재변환하세요.') from None
@@ -132,22 +132,19 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                     original_link = image_link(path, output, output / relative, path_only=image_mode == 'save-path') if path.suffix.lower() in IMAGES and image_mode != 'placeholder' else ''
                     if original_link and file_hash(path) != source_hash:
                         raise ValueError('변환 확인 중 원본이 변경됐습니다. 다시 확인하세요.')
-                    if previous.get('shared_key') == key and current.is_file() and previous.get('output_hash') == file_hash(current) and (not original_link or original_link in current.read_text(encoding='utf-8')):
+                    if previous.get('shared_key') == key and current.is_file() and previous.get('output_hash') == file_hash(current) and (not original_link or original_link.strip() in current.read_text(encoding='utf-8')):
                         results.append({'file': str(path), 'output': str(current), 'status': previous['status'], 'cached': True, 'ai_calls': 0, **{k: previous[k] for k in ('images', 'untranscribed_images', 'image_configuration_required', 'image_errors', 'image_mode') if k in previous}})
                         continue
                     record = copy.deepcopy(entry['record'])
-                    header = f"# {path.name}\n\n원본: {path.resolve()}\n\n상태: {record['status']}\n"
-                    provenance = sorted({u['provider'] + '/' + u['model'] for u in record.get('units', {}).values() if 'provider' in u and 'model' in u})
-                    if provenance:
-                        header += '\n전사 설정: ' + ', '.join(provenance) + '\n'
-                    header += ''.join('\n> ' + w + '\n' for w in record.get('warnings', []))
                     body = entry['body']
                     if path.suffix.lower() in IMAGES and image_mode != 'placeholder':
-                        _, marker, rest = body.partition('\n## ')
-                        if not marker or not body.startswith('## 원본 이미지\n'):
-                            raise ValueError('이미지 결과 캐시 형식을 확인할 수 없습니다.')
-                        body = '## 원본 이미지\n\n' + original_link + '\n## ' + rest
-                    published = publish_new(output / relative, header + '\n' + body)
+                        lines = body.splitlines()
+                        for index, line in enumerate(lines):
+                            if (line.startswith('![') and '](' in line) or (line.startswith('`images/') and line.endswith('`')):
+                                lines[index] = original_link.strip()
+                                break
+                        body = '\n'.join(lines).strip() + '\n'
+                    published = publish_new(output / relative, body)
                     history = list(previous.get('output_history', []))
                     if previous.get('current_output'):
                         history.append(previous['current_output'])
@@ -162,7 +159,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                 if local and file_hash(path) != source_hash:
                     local[0].update(status='충돌', detail='변환 중 원본이 변경됐습니다. 생성 결과를 공통 캐시에 등록하지 않았습니다.')
                     continue
-                if local and local[0]['status'] in ('완료','확인필요') and file_hash(path) == source_hash and not (path.suffix.lower() in ('.docx', '.xlsx') and local[0].get('images', 0)):
+                if local and local[0]['status'] in ('완료','확인필요') and file_hash(path) == source_hash and not (path.suffix.lower() in ('.docx', '.xlsx', '.pdf') and local[0].get('linked_images', 0)):
                     generated = Path(local[0]['output'])
                     with output_lock(output):
                         state = load_state(output)
@@ -173,8 +170,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                             continue
                         for field in ('source', 'current_output', 'output_hash', 'output_history'):
                             record.pop(field, None)
-                        text = content.decode('utf-8')
-                        body = text[text.index('\n## ') + 1:]
+                        body = content.decode('utf-8')
                         atomic_write(entry_path, json.dumps({'identity':identity, 'body':body, 'body_hash':digest(body.encode()), 'record':record}, ensure_ascii=False))
                         state['records'][relative]['shared_key'] = key
                         save_state(output, state)

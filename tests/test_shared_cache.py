@@ -191,10 +191,10 @@ class SharedCacheTests(unittest.TestCase):
                 convert(source, root/'analyzed', profiles=profile, cache_dir=root/'cache', transcribe_images=True)
                 skipped = convert(source, root/'skipped', profiles=profile, cache_dir=root/'cache', transcribe_images=False)[0]
             text = Path(skipped['output']).read_text()
-            self.assertIn('](assets/', text)
+            self.assertIn('](images/', text)
             self.assertNotIn('analysis', text)
             self.assertEqual(calls.call_count, 1)
-            self.assertTrue(any(p.read_bytes() == source.read_bytes() for p in (root/'skipped/assets').iterdir()))
+            self.assertTrue(any(p.read_bytes() == source.read_bytes() for p in (root/'skipped/images').iterdir()))
 
     def test_stale_shared_result_is_rebuilt_without_losing_edits_or_media(self):
         import json
@@ -205,7 +205,7 @@ class SharedCacheTests(unittest.TestCase):
             source.write_bytes(b'source')
             image = root / 'asset.png'
             Image.new('RGB', (13, 17), 'blue').save(image)
-            def units(*args):
+            def units(*args, **kwargs):
                 yield {'id': 'text', 'title': 'Text', 'text': 'complete text'}
                 yield {'id': 'image', 'title': 'Image', 'kind': 'image', 'path': image}
             profile = {'image': {'provider': 'codex', 'model': 'selected'}}
@@ -257,7 +257,7 @@ class SharedCacheTests(unittest.TestCase):
             root = Path(temporary)
             source = root / 'document.pdf'
             source.write_bytes(b'unchanged pdf')
-            def text_units(*args):
+            def text_units(*args, **kwargs):
                 yield {'id': 'page-1', 'title': '페이지 1', 'text': 'text only'}
             with patch('tokensaver_docs.engine.units', side_effect=text_units):
                 convert(source, root / 'one', cache_dir=root / 'cache')
@@ -297,7 +297,7 @@ class SharedCacheTests(unittest.TestCase):
             source.write_bytes(b'unchanged pdf')
             image = root / 'page.png'
             Image.new('RGB', (13, 17), 'blue').save(image)
-            def pdf_units(path, folder, pages, chunk):
+            def pdf_units(path, folder, pages, chunk, **kwargs):
                 if 1 in pages:
                     yield {'id': 'page-1', 'title': '페이지 1', 'kind': 'image', 'path': image}
                 else:
@@ -326,7 +326,8 @@ class SharedCacheTests(unittest.TestCase):
             self.assertEqual(call.call_count, 1)
             self.assertTrue(second[0]['cached'])
             text = Path(second[0]['output']).read_text()
-            self.assertIn(str(renamed.resolve()), text)
+            self.assertIn('![', text)
+            self.assertNotIn(str(renamed.resolve()), text)
             self.assertNotIn(str(source.resolve()), text)
 
     def test_nested_paths_refresh_and_edited_output_are_preserved(self):
@@ -367,7 +368,7 @@ class SharedCacheTests(unittest.TestCase):
             image1=root/'first.png';image2=root/'second.png'
             Image.new('RGB',(9,10),'yellow').save(image1)
             Image.new('RGB',(9,10),'purple').save(image2)
-            def units(*args):
+            def units(*args, **kwargs):
                 yield {'id':'one','title':'First','kind':'image','path':image1}
                 yield {'id':'two','title':'Second','kind':'image','path':image2}
             profile={'image':{'provider':'codex','model':'selected'}}

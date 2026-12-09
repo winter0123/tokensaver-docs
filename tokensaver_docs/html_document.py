@@ -326,7 +326,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                         alt = item['alt'].replace('\\', '\\\\').replace('[', '\\[').replace(']', '\\]').replace('\n', ' ') or '이미지'
                         replacement = f'![{alt}]({link})\n\n'
                         if mode == 'save-path':
-                            replacement = f'[이미지] `{link}`\n\n'
+                            replacement = f'`{link}`\n\n'
                         elif not transcribe_images:
                             warnings.append('이미지는 연결했지만 분석하지 않았습니다.')
                         else:
@@ -359,8 +359,8 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
             if file_hash(source) != key:
                 raise ValueError('변환 중 HTML 원본이 변경됐습니다.')
             status = '부분완료' if failed else '확인필요' if warnings else '완료'
-            # Status and extraction warnings stay in conversion metadata, not in
-            # the document body that the user will copy or replace content with.
+            # Status and extraction warnings stay in metadata, not in Markdown.
+            text = text.replace('**이미지 속 글자**', '').replace('**이미지 설명**', '')
             body = text.rstrip() + '\n'
             signature_data = {'body': body, 'image_mode': mode, 'image_model_key': image_model_key}
             signature = digest(json.dumps(signature_data, sort_keys=True).encode())

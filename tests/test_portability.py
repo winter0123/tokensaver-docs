@@ -93,7 +93,7 @@ class PortabilityTests(unittest.TestCase):
    record=result['files'][0]
    self.assertEqual(record['status'],'확인필요',record)
    text=Path(record['output']).read_text()
-   self.assertIn('이미지 내용 정리 안 함',text)
+   self.assertNotIn('이미지 내용 정리 안 함',text)
    import re
    match=re.search(r'!\[[^\]]*\]\(([^)]+)\)',text)
    self.assertIsNotNone(match)

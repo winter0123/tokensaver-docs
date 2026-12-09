@@ -107,7 +107,7 @@ class PreparationChoiceTests(unittest.TestCase):
             self.assertEqual(response['image_analysis'], 'pending_authorized_model')
             self.assertEqual(response['ai_calls'], 0)
             self.assertTrue(Path(response['files'][0]['output']).is_file())
-            self.assertEqual([p.read_bytes() for p in (root/'out'/'assets').iterdir()], [(root/'image.png').read_bytes()])
+            self.assertEqual([p.read_bytes() for p in (root/'out'/'images').glob('*.png')], [(root/'image.png').read_bytes()])
 
     def test_default_conversion_saves_scanned_pdf_preview(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -120,8 +120,8 @@ class PreparationChoiceTests(unittest.TestCase):
                 result = prepare_documents(source, output, onboarding=True)
             self.assertEqual(result['image_analysis'], 'pending_authorized_model')
             self.assertEqual(result['ai_calls'], 0)
-            self.assertIn('](assets/', Path(result['files'][0]['output']).read_text())
-            preview, = (output / 'assets').glob('*.png')
+            self.assertIn('](images/', Path(result['files'][0]['output']).read_text())
+            preview, = (output / 'images').glob('*.png')
             with Image.open(preview) as image:
                 self.assertEqual(image.format, 'PNG')
 

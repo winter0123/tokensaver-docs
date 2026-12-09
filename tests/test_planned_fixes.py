@@ -145,5 +145,7 @@ class PlannedFixTests(unittest.TestCase):
         text = Path(result[0]['output']).read_text()
         self.assertLess(text.index('앞'), text.index('첫 그림'))
         self.assertLess(text.index('첫 그림'), text.index('뒤'))
-        self.assertIn('머리글', text)
+        self.assertNotIn('머리글', text)
+        self.assertNotIn('**이미지 속 글자**', text)
+        self.assertNotIn('**이미지 설명**', text)
         self.assertIn('머리 그림', text)
