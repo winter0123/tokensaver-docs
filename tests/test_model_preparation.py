@@ -52,7 +52,7 @@ class ModelPreparationTests(unittest.TestCase):
         with patch('tokensaver_docs.providers.generate') as generate:
             result = prepare_documents(self.source, self.output, image_mode='save-path')
         markdown = Path(result['files'][0]['output'])
-        asset, = (self.source.parent / 'images').glob('*.png')
+        asset, = (self.output / 'images').glob('*.png')
         self.assertEqual(asset.read_bytes(), (self.root / 'a.png').read_bytes())
         body = markdown.read_text()
         self.assertIn(f'[이미지] `images/{asset.name}`', body)
