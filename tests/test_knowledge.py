@@ -462,7 +462,7 @@ class KnowledgeTests(unittest.TestCase):
         report.unlink()
         chart.unlink()
         self.assertIn('Seven day return.', saved.read_text())
-        self.assertEqual([asset.read_bytes() for asset in (saved.parent / 'assets').iterdir()], [data])
+        self.assertEqual([asset.read_bytes() for asset in (saved.parent / 'images').iterdir()], [data])
         self.assertEqual(set(version['files']), {'report.md', 'chart.png'})
         self.assertFalse((self.root / '.gitignore').exists())
 
