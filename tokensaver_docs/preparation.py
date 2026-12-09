@@ -169,7 +169,9 @@ def prepare_documents(source, output='converted', *, transcribe_images=_UNSET,
         profiles = {'image': configured['image']} if configured.get('image') else {}
         options = {'transcribe_images': transcribe_images}
     transcribe_images = mode == 'analyze' if strict else transcribe_images
-    if save_before_analysis and not load_state(Path(output))['records']:
+    source_path = Path(source).resolve()
+    source_root = source_path if source_path.is_dir() else source_path.parent
+    if save_before_analysis and not load_state(source_root)['records']:
         # The user can open the local text and assets even if vision stops midway.
         convert(Path(source), Path(output), cache_dir=cache_root(), image_mode='preserve')
     records = convert(Path(source), Path(output), profiles=profiles, cache_dir=cache_root(), **options)
