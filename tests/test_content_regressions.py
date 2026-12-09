@@ -264,14 +264,22 @@ class ContentRegressionTests(unittest.TestCase):
         nested = source_dir / 'references'
         nested.mkdir(parents=True)
         path = nested / 'guide.docx'
+        image_path = self.root / 'nested-image.png'
+        Image.new('RGB', (8, 8), 'purple').save(image_path)
         doc = Document()
         doc.add_paragraph('Nested body')
+        doc.add_picture(str(image_path))
         doc.save(path)
         result = prepare_documents(source_dir, transcribe_images=False)
         self.assertEqual(len(result['files']), 1)
         self.assertEqual(Path(result['files'][0]['output']).resolve(), (nested / 'guide.docx.md').resolve())
         self.assertFalse((source_dir / 'converted').exists())
-        self.assertEqual((nested / 'guide.docx.md').read_text(encoding='utf-8').strip(), 'Nested body')
+        markdown = (nested / 'guide.docx.md').read_text(encoding='utf-8')
+        self.assertIn('Nested body', markdown)
+        self.assertIn('](images/', markdown)
+        saved_image, = (nested / 'images').glob('*.png')
+        self.assertEqual(saved_image.read_bytes(), image_path.read_bytes())
+        self.assertFalse((source_dir / 'images').exists())
 
     def test_legacy_converted_folder_is_not_recursively_reprocessed(self):
         source_dir = self.root / 'project'
