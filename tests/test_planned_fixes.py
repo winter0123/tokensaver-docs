@@ -158,7 +158,7 @@ class PlannedFixTests(unittest.TestCase):
         sheet.append(['주문 생성일(UTC)', '전체 주문 수', 'SHIPPED'])
         sheet.append(['2026-11-20', 44, 44])
         sheet.append([None, 7, '=B3+1'])
-        sheet.append(['note | text', 'line1\\nline2', None])
+        sheet.append(['note | text', 'line1\nline2', None])
         book.save(path)
 
         result = convert(path, self.out)
@@ -166,8 +166,8 @@ class PlannedFixTests(unittest.TestCase):
         markdown = Path(result[0]['output']).read_text(encoding='utf-8')
 
         self.assertIn(
-            '| 주문 생성일(UTC) | 전체 주문 수 | SHIPPED |\\n'
-            '| --- | --- | --- |\\n'
+            '| 주문 생성일(UTC) | 전체 주문 수 | SHIPPED |\n'
+            '| --- | --- | --- |\n'
             '| 2026-11-20 | 44 | 44 |',
             markdown,
         )
