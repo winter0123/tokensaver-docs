@@ -56,7 +56,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
         raise ValueError('오디오 구간은 2~300초로 지정하세요.')
     if cache_dir.resolve().is_relative_to(source.resolve()) and source.is_dir():
         raise ValueError('공통 캐시는 입력 폴더 밖에 두세요.')
-    root = Path(source_root).absolute() if source_root is not None else (source if source.is_dir() else source.parent)
+    root = Path(source_root).resolve() if source_root is not None else (source.resolve() if source.is_dir() else source.resolve().parent)
     cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     results = []
     failed_units = {}
