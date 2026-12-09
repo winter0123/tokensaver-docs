@@ -93,7 +93,7 @@ def parser() -> argparse.ArgumentParser:
     prepare = sub.add_parser('prepare', help='원본을 모델에 읽히지 않고 문서와 이미지를 준비; JSON 상태만 반환')
     prepare.add_argument('input', type=Path)
     prepare.add_argument('--project', type=Path)
-    prepare.add_argument('--output', type=Path, default=Path('converted'))
+    prepare.add_argument('--output', type=Path)
     choice = prepare.add_mutually_exclusive_group()
     choice.add_argument('--transcribe-images', action='store_true', dest='transcribe_images', default=None, help='선택한 모델로 이미지 속 글자와 설명을 MD에 포함')
     choice.add_argument('--skip-image-transcription', action='store_false', dest='transcribe_images', help='이미지만 저장하고 내용은 정리하지 않음')
