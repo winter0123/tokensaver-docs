@@ -30,6 +30,24 @@ class CliSmoke(unittest.TestCase):
             self.assertIn('차단', result.stdout)
             self.assertNotIn('이미지 모델을 선택하세요', (root / 'out' / 'scan.pdf.md').read_text())
 
+    def test_convert_defaults_markdown_beside_source(self):
+        from docx import Document
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'guide.docx'
+            document = Document()
+            document.add_paragraph('Source-side output')
+            document.save(source)
+            result = subprocess.run(
+                [sys.executable, '-m', 'tokensaver_docs', 'convert', str(source), '--no-configured-providers'],
+                env=dict(os.environ, TOKENSAVER_DOCS_CACHE_DIR=str(root / 'cache')),
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            markdown = root / 'guide.docx.md'
+            self.assertTrue(markdown.is_file())
+            self.assertIn('Source-side output', markdown.read_text(encoding='utf-8'))
+            self.assertFalse((root / 'converted').exists())
+
 
 class ConversionTests(unittest.TestCase):
     def setUp(self):
