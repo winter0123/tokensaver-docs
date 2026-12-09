@@ -112,7 +112,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                     ):
                         raise ValueError()
                     linked_assets = identity['format'] in ('.docx', '.xlsx', '.pdf')
-                    if linked_assets and entry['record'].get('images', 0):
+                    if linked_assets and entry['record'].get('linked_images', entry['record'].get('images', 0)):
                         entry = None
                 except (ValueError, KeyError, TypeError):
                     raise ValueError('공통 캐시 무결성을 확인할 수 없습니다. 기존 결과를 보존했습니다. 명시적으로 재변환하세요.') from None
@@ -139,7 +139,11 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                     body = entry['body']
                     if path.suffix.lower() in IMAGES and image_mode != 'placeholder':
                         body = original_link
-                    published = publish_new(output / relative, body)
+                    if previous and current.is_file() and previous.get('output_hash') == file_hash(current):
+                        atomic_write(current, body)
+                        published = current
+                    else:
+                        published = publish_new(output / relative, body)
                     history = list(previous.get('output_history', []))
                     if previous.get('current_output'):
                         history.append(previous['current_output'])
@@ -154,7 +158,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                 if local and file_hash(path) != source_hash:
                     local[0].update(status='충돌', detail='변환 중 원본이 변경됐습니다. 생성 결과를 공통 캐시에 등록하지 않았습니다.')
                     continue
-                if local and local[0]['status'] in ('완료','확인필요') and file_hash(path) == source_hash and not (path.suffix.lower() in ('.docx', '.xlsx', '.pdf') and local[0].get('images', 0)):
+                if local and local[0]['status'] in ('완료','확인필요') and file_hash(path) == source_hash and not (path.suffix.lower() in ('.docx', '.xlsx', '.pdf') and local[0].get('linked_images', 0)):
                     generated = Path(local[0]['output'])
                     with output_lock(output):
                         state = load_state(output)
