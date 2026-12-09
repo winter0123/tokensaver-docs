@@ -173,9 +173,6 @@ def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
         options = {'transcribe_images': transcribe_images}
     transcribe_images = mode == 'analyze' if strict else transcribe_images
     source_root = source_path if source_path.is_dir() else source_path.parent
-    has_html = source_path.suffix.lower() in ('.html', '.htm') or (
-        source_path.is_dir() and any(path.suffix.lower() in ('.html', '.htm')
-                                     for path in discover(source_path, Path(output))))
     html_output_to_source = not output_explicit or Path(output).resolve() == source_root.resolve()
     state_root = source_root if html_output_to_source else Path(output)
     if save_before_analysis and not load_state(state_root)['records']:
