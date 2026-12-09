@@ -139,10 +139,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                     record = copy.deepcopy(entry['record'])
                     body = entry['body']
                     if path.suffix.lower() in IMAGES and image_mode != 'placeholder':
-                        _, marker, rest = body.partition('\n## ')
-                        if not marker or not body.startswith('## 원본 이미지\n'):
-                            raise ValueError('이미지 결과 캐시 형식을 확인할 수 없습니다.')
-                        body = '## 원본 이미지\n\n' + original_link + '\n## ' + rest
+                        body = original_link
                     published = publish_new(output / relative, body)
                     history = list(previous.get('output_history', []))
                     if previous.get('current_output'):
