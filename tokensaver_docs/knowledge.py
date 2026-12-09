@@ -709,7 +709,8 @@ def prepare_snapshot(store, record, policy=None):
             if prepared_source != staged / source:
                 output = output / 'markdown'
             result, = convert(prepared_source, output, cache_dir=cache_root(), image_mode=mode,
-                              profiles={kind: profile} if profile else None, image_model_key=analysis_key if kind == 'image' else None)
+                              profiles={kind: profile} if profile else None, image_model_key=analysis_key if kind == 'image' else None,
+                              html_output_to_source=False)
             if result['status'] not in ('완료', '확인필요', '부분완료') or not result.get('output'):
                 return {**record, 'status': 'conversion_failed'}
             markdown, status = Path(result['output']), result['status']
