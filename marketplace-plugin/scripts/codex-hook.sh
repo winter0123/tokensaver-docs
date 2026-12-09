@@ -3,7 +3,7 @@ set -eu
 root=${PLUGIN_ROOT:?PLUGIN_ROOT is required}
 base=${TOKENSAVER_DOCS_RUNTIME_HOME:-"$HOME/Library/Application Support/tokensaver-docs/marketplace-runtime"}
 case "$(uname -m)" in arm64|aarch64) cpu=arm64;; *) cpu=x64;; esac
-binary="$base/v0.5.12/darwin-$cpu/bin/tokensaver-docs"
+binary="$base/v0.5.13/darwin-$cpu/bin/tokensaver-docs"
 input=$(mktemp)
 trap 'rm -f "$input"' EXIT HUP INT TERM
 cat > "$input"
