@@ -44,7 +44,7 @@ def cache_root() -> Path:
     return base / 'tokensaver-docs/cache'
 
 
-def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages, chunk_seconds, transcribe_images=False, source_root=None, image_mode=None, image_model_key=None):
+def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages, chunk_seconds, transcribe_images=False, source_root=None, image_mode=None, image_model_key=None, html_output_to_source=True):
     from .engine import _convert_local, discover, format_version, output_lock, image_link, IMAGES, AUDIO
     from .providers import IMAGE_PROMPT_VERSION
     source, output, cache_dir = Path(source).absolute(), Path(output).absolute(), Path(cache_dir).absolute()
@@ -65,7 +65,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
         if path.suffix.lower() in ('.html', '.htm'):
             from .html_document import convert_html
             try:
-                results.append(convert_html(path, root, cache_dir=cache_dir, source_root=root, profiles=profiles, transcribe_images=transcribe_images, refresh=refresh, failed_units=failed_units, refreshed_units=refreshed_units, image_mode=image_mode, image_model_key=image_model_key))
+                results.append(convert_html(path, root if html_output_to_source else output, cache_dir=cache_dir, source_root=root, profiles=profiles, transcribe_images=transcribe_images, refresh=refresh, failed_units=failed_units, refreshed_units=refreshed_units, image_mode=image_mode, image_model_key=image_model_key))
             except (ValueError, OSError) as error:
                 results.append({'file': str(path), 'status': '실패', 'detail': str(error)})
             continue
