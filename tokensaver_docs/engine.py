@@ -32,7 +32,7 @@ def discover(source: Path, output: Path, *, include_markdown: bool = False) -> l
     found = []
     for directory, dirs, files in os.walk(source, followlinks=False):
         base = Path(directory)
-        dirs[:] = [d for d in dirs if d not in EXCLUDED and not d.startswith('.') and not (base / d).is_symlink() and not (base / d).resolve().is_relative_to(output)]
+        dirs[:] = [d for d in dirs if d not in EXCLUDED and not d.startswith('.') and not (base / d).is_symlink() and (source.resolve() == output or not (base / d).resolve().is_relative_to(output))]
         manifest = base / '.tokensaver-docs-images.json'
         generated_images = set()
         if manifest.is_file() and not manifest.is_symlink():
@@ -44,7 +44,7 @@ def discover(source: Path, output: Path, *, include_markdown: bool = False) -> l
                 pass
         for name in files:
             p = base / name
-            if name not in generated_images and not p.is_symlink() and (p.suffix.lower() in SUPPORTED or (include_markdown and p.suffix.lower() == '.md')) and not p.resolve().is_relative_to(output):
+            if name not in generated_images and not p.is_symlink() and (p.suffix.lower() in SUPPORTED or (include_markdown and p.suffix.lower() == '.md')) and (source.resolve() == output or not p.resolve().is_relative_to(output)):
                 found.append(p)
     return sorted(found)
 
@@ -171,7 +171,7 @@ def format_version(path: Path) -> int:
 
 def image_link(source: Path, output: Path, target: Path, *, path_only=False) -> str:
     from .html_document import checked_folder, store_image
-    assets = checked_folder(output / 'assets', output)
+    assets = checked_folder(output / 'images', output)
     saved = store_image(assets, source.read_bytes())
     relative = Path(os.path.relpath(saved, target.parent)).as_posix()
     if path_only:
@@ -191,7 +191,8 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
     if output.is_symlink():
         raise ValueError('출력 폴더 심볼릭 링크는 허용하지 않습니다.')
     output = output.resolve()
-    if source == output or source.is_relative_to(output):
+    same_folder = (source.is_dir() and source == output) or (source.is_file() and source.parent == output)
+    if not same_folder and (source == output or source.is_relative_to(output)):
         raise ValueError('출력 폴더는 입력 파일 또는 그 상위 폴더와 달라야 합니다.')
     if chunk_seconds <= 1 or chunk_seconds > 300:
         raise ValueError('오디오 구간은 2~300초로 지정하세요.')
@@ -218,7 +219,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 kind = 'audio' if path.suffix.lower() in AUDIO else 'image'
                 effective = {kind: profiles[kind]} if kind in profiles else {}
                 source_image_link = ''
-                if path.suffix.lower() in IMAGES and image_mode != 'placeholder':
+                if path.suffix.lower() in IMAGES:
                     source_image_link = image_link(path, output, target, path_only=image_mode == 'save-path')
                 local_files = None
                 if kind == 'audio' and effective.get(kind, {}).get('provider') == 'whisper.cpp':
@@ -259,7 +260,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 images = untranscribed = image_errors = 0
                 image_configuration_required = False
                 if source_image_link:
-                    parts.append('## 원본 이미지\n\n' + source_image_link)
+                    parts.append(source_image_link)
                 with tempfile.TemporaryDirectory(prefix='tokensaver-docs-media-') as temporary:
                     folder = Path(temporary)
                     unit_options = {'embedded_pdf_images': True} if (
@@ -277,7 +278,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                 untranscribed += 1
                                 continue
                             images += 1
-                            if image_mode != 'placeholder' and path.suffix.lower() in ('.docx', '.xlsx') and unit.get('original_image'):
+                            if path.suffix.lower() in ('.docx', '.xlsx') and unit.get('original_image'):
                                 unit_link = image_link(unit['original_image'], output, target, path_only=image_mode == 'save-path')
                             if 'pdf_page' in unit and image_mode in ('preserve', 'analyze', 'save-path'):
                                 try:
@@ -287,17 +288,18 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                     untranscribed += 1
                                     image_errors += 1
                                     failures.append('실패')
-                                    parts.append(f"## {unit['title']}\n\n[확인 필요: PDF 페이지 이미지를 만들 수 없습니다.]\n")
+                                    pass  # Record the failure in conversion metadata; keep the Markdown body clean.
                                     continue
                             if image_mode == 'placeholder':
                                 untranscribed += 1
                                 warnings.append('이미지 내용 정리 안 함: 이미지 위치만 표시했습니다.')
-                                parts.append(f"## {unit['title']}\n\n[이미지]\n")
+                                pass  # The original image link is already included when available.
                                 continue
                             if transcribe_images is False:
                                 untranscribed += 1
                                 warnings.append('이미지 내용 정리 안 함')
-                                parts.append(f"## {unit['title']}\n\n{unit_link if image_mode == 'save-path' else unit_link + '[이미지 내용 정리 안 함]'}\n")
+                                if unit_link:
+                                    parts.append(unit_link)
                                 continue
                         stored = record['units'].get(key)
                         warning = unit.get('warning', '')
@@ -317,7 +319,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                     untranscribed += 1
                                     image_configuration_required = True
                                 failures.append('차단')
-                                parts.append(f"## {unit['title']}\n\n{unit_link}[차단: {kind} 제공자와 모델을 설정하세요.]\n")
+                                pass  # Missing provider is reported in metadata, not in the Markdown body.
                                 continue
                             try:
                                 if kind == 'audio':
@@ -363,21 +365,18 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                         image_errors += 1
                                 message = str(error) if isinstance(error, (providers.ConversionError, ValueError)) else '해당 구간 처리 실패. 다시 실행하면 미완료 구간부터 처리합니다.'
                                 failures.append('차단' if isinstance(error, providers.ProviderRequired) else '실패')
-                                parts.append(f"## {unit['title']}\n\n{unit_link}[확인 필요: {message}]\n")
+                                if unit_link:
+                                    parts.append(unit_link)
                                 continue
-                        part = f"## {unit['title']}\n\n{unit_link}{text}\n"
-                        if warning:
-                            part += '\n> 확인 필요: ' + warning + '\n'
-                        parts.append(part)
+                        part = (unit_link + text.strip() + '\n') if text.strip() else unit_link
+                        if part.strip():
+                            parts.append(part)
                 if not parts:
                     raise ValueError('추출할 내용이 없습니다. 원본을 확인하세요.')
                 if path.suffix.lower() in AUDIO:
                     warnings.append('오디오 구간은 1초 겹칩니다. 경계의 반복 전사는 자동 삭제하지 않습니다. 표기 시간은 구간 기준입니다.')
                 status = '부분완료' if failures and record['units'] else ('차단' if failures and all(f == '차단' for f in failures) else '실패' if failures else '확인필요' if warnings else '완료')
-                header = f'# {path.name}\n\n원본: {path}\n\n상태: {status}\n'
-                if effective:
-                    header += '\n선택 설정: ' + ', '.join(f"{k}={v['provider']}/{v['model']}" for k, v in effective.items()) + '\n'
-                text = header + ''.join('\n> ' + w + '\n' for w in dict.fromkeys(warnings)) + '\n' + '\n'.join(parts)
+                text = '\n'.join(part.strip() for part in parts if part.strip()) + '\n'
                 if reassemble_assets and not refresh and previous.get('output_hash') and current.is_file() and previous['output_hash'] == file_hash(current) and current.read_text(encoding='utf-8') == text:
                     published = current
                 else:
