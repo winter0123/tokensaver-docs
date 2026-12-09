@@ -60,6 +60,7 @@ def document_records(source, output, use_configured_providers):
             # Recheck each source in its last selected image mode, including linked HTML images.
             root = source.resolve() if source.is_dir() else source.resolve().parent
             state = load_state(output)
+            source_state = load_state(root)
             profiles = load_profiles() if use_configured_providers else {}
             if use_configured_providers:
                 from .model_setup import load_model_selection
@@ -69,10 +70,13 @@ def document_records(source, output, use_configured_providers):
             records = []
             for path in discover(source, output):
                 path = path.resolve()
-                previous = state['records'].get(str(path.relative_to(root)) + '.md', {})
+                html_source = path.suffix.lower() in ('.html', '.htm')
+                record_state = source_state if html_source else state
+                record_root = root if html_source else output.resolve()
+                previous = record_state['records'].get(str(path.relative_to(root)) + '.md', {})
                 if previous.get('source') == str(path) and previous.get('current_output'):
-                    current = output.resolve() / previous['current_output']
-                    if current.is_symlink() or not current.resolve().is_relative_to(output.resolve()):
+                    current = record_root / previous['current_output']
+                    if current.is_symlink() or not current.resolve().is_relative_to(record_root.resolve()):
                         records.append({'file': str(path), 'status': '충돌', 'detail': '기존 결과 경로를 확인하세요.'})
                         continue
                     if current.is_file() and (not previous.get('output_hash') or file_hash(current) != previous['output_hash']):
