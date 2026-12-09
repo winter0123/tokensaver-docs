@@ -326,7 +326,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                         alt = item['alt'].replace('\\', '\\\\').replace('[', '\\[').replace(']', '\\]').replace('\n', ' ') or '이미지'
                         replacement = f'![{alt}]({link})\n\n'
                         if mode == 'save-path':
-                            replacement = f'[이미지] `{link}`\n\n'
+                            replacement = f'`{link}`\n\n'
                         elif not transcribe_images:
                             warnings.append('이미지는 연결했지만 분석하지 않았습니다.')
                         else:
