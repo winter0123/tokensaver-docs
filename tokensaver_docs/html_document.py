@@ -242,7 +242,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
     mode = image_mode or ('analyze' if transcribe_images else 'preserve')
     transcribe_images = mode == 'analyze'
     source, output, cache_dir = Path(source).resolve(), Path(output).absolute(), Path(cache_dir).absolute()
-    if output.is_symlink() or cache_dir.is_symlink() or not source.is_relative_to(output.resolve()):
+    if output.is_symlink() or cache_dir.is_symlink() or source == output:
         raise ValueError('HTML 출력·캐시 경로를 확인하세요.')
     if source.stat().st_size > LIMIT:
         raise ValueError('HTML이 100MiB를 초과합니다.')
@@ -312,7 +312,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                         if total > LIMIT:
                             raise ValueError('문서 이미지 합계가 100MiB를 초과합니다.')
                         if images is None:
-                            images = checked_folder(source.parent / 'images', source.parent)
+                            images = checked_folder(target.parent / 'images', target.parent)
                         saved = store_image(images, image_data, image_label(item, source, number))
                         register_generated_image(images, saved)
                         link = Path(os.path.relpath(saved, target.parent)).as_posix()
