@@ -111,8 +111,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                         for page in identity['pages']
                     ):
                         raise ValueError()
-                    linked_assets = identity['format'] in ('.docx', '.xlsx') or (
-                        identity['format'] == '.pdf' and image_mode in ('preserve', 'analyze', 'save-path'))
+                    linked_assets = identity['format'] in ('.docx', '.xlsx', '.pdf')
                     if linked_assets and entry['record'].get('images', 0):
                         entry = None
                 except (ValueError, KeyError, TypeError):
@@ -130,7 +129,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                     if previous and previous.get('source') != str(path.resolve()):
                         results.append({'file': str(path), 'status': '충돌', 'detail': '기존 결과를 보존했습니다. 다른 출력 폴더를 선택하세요.'})
                         continue
-                    original_link = image_link(path, output, output / relative, path_only=image_mode == 'save-path') if path.suffix.lower() in IMAGES and image_mode != 'placeholder' else ''
+                    original_link = image_link(path, output, output / relative, path_only=image_mode == 'save-path') if path.suffix.lower() in IMAGES else ''
                     if original_link and file_hash(path) != source_hash:
                         raise ValueError('변환 확인 중 원본이 변경됐습니다. 다시 확인하세요.')
                     if previous.get('shared_key') == key and current.is_file() and previous.get('output_hash') == file_hash(current) and (not original_link or original_link in current.read_text(encoding='utf-8')):
@@ -138,7 +137,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                         continue
                     record = copy.deepcopy(entry['record'])
                     body = entry['body']
-                    if path.suffix.lower() in IMAGES and image_mode != 'placeholder':
+                    if path.suffix.lower() in IMAGES:
                         body = original_link
                     published = publish_new(output / relative, body)
                     history = list(previous.get('output_history', []))
