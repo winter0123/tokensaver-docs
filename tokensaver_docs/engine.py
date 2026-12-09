@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import media, providers
 from .extractors import extract, image_units
-from .storage import digest, file_hash, load_state, save_state, publish_new
+from .storage import atomic_write, digest, file_hash, load_state, save_state, publish_new
 
 IMAGES = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff', '.gif'}
 AUDIO = {'.wav', '.mp3', '.m4a', '.ogg', '.flac', '.aac', '.mp4'}
@@ -164,7 +164,7 @@ def format_version(path: Path) -> int:
     return 4
 
 
-def image_link(source: Path, output: Path, target: Path, *, path_only=False) -> str:
+def image_link(source: Path, output: Path, target: Path, *, path_only=False, alt=None) -> str:
     from .html_document import checked_folder, store_image, register_generated_image
     assets = checked_folder(output / 'images', output)
     saved = store_image(assets, source.read_bytes())
@@ -172,7 +172,9 @@ def image_link(source: Path, output: Path, target: Path, *, path_only=False) -> 
     relative = Path(os.path.relpath(saved, target.parent)).as_posix()
     if path_only:
         return f'`{relative}`\n\n'
-    return '![](' + relative + ')\n\n'
+    if alt is None:
+        alt = source.name.replace('\\', '\\\\').replace('[', '\\[').replace(']', '\\]').replace('\n', ' ').replace('\r', ' ')
+    return '![' + alt + '](' + relative + ')\n\n'
 
 
 def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
@@ -234,7 +236,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                     signature_data['local_files'] = local_files
                 signature = digest(json.dumps(signature_data, sort_keys=True).encode())
                 linked_assets = path.suffix.lower() in ('.docx', '.xlsx', '.pdf')
-                reassemble_assets = bool(linked_assets and previous and previous.get('images', 0))
+                reassemble_assets = bool(linked_assets and previous and previous.get('linked_images', previous.get('images', 0)))
                 if unit_store is not None and not reassemble_assets and not refresh and previous and previous.get('status') in ('완료','확인필요') and current.is_file() and previous.get('output_hash') == file_hash(current):
                     if previous.get('signature') == signature or (shared_key and previous.get('shared_key') == shared_key):
                         results.append({'file':str(path), 'output':str(current), 'status':previous['status'], 'ai_calls':0, 'cached':True, **{k: previous[k] for k in ('images', 'untranscribed_images', 'image_configuration_required', 'image_errors', 'image_mode') if k in previous}})
@@ -251,7 +253,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 state['records'][relative] = record
                 record['source_hash'] = signature_data['source']
                 parts, failures, warnings, ai_calls = [], [], [], 0
-                images = untranscribed = image_errors = 0
+                images = linked_images = untranscribed = image_errors = 0
                 image_configuration_required = False
                 if source_image_link:
                     parts.append(source_image_link)
@@ -272,11 +274,13 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                 continue
                             images += 1
                             if image_mode != 'placeholder' and path.suffix.lower() in ('.docx', '.xlsx') and unit.get('original_image'):
-                                unit_link = image_link(unit['original_image'], output, target, path_only=image_mode == 'save-path')
+                                unit_link = image_link(unit['original_image'], output, target, path_only=image_mode == 'save-path', alt='')
+                                linked_images += 1
                             if 'pdf_page' in unit and image_mode != 'placeholder':
                                 try:
                                     rendered_page = media.pdf_image(path, unit['pdf_page'], folder)
-                                    unit_link = image_link(rendered_page, output, target, path_only=image_mode == 'save-path')
+                                    unit_link = image_link(rendered_page, output, target, path_only=image_mode == 'save-path', alt='')
+                                    linked_images += 1
                                 except (ValueError, RuntimeError, OSError):
                                     untranscribed += 1
                                     image_errors += 1
@@ -361,14 +365,16 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                 if unit_link:
                                     parts.append(unit_link)
                                 continue
-                        part = (unit_link + text.strip() + '\n') if text.strip() else unit_link
+                        text = text.replace('**이미지 속 글자**', '').replace('**이미지 설명**', '').strip()
+                        part = (unit_link + text + '\n') if text else unit_link
                         if part.strip():
                             parts.append(part)
                 if path.suffix.lower() in AUDIO:
                     warnings.append('오디오 구간은 1초 겹칩니다. 경계의 반복 전사는 자동 삭제하지 않습니다. 표기 시간은 구간 기준입니다.')
                 status = '부분완료' if failures and record['units'] else ('차단' if failures and all(f == '차단' for f in failures) else '실패' if failures else '확인필요' if warnings else '완료')
                 text = '\n'.join(part.strip() for part in parts if part.strip()) + '\n'
-                if reassemble_assets and not refresh and previous.get('output_hash') and current.is_file() and previous['output_hash'] == file_hash(current) and current.read_text(encoding='utf-8') == text:
+                if previous and current.is_file() and previous.get('output_hash') == file_hash(current):
+                    atomic_write(current, text)
                     published = current
                 else:
                     published = publish_new(target, text)
@@ -378,7 +384,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                         record['output_history'].append(old)
                 record.update(current_output=str(published.relative_to(output)), output_hash=file_hash(published), status=status, warnings=list(dict.fromkeys(warnings)), ai_calls=ai_calls)
                 if path.suffix.lower() not in AUDIO:
-                    record.update(images=images, untranscribed_images=untranscribed, image_configuration_required=image_configuration_required, image_errors=image_errors, image_analysis=transcribe_images)
+                    record.update(images=images, linked_images=linked_images, untranscribed_images=untranscribed, image_configuration_required=image_configuration_required, image_errors=image_errors, image_analysis=transcribe_images)
                     if image_mode is not None:
                         record['image_mode'] = image_mode
                     if image_model_key is not None:
@@ -386,7 +392,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 save_state(output, state)
                 result = {'file': str(path), 'output': str(published), 'status': status, 'ai_calls': ai_calls}
                 if kind != 'audio':
-                    result.update(images=images, untranscribed_images=untranscribed, image_configuration_required=image_configuration_required, image_errors=image_errors)
+                    result.update(images=images, linked_images=linked_images, untranscribed_images=untranscribed, image_configuration_required=image_configuration_required, image_errors=image_errors)
                     if image_mode is not None:
                         result['image_mode'] = image_mode
                 if images and not ai_calls and not untranscribed:
