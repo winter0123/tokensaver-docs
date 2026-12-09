@@ -68,6 +68,23 @@ def store_image(folder, data, label=None):
     return publish_bytes(path, data)
 
 
+def register_generated_image(folder, path):
+    manifest = folder / '.tokensaver-docs-images.json'
+    if manifest.is_symlink():
+        raise ValueError('이미지 목록 파일 경로가 올바르지 않습니다.')
+    names = set()
+    if manifest.exists():
+        try:
+            stored = json.loads(manifest.read_text(encoding='utf-8'))
+            if not isinstance(stored, list) or not all(isinstance(name, str) for name in stored):
+                raise ValueError()
+            names.update(stored)
+        except (OSError, ValueError):
+            raise ValueError('이미지 목록 파일을 확인할 수 없습니다.') from None
+    names.add(path.name)
+    atomic_write(manifest, json.dumps(sorted(names), ensure_ascii=False))
+
+
 def decode_html(data):
     if data.startswith(b'\xef\xbb\xbf'):
         return data.decode('utf-8-sig')
@@ -225,7 +242,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
     mode = image_mode or ('analyze' if transcribe_images else 'preserve')
     transcribe_images = mode == 'analyze'
     source, output, cache_dir = Path(source).resolve(), Path(output).absolute(), Path(cache_dir).absolute()
-    if output.is_symlink() or cache_dir.is_symlink() or source == output:
+    if output.is_symlink() or cache_dir.is_symlink() or not source.is_relative_to(output.resolve()):
         raise ValueError('HTML 출력·캐시 경로를 확인하세요.')
     if source.stat().st_size > LIMIT:
         raise ValueError('HTML이 100MiB를 초과합니다.')
@@ -297,6 +314,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                         if images is None:
                             images = checked_folder(source.parent / 'images', source.parent)
                         saved = store_image(images, image_data, image_label(item, source, number))
+                        register_generated_image(images, saved)
                         link = Path(os.path.relpath(saved, target.parent)).as_posix()
                         alt = item['alt'].replace('\\', '\\\\').replace('[', '\\[').replace(']', '\\]').replace('\n', ' ') or '이미지'
                         replacement = f'![{alt}]({link})\n\n'
