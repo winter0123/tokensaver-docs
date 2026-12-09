@@ -3,7 +3,7 @@ name: tokensaver-docs
 description: 로컬 PDF·DOCX·XLSX·HTML·Markdown에서 질문의 답과 근거 줄을 찾는다. 조사 보고서 저장 후 원본 보관과 이미지와 음성을 포함한 로컬 파일의 Markdown 변환에도 사용한다.
 ---
 
-사진/이미지/스크린샷 또는 문서 파일을 Markdown으로 변환할 때 `prepare_documents` (OpenCode는 `tokensaver_docs_prepare`, CLI는 `prepare INPUT`)를 먼저 사용한다. 출력 옵션은 디렉터리다. 첫 실행에 모드나 모델을 묻지 않고, 변환 결과와 이미지 설명 상태를 전달한다. 사용자가 설정을 바꿔 달라고 할 때 모델과 이미지 처리 방식을 설정한다. 외부 분석은 대상 서비스에 대한 전송 권한을 확인한 뒤 실행한다.
+사진/이미지/스크린샷 또는 문서 파일을 Markdown으로 변환할 때 `prepare_documents` (OpenCode는 `tokensaver_docs_prepare`, CLI는 `prepare INPUT`)를 먼저 사용한다. HTML/HTM은 원본 파일과 같은 폴더에 MD를 저장하고, 추출 이미지는 같은 위치의 `images/` 폴더에 저장한다. 그 외 형식은 선택한 출력 디렉터리를 사용한다. 출력 옵션은 디렉터리다. 첫 실행에 모드나 모델을 묻지 않고, 변환 결과와 이미지 설명 상태를 전달한다. 사용자가 설정을 바꿔 달라고 할 때 모델과 이미지 처리 방식을 설정한다. 외부 분석은 대상 서비스에 대한 전송 권한을 확인한 뒤 실행한다.
 
 조사 보고서 저장 요청에서는 실제로 작성한 파일과 확보한 출처 파일만 `capture_research` (OpenCode는 `tokensaver_docs_capture_research`, CLI는 `knowledge capture PROJECT REPORT [SOURCE ...]`)로 등록한다. 출처 URL은 보고서에 남긴다. 이전 조사에는 `search_research`, 문서 질문에는 `context_documents`를 사용해 근거와 줄 번호를 인용한다.
 
