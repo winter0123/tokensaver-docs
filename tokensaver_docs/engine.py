@@ -220,7 +220,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 if kind == 'audio' and effective.get(kind, {}).get('provider') == 'whisper.cpp':
                     model_path, binary = providers.whisper_paths(effective[kind]['model'])
                     local_files = {'model': file_hash(model_path), 'binary': file_hash(Path(binary))}
-                # 수정 대상 형식의 과거 누락 결과만 무효화하고 오디오·엑셀 캐시는 보존한다.
+                # Output policy changes invalidate prior format-specific results.
                 signature_data = {'source': file_hash(path), 'profiles': effective, 'pages': sorted(vision_pages) if path.suffix.lower() == '.pdf' else [], 'chunk': chunk_seconds if kind == 'audio' else None, 'version': format_version(path), 'prompt': providers.PROMPT_VERSION}
                 if kind == 'image':
                     signature_data['image_policy'] = providers.IMAGE_PROMPT_VERSION
