@@ -132,7 +132,7 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
         for path in discover(source, output):
             if path.suffix.lower() in ('.html', '.htm'):
                 try:
-                    results.append(convert_html(path, output, cache_dir=output/'.tokensaver-docs/html-cache', source_root=root, profiles=profiles, transcribe_images=transcribe_images, refresh=refresh, failed_units=failed_units, refreshed_units=refreshed_units, image_mode=image_mode, image_model_key=image_model_key))
+                    results.append(convert_html(path, root, cache_dir=root/'.tokensaver-docs/html-cache', source_root=root, profiles=profiles, transcribe_images=transcribe_images, refresh=refresh, failed_units=failed_units, refreshed_units=refreshed_units, image_mode=image_mode, image_model_key=image_model_key))
                 except (ValueError, OSError) as error:
                     results.append({'file': str(path), 'status': '실패', 'detail': str(error)})
             else:
