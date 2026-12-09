@@ -7,9 +7,29 @@ from pathlib import Path
 from unittest.mock import patch
 from PIL import Image
 from tokensaver_docs.engine import convert
+from tokensaver_docs.html_document import parse_html
 
 
 class HtmlTests(unittest.TestCase):
+    def test_adjacent_numeric_span_is_merged_into_heading_only_when_present(self):
+        cases = (
+            ('<div class="qhead"><span class="n">1</span><h2>사이트 정리</h2></div>',
+             '## 1. 사이트 정리'),
+            ('<div class="qhead"><h2>사이트 정리</h2></div>',
+             '## 사이트 정리'),
+            ('<h2>일반 제목</h2>', '## 일반 제목'),
+        )
+        for html, expected in cases:
+            with self.subTest(html=html):
+                converted = parse_html(html.encode(), None)['text']
+                self.assertIn(expected, converted)
+
+        unrelated = parse_html(
+            '<div><span>안내</span><h2>일반 제목</h2></div>'.encode(), None
+        )['text']
+        self.assertIn('안내', unrelated)
+        self.assertIn('## 일반 제목', unrelated)
+
     def test_css_backgrounds_are_reported_as_unconverted(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
