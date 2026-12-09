@@ -1,6 +1,6 @@
 {
   "name": "tokensaver-docs",
-  "version": "0.5.9",
+  "version": "0.5.11",
   "description": "Prepare documents and search bounded evidence through a checksummed native CLI.",
   "author": {
     "name": "winter0123",

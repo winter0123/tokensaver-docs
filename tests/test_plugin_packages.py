@@ -7,10 +7,30 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tokensaver_docs import __version__
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
 class PluginPackagingTests(unittest.TestCase):
+    def test_runtime_version_pins_match_distribution_version(self):
+        version = __version__
+        self.assertEqual(json.loads((ROOT/'marketplace-plugin/.claude-plugin/plugin.json').read_text())['version'], version)
+        self.assertEqual(json.loads((ROOT/'marketplace-plugin/.codex-plugin/plugin.json').read_text())['version'], version)
+        self.assertEqual(json.loads((ROOT/'plugins/opencode/package.json').read_text())['version'], version)
+        checks = {
+            'plugins/opencode/runtime.js': f"const VERSION = 'v{version}';",
+            'plugins/opencode/scripts/run.sh': f'version=v{version}',
+            'plugins/opencode/scripts/run.ps1': f"$version = 'v{version}'",
+            'marketplace-plugin/scripts/run.sh': f'version=v{version}',
+            'marketplace-plugin/scripts/run.ps1': f"$version = 'v{version}'",
+            'marketplace-plugin/scripts/codex-hook.sh': f'$base/v{version}/darwin-$cpu',
+            'marketplace-plugin/scripts/codex-hook.ps1': f"'v{version}\\win32-x64",
+        }
+        for path, expected in checks.items():
+            with self.subTest(path=path):
+                self.assertIn(expected, (ROOT/path).read_text(encoding='utf-8'))
+
     def test_marketplace_skill_prioritizes_automatic_document_routing(self):
         manifest = json.loads((ROOT/'marketplace-plugin/.codex-plugin/plugin.json').read_text())
         skill = (ROOT/'marketplace-plugin/skills/tokensaver-docs/SKILL.md').read_text(encoding='utf-8')
@@ -56,7 +76,7 @@ class PluginPackagingTests(unittest.TestCase):
             self.assertIn('ran',routed.stdout)
             self.assertEqual(json.loads(capture.read_text()),json.loads(event))
             cpu = 'arm64' if platform.machine().lower() in ('arm64','aarch64') else 'x64'
-            cached = root/'cache/v0.5.9'/f'darwin-{cpu}'/'bin/tokensaver-docs'
+            cached = root/f'cache/v{__version__}'/f'darwin-{cpu}'/'bin/tokensaver-docs'
             cached.parent.mkdir(parents=True)
             cached.touch()
             cached.chmod(0o755)

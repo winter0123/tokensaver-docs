@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.11 — preview
+
+- Ship the HTML body-only output fix and balanced site-table column widths in a new native runtime.
+- Refresh OpenCode, Codex and Claude Code runtime pins so existing v0.5.10 caches are not reused.
+
+## 0.5.10 — preview
+
+- Synchronize the Python distribution, Codex and Claude Code manifests, OpenCode package/runtime, and native bootstrap launchers at v0.5.10.
+
 ## 0.5.9 — preview
 
 - Align the Claude Code marketplace manifest with the Codex manifest and native runtime version.
