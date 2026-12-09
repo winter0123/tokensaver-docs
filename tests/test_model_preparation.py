@@ -34,7 +34,7 @@ class ModelPreparationTests(unittest.TestCase):
     def test_default_html_output_is_beside_source(self):
         result = prepare_documents(self.source)
         markdown = Path(result['files'][0]['output'])
-        self.assertEqual(markdown.parent, self.source.parent)
+        self.assertEqual(markdown.parent.resolve(), self.source.parent.resolve())
         image, = (self.source.parent / 'images').glob('*.png')
         self.assertTrue(image.is_file())
         self.assertIn(f'images/{image.name}', markdown.read_text())
