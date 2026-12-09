@@ -131,7 +131,7 @@ const userPrompt=(sessionID,messageID,text,files=[])=>promptHook({sessionID,mess
     def test_prepare_passes_explicit_mode_and_one_time_model(self):
         self.run_plugin('''
 const result=JSON.parse(await p.tool.tokensaver_docs_prepare.execute({source:'a.html', image_mode:'analyze', model_provider:'openrouter', model:'chosen:free', allow_unverified_model:true}));
-assert.deepEqual(result.args,['prepare','a.html','--output','converted','--image-mode','analyze','--model-provider','openrouter','--model','chosen:free','--allow-unverified-model']);
+assert.deepEqual(result.args,['prepare','a.html','--image-mode','analyze','--model-provider','openrouter','--model','chosen:free','--allow-unverified-model']);
 ''')
 
     def test_v2_session_request_state_is_bounded_without_losing_recent_sessions(self):
@@ -874,7 +874,7 @@ await prepare.execute({source:'a.html'},{sessionID:'session'});
 await userPrompt('session','user-2','placeholder');
 const reply=await prepare.execute({source:'a.html',image_mode:'placeholder'},{sessionID:'session'});
 assert.equal(JSON.parse(reply.content).status,'ready');
-assert.deepEqual(JSON.parse(reply.content).args,['prepare','a.html','--output','converted','--image-mode','placeholder']);
+assert.deepEqual(JSON.parse(reply.content).args,['prepare','a.html','--image-mode','placeholder']);
 ''')
 
     def test_v2_question_failure_retry_cannot_use_synthetic_user_text_as_consent(self):
