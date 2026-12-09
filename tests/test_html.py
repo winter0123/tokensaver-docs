@@ -178,7 +178,7 @@ class HtmlTests(unittest.TestCase):
                 self.assertEqual(first['status'],'확인필요',first)
                 text=Path(first['output']).read_text()
                 self.assertNotIn('base64',text)
-                self.assertEqual(Path(first['output']).parent, html.parent)
+                self.assertEqual(Path(first['output']).parent.resolve(), html.parent.resolve())
                 self.assertIn('<table style="width:100%;border-collapse:collapse;table-layout:auto;">',text)
                 self.assertIn('padding:0.45em 0.65em',text)
                 self.assertIn('width:20%',text)
