@@ -175,6 +175,10 @@ def word_blocks(container, prefix, folder, seen_assets):
                         yield from word_blocks(cell, f'{key}-행{row_no}-셀{col_no}', folder, seen_assets)
             continue
         text, sequence = [], 0
+        style_id = getattr(getattr(block, 'style', None), 'style_id', '')
+        heading = re.fullmatch(r'Heading([1-6])', style_id or '')
+        heading_prefix = '#' * int(heading.group(1)) + ' ' if heading else ''
+        heading_written = False
         for element in block._element.iter():
             if element.tag == qn('w:t'):
                 text.append(element.text or '')
@@ -183,7 +187,11 @@ def word_blocks(container, prefix, folder, seen_assets):
             elif element.tag == qn('a:blip'):
                 sequence += 1
                 if ''.join(text).strip():
-                    yield text_unit(f'{key}-text-{sequence}', f'{prefix} 문단 {index}', ''.join(text))
+                    content = ''.join(text).strip()
+                    if heading_prefix and not heading_written:
+                        content = heading_prefix + content
+                        heading_written = True
+                    yield text_unit(f'{key}-text-{sequence}', f'{prefix} 문단 {index}', content)
                 text = []
                 rid = element.get(qn('r:embed'))
                 rel = block.part.rels.get(rid) if rid else None
@@ -203,10 +211,9 @@ def word_blocks(container, prefix, folder, seen_assets):
                 yield text_unit(f'{key}-legacy', '확인 사항', '구형 그림 또는 도형', '원본에서 해당 위치를 확인하세요.')
         if ''.join(text).strip():
             content = ''.join(text).strip()
-            style_id = getattr(getattr(block, 'style', None), 'style_id', '')
-            heading = re.fullmatch(r'Heading([1-6])', style_id or '')
-            if heading:
-                content = '#' * int(heading.group(1)) + ' ' + content
+            if heading_prefix and not heading_written:
+                content = heading_prefix + content
+                heading_written = True
             yield text_unit(f'{key}-text-end', f'{prefix} 문단 {index}', content)
         if any(e.tag == qn('w:drawing') for e in block._element.iter()) and not any(e.tag == qn('a:blip') for e in block._element.iter()):
             yield text_unit(f'{key}-drawing', '확인 사항', '해석할 수 없는 그림 또는 도형', '원본에서 해당 위치를 확인하세요.')
