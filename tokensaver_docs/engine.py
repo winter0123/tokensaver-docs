@@ -135,7 +135,7 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
         failed_units, refreshed_units = {}, {}
         image_store = None
         if transcribe_images:
-            if source.is_symlink() or output.is_symlink() or source.resolve().is_relative_to(output.resolve()):
+            if source.is_symlink() or output.is_symlink() or (source.resolve().is_relative_to(output.resolve()) and output.resolve() != root):
                 raise ValueError('입력·출력 경로를 확인하세요.')
             cache_root = root if html_output_to_source else output
             cache = checked_folder(cache_root / '.tokensaver-docs/html-cache', cache_root)
@@ -171,9 +171,8 @@ def image_link(source: Path, output: Path, target: Path, *, path_only=False) -> 
     saved = store_image(assets, source.read_bytes())
     relative = Path(os.path.relpath(saved, target.parent)).as_posix()
     if path_only:
-        return f'[이미지] `{relative}`\n\n'
-    alt = source.name.replace('\\', '\\\\').replace('[', '\\[').replace(']', '\\]').replace('\n', ' ').replace('\r', ' ')
-    return '![' + alt + '](' + relative + ')\n\n'
+        return f'`{relative}`\n\n'
+    return '![](' + relative + ')\n\n'
 
 
 def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
@@ -187,13 +186,13 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
     if output.is_symlink():
         raise ValueError('출력 폴더 심볼릭 링크는 허용하지 않습니다.')
     output = output.resolve()
-    same_folder = (source.is_dir() and source == output) or (source.is_file() and source.parent == output)
+    root = source_root.resolve() if source_root is not None else (source if source.is_dir() else source.parent)
+    same_folder = output == root and source.is_relative_to(root)
     if not same_folder and (source == output or source.is_relative_to(output)):
         raise ValueError('출력 폴더는 입력 파일 또는 그 상위 폴더와 달라야 합니다.')
     if chunk_seconds <= 1 or chunk_seconds > 300:
         raise ValueError('오디오 구간은 2~300초로 지정하세요.')
     files = discover(source, output)
-    root = source_root.resolve() if source_root is not None else (source if source.is_dir() else source.parent)
     profiles, vision_pages = profiles or {}, vision_pages or set()
     results = []
     with output_lock(output):
