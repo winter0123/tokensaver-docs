@@ -214,7 +214,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 kind = 'audio' if path.suffix.lower() in AUDIO else 'image'
                 effective = {kind: profiles[kind]} if kind in profiles else {}
                 source_image_link = ''
-                if path.suffix.lower() in IMAGES:
+                if path.suffix.lower() in IMAGES and image_mode != 'placeholder':
                     source_image_link = image_link(path, output, target, path_only=image_mode == 'save-path')
                 local_files = None
                 if kind == 'audio' and effective.get(kind, {}).get('provider') == 'whisper.cpp':
@@ -257,7 +257,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                     parts.append(source_image_link)
                 with tempfile.TemporaryDirectory(prefix='tokensaver-docs-media-') as temporary:
                     folder = Path(temporary)
-                    unit_options = {'embedded_pdf_images': True} if path.suffix.lower() == '.pdf' else {}
+                    unit_options = {'embedded_pdf_images': True} if path.suffix.lower() == '.pdf' and image_mode != 'placeholder' else {}
                     conversion_units = ([{'id': 'image', 'title': '이미지', 'kind': 'image'}]
                                         if image_mode in ('placeholder', 'save-path') and path.suffix.lower() in IMAGES
                                         else units(path, folder, vision_pages, chunk_seconds, **unit_options))
@@ -271,9 +271,9 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                 untranscribed += 1
                                 continue
                             images += 1
-                            if path.suffix.lower() in ('.docx', '.xlsx') and unit.get('original_image'):
+                            if image_mode != 'placeholder' and path.suffix.lower() in ('.docx', '.xlsx') and unit.get('original_image'):
                                 unit_link = image_link(unit['original_image'], output, target, path_only=image_mode == 'save-path')
-                            if 'pdf_page' in unit:
+                            if 'pdf_page' in unit and image_mode != 'placeholder':
                                 try:
                                     rendered_page = media.pdf_image(path, unit['pdf_page'], folder)
                                     unit_link = image_link(rendered_page, output, target, path_only=image_mode == 'save-path')
@@ -286,7 +286,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                             if image_mode == 'placeholder':
                                 untranscribed += 1
                                 warnings.append('이미지 내용 정리 안 함: 이미지 위치만 표시했습니다.')
-                                pass  # The original image link is already included when available.
+                                parts.append('[이미지]')
                                 continue
                             if transcribe_images is False:
                                 untranscribed += 1
