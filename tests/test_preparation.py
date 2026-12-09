@@ -121,7 +121,7 @@ class PreparationChoiceTests(unittest.TestCase):
             self.assertEqual(result['image_analysis'], 'pending_authorized_model')
             self.assertEqual(result['ai_calls'], 0)
             self.assertIn('](images/', Path(result['files'][0]['output']).read_text())
-            preview, = (output / 'assets').glob('*.png')
+            preview, = (output / 'images').glob('*.png')
             with Image.open(preview) as image:
                 self.assertEqual(image.format, 'PNG')
 
