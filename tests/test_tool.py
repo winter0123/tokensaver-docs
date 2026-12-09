@@ -90,9 +90,9 @@ class ConversionTests(unittest.TestCase):
         self.assertLess(text.index('앞 문단'), text.index('가운데 표'))
         self.assertLess(text.index('가운데 표'), text.index('뒤 문단'))
         text = (self.out / '가격.xlsx.md').read_text()
-        self.assertIn('B1', text)
-        self.assertIn('=10+20', text)
-        self.assertIn('계산값 없음', text)
+        self.assertIn('| 수박 | =10+20 (계산값 없음) |', text)
+        self.assertIn('| --- | --- |', text)
+        self.assertNotIn('| B1 |', text)
 
     def test_image_cache_and_deleted_output_rebuild_without_request(self):
         self.image()
