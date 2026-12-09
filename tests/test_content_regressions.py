@@ -121,8 +121,8 @@ class ContentRegressionTests(unittest.TestCase):
         self.assertEqual(seen, [(255, 0, 0), (0, 0, 255)])
         self.assertEqual(result[0]['status'], '완료')
         text = (self.output / (path.name + '.md')).read_text()
-        self.assertIn('프레임 1/2', text)
-        self.assertIn('프레임 2/2', text)
+        self.assertNotIn('프레임 1/2', text)
+        self.assertNotIn('프레임 2/2', text)
         self.assertLess(text.index('1번째 전사'), text.index('2번째 전사'))
 
     def test_multiframe_tiff_resume_only_failed_frame(self):
@@ -182,6 +182,41 @@ class ContentRegressionTests(unittest.TestCase):
         self.assertEqual(ai.call_count, 1)
         self.assertEqual(target.read_text(), '과거 이미지 전사')
         self.assertIn('새 이미지 전사', Path(result[0]['output']).read_text())
+
+    def test_docx_headings_and_images_render_cleanly(self):
+        from docx.shared import Inches
+        path = self.root / '가이드.docx'
+        image_path = self.root / 'embedded.png'
+        Image.new('RGB', (8, 8), 'blue').save(image_path)
+        doc = Document()
+        doc.add_heading('1. 판매 API 연결 설정', level=1)
+        doc.add_heading('1.1 SPP 앱 등록', level=2)
+        doc.add_paragraph('SPP(Solution Provider Portal) 로그인')
+        doc.add_picture(str(image_path), width=Inches(0.2))
+        doc.save(path)
+
+        result = convert(path, self.output, transcribe_images=False)[0]
+        content = Path(result['output']).read_text(encoding='utf-8')
+        self.assertIn('# 1. 판매 API 연결 설정', content)
+        self.assertIn('## 1.1 SPP 앱 등록', content)
+        self.assertIn('SPP(Solution Provider Portal) 로그인', content)
+        self.assertIn('](images/', content)
+        for generated in ('가이드.docx', str(path), '원본:', '상태:', '본문 문단', '본문 이미지',
+                          '이미지 내용 정리 안 함', '확인 필요:', '전사 설정:'):
+            self.assertNotIn(generated, content)
+        images, = (self.output / 'images').glob('*.png')
+        self.assertEqual(images.read_bytes(), image_path.read_bytes())
+
+    def test_prepare_defaults_markdown_beside_source_for_document(self):
+        from tokensaver_docs.preparation import prepare_documents
+        path = self.root / 'same-folder.docx'
+        doc = Document()
+        doc.add_paragraph('본문')
+        doc.save(path)
+        result = prepare_documents(path, transcribe_images=False)
+        self.assertEqual(Path(result['files'][0]['output']), self.root / 'same-folder.docx.md')
+        self.assertFalse((self.root / 'converted').exists())
+        self.assertEqual((self.root / 'same-folder.docx.md').read_text(encoding='utf-8').strip(), '본문')
 
 
 if __name__ == '__main__':
