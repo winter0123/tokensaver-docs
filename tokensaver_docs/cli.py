@@ -138,7 +138,7 @@ def parser() -> argparse.ArgumentParser:
     context = sub.add_parser('context', help='변환 결과를 재사용하고 필요한 근거를 JSON으로 반환')
     context.add_argument('input', type=Path)
     context.add_argument('query')
-    context.add_argument('--output', type=Path, default=Path('converted'))
+    context.add_argument('--output', type=Path)
     context.add_argument('--project', type=Path, help='질문한 문서의 원본과 변환본을 보관할 프로젝트')
     context.add_argument('--reader-runtime', choices=('local', 'codex', 'claude', 'opencode'))
     context.add_argument('--reader-model')
@@ -151,11 +151,11 @@ def parser() -> argparse.ArgumentParser:
     install.add_argument('--destination', type=Path, help='스킬을 설치할 상위 디렉터리')
     inspect = sub.add_parser('inspect', help='처리 대상과 크기 확인: AI 호출 없음')
     inspect.add_argument('input', type=Path)
-    inspect.add_argument('--output', type=Path, default=Path('converted'))
+    inspect.add_argument('--output', type=Path)
     inspect.add_argument('--limit', type=positive, default=50)
     c = sub.add_parser('convert', help='파일 또는 폴더를 변환')
     c.add_argument('input', type=Path)
-    c.add_argument('--output', type=Path, default=Path('converted'))
+    c.add_argument('--output', type=Path)
     c.add_argument('--config', type=Path)
     c.add_argument('--no-configured-providers', action='store_true', help='설정된 외부 전사 제공자를 사용하지 않음')
     c.add_argument('--refresh', action='store_true', help='기존 결과를 보존하고 명시적으로 새로 변환')
@@ -173,11 +173,11 @@ def parser() -> argparse.ArgumentParser:
     models.add_argument('--kind', choices=('image', 'audio'), default='image')
     models.add_argument('--limit', type=positive, default=50)
     status = sub.add_parser('status', help='변환 진행과 확인 사항 조회')
-    status.add_argument('--output', type=Path, default=Path('converted'))
+    status.add_argument('--output', type=Path, default=Path('.'))
     status.add_argument('--limit', type=positive, default=50)
     search = sub.add_parser('search', help='변환한 문서에서 문자 그대로 검색')
     search.add_argument('query')
-    search.add_argument('--output', type=Path, default=Path('converted'))
+    search.add_argument('--output', type=Path, default=Path('.'))
     search.add_argument('--limit', type=positive, default=10)
     search.add_argument('--max-chars', type=positive, default=4000)
     search.add_argument('--context', type=int, default=0, help='일치한 줄의 앞뒤 문맥 줄 수 (0~10)')
@@ -358,7 +358,8 @@ def main(argv=None) -> int:
             print(json.dumps(reader_settings(args.runtime, args.model), ensure_ascii=False))
         elif args.command == 'context':
             from .context import document_context, serialize_context
-            print(serialize_context(document_context(args.input,args.query,args.output,max_tokens=args.max_tokens,max_chars=args.max_chars,use_configured_providers=args.use_configured_providers,project=args.project,reader_runtime=args.reader_runtime,reader_model=args.reader_model)))
+            output = args.output or (args.input if args.input.is_dir() else args.input.parent)
+            print(serialize_context(document_context(args.input,args.query,output,max_tokens=args.max_tokens,max_chars=args.max_chars,use_configured_providers=args.use_configured_providers,project=args.project,reader_runtime=args.reader_runtime,reader_model=args.reader_model)))
         elif args.command == 'mcp':
             mcp_entry()
         elif args.command == 'doctor':
@@ -394,12 +395,14 @@ def main(argv=None) -> int:
                 print(m['id'])
             print(f'무료 입력 지원 후보 {len(models)}개. 실제 계정 가용성은 요청 시 확인됩니다.')
         elif args.command == 'inspect':
-            files = discover(args.input, args.output)
+            output = args.output or (args.input if args.input.is_dir() else args.input.parent)
+            files = discover(args.input, output)
             for f in files[:args.limit]:
                 kind = '문서 직접 추출·내장 이미지 확인' if f.suffix.lower() in DOCUMENTS else '이미지 AI' if f.suffix.lower() in IMAGES else '오디오 AI'
                 print(f'{kind}\t{f.stat().st_size:,}바이트\t{f}')
             print(f'대상 {len(files)}개. AI 호출 없음. 스캔 페이지·내장 개체는 변환 시 판별합니다.')
         elif args.command == 'convert':
+            output = args.output or (args.input if args.input.is_dir() else args.input.parent)
             profiles = {} if args.no_configured_providers else load_profiles(args.config)
             image_options = {}
             if not args.no_configured_providers and args.config is None:
@@ -411,11 +414,11 @@ def main(argv=None) -> int:
                         image_options['image_model_key'] = digest(json.dumps(selected, sort_keys=True).encode())
             if (args.transcribe_images or args.vision_pages or args.image_mode) and not args.use_configured_audio_provider:
                 profiles = {kind: profile for kind, profile in profiles.items() if kind != 'audio'}
-            print(f'출력: {args.output.resolve()}')
+            print(f'출력: {output.resolve()}')
             for kind, profile in profiles.items():
                 location = '로컬 처리·외부 전송 없음' if profile['provider'] == 'whisper.cpp' else '해당 입력만 외부 전송'
                 print(f"AI 선택: {kind} / {profile['provider']} / {profile['model']} ({location})")
-            result = convert(args.input, args.output, profiles=profiles, vision_pages=args.vision_pages, chunk_seconds=args.chunk_seconds, cache_dir=cache_root(), refresh=args.refresh, transcribe_images=args.transcribe_images, **image_options, **({'image_mode': args.image_mode} if args.image_mode else {}))
+            result = convert(args.input, output, profiles=profiles, vision_pages=args.vision_pages, chunk_seconds=args.chunk_seconds, cache_dir=cache_root(), refresh=args.refresh, transcribe_images=args.transcribe_images, **image_options, **({'image_mode': args.image_mode} if args.image_mode else {}))
             for r in result:
                 print(f"{r['status']}\t{r['file']}\tAI 요청 {r.get('ai_calls', 0)}회" + ('\t캐시 재사용' if r.get('cached') else '') + ('\t결과: ' + r['output'] if r.get('output') else '') + ('\t' + r['detail'] if r.get('detail') else ''))
             print(f'파일 {len(result)}개 처리. 본문은 read 또는 search로 확인하세요.')
