@@ -166,7 +166,7 @@ def format_version(path: Path) -> int:
 
 def image_link(source: Path, output: Path, target: Path, *, path_only=False, alt=None) -> str:
     from .html_document import checked_folder, store_image, register_generated_image
-    assets = checked_folder(output / 'images', output)
+    assets = checked_folder(target.parent / 'images', output)
     saved = store_image(assets, source.read_bytes())
     register_generated_image(assets, saved)
     relative = Path(os.path.relpath(saved, target.parent)).as_posix()
