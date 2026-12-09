@@ -238,6 +238,8 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                         replacement = f'![{alt}]({link})\n\n'
                         if mode == 'save-path':
                             replacement = f'[이미지] `{link}`\n\n'
+                        elif not transcribe_images:
+                            warnings.append('이미지는 연결했지만 분석하지 않았습니다.')
                         elif transcribe_images:
                             image_failed = False
                             for frame, count, image in media.image_frames(saved, Path(tmp)):
