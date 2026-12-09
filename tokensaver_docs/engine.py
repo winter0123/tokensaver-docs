@@ -156,17 +156,13 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
 
 
 def format_version(path: Path) -> int:
-    if path.suffix.lower() == '.docx':
-        return 3
-    if path.suffix.lower() == '.pdf':
-        return 3
+    if path.suffix.lower() in {'.docx', '.pdf', '.xlsx'}:
+        return 4
     if path.suffix.lower() in IMAGES:
+        return 3
+    if path.suffix.lower() in AUDIO:
         return 2
-    if path.suffix.lower() == '.xlsx':
-        with zipfile.ZipFile(path) as archive:
-            if any(name.startswith('xl/media/') for name in archive.namelist()):
-                return 3
-    return 1
+    return 4
 
 
 def image_link(source: Path, output: Path, target: Path, *, path_only=False) -> str:
