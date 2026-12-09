@@ -233,8 +233,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 if local_files:
                     signature_data['local_files'] = local_files
                 signature = digest(json.dumps(signature_data, sort_keys=True).encode())
-                linked_assets = path.suffix.lower() in ('.docx', '.xlsx') or (
-                    path.suffix.lower() == '.pdf' and image_mode in ('preserve', 'analyze', 'save-path'))
+                linked_assets = path.suffix.lower() in ('.docx', '.xlsx', '.pdf')
                 reassemble_assets = bool(linked_assets and previous and previous.get('images', 0))
                 if unit_store is not None and not reassemble_assets and not refresh and previous and previous.get('status') in ('완료','확인필요') and current.is_file() and previous.get('output_hash') == file_hash(current):
                     if previous.get('signature') == signature or (shared_key and previous.get('shared_key') == shared_key):
@@ -258,8 +257,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                     parts.append(source_image_link)
                 with tempfile.TemporaryDirectory(prefix='tokensaver-docs-media-') as temporary:
                     folder = Path(temporary)
-                    unit_options = {'embedded_pdf_images': True} if (
-                        path.suffix.lower() == '.pdf' and image_mode in ('preserve', 'analyze', 'save-path')) else {}
+                    unit_options = {'embedded_pdf_images': True} if path.suffix.lower() == '.pdf' else {}
                     conversion_units = ([{'id': 'image', 'title': '이미지', 'kind': 'image'}]
                                         if image_mode in ('placeholder', 'save-path') and path.suffix.lower() in IMAGES
                                         else units(path, folder, vision_pages, chunk_seconds, **unit_options))
@@ -275,7 +273,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                             images += 1
                             if path.suffix.lower() in ('.docx', '.xlsx') and unit.get('original_image'):
                                 unit_link = image_link(unit['original_image'], output, target, path_only=image_mode == 'save-path')
-                            if 'pdf_page' in unit and image_mode in ('preserve', 'analyze', 'save-path'):
+                            if 'pdf_page' in unit:
                                 try:
                                     rendered_page = media.pdf_image(path, unit['pdf_page'], folder)
                                     unit_link = image_link(rendered_page, output, target, path_only=image_mode == 'save-path')
