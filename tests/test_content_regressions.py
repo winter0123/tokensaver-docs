@@ -280,6 +280,8 @@ class ContentRegressionTests(unittest.TestCase):
         saved_image, = (nested / 'images').glob('*.png')
         self.assertEqual(saved_image.read_bytes(), image_path.read_bytes())
         self.assertFalse((source_dir / 'images').exists())
+        repeated = prepare_documents(source_dir, transcribe_images=False)
+        self.assertEqual(len(repeated['files']), 1)
 
     def test_legacy_converted_folder_is_not_recursively_reprocessed(self):
         source_dir = self.root / 'project'
