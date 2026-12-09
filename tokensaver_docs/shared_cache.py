@@ -144,11 +144,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                                 lines[index] = original_link.strip()
                                 break
                         body = '\n'.join(lines).strip() + '\n'
-                    if previous and current.is_file() and previous.get('output_hash') == file_hash(current):
-                        atomic_write(current, body)
-                        published = current
-                    else:
-                        published = publish_new(output / relative, body)
+                    published = publish_new(output / relative, body)
                     history = list(previous.get('output_history', []))
                     if previous.get('current_output'):
                         history.append(previous['current_output'])
