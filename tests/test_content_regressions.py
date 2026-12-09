@@ -258,6 +258,21 @@ class ContentRegressionTests(unittest.TestCase):
         for generated in (path.name, str(path), '원본:', '상태:', '페이지 1', '확인 필요:'):
             self.assertNotIn(generated, content)
 
+    def test_prepare_directory_with_nested_documents_uses_source_tree_as_output(self):
+        from tokensaver_docs.preparation import prepare_documents
+        source_dir = self.root / 'project'
+        nested = source_dir / 'references'
+        nested.mkdir(parents=True)
+        path = nested / 'guide.docx'
+        doc = Document()
+        doc.add_paragraph('Nested body')
+        doc.save(path)
+        result = prepare_documents(source_dir, transcribe_images=False)
+        self.assertEqual(len(result['files']), 1)
+        self.assertEqual(Path(result['files'][0]['output']), nested / 'guide.docx.md')
+        self.assertFalse((source_dir / 'converted').exists())
+        self.assertEqual((nested / 'guide.docx.md').read_text(encoding='utf-8').strip(), 'Nested body')
+
 
 if __name__ == '__main__':
     unittest.main()
