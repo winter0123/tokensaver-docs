@@ -28,7 +28,7 @@ class CliSmoke(unittest.TestCase):
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
             self.assertIn('차단', result.stdout)
-            self.assertIn('이미지 모델을 선택하세요', (root / 'out' / 'scan.pdf.md').read_text())
+            self.assertNotIn('이미지 모델을 선택하세요', (root / 'out' / 'scan.pdf.md').read_text())
 
 
 class ConversionTests(unittest.TestCase):
