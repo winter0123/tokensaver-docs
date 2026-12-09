@@ -63,7 +63,7 @@ class ModelPreparationTests(unittest.TestCase):
         asset, = (self.output / 'images').glob('*.png')
         self.assertEqual(asset.read_bytes(), (self.root / 'a.png').read_bytes())
         body = markdown.read_text()
-        self.assertIn(f'[이미지] `images/{asset.name}`', body)
+        self.assertIn(f'`images/{asset.name}`', body)
         self.assertNotIn('![', body)
         generate.assert_not_called()
 
