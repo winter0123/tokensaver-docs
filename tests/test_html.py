@@ -57,6 +57,29 @@ class HtmlTests(unittest.TestCase):
             self.assertIn('padding:8px 10px', content)
 
 
+    def test_known_site_table_uses_balanced_fixed_column_widths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root/'sites.html'
+            source.write_text(
+                '<table><tr><th>사이트</th><th>주소</th><th>용도</th>'
+                '<th>참고 사이트</th><th>비고</th></tr>'
+                '<tr><td>SPP</td><td>https://example.com/a/very/long/url</td>'
+                '<td>SP-API 애플리케이션 등록 및 관리, API 권한 설정</td>'
+                '<td>개발자 지원 및 문서</td><td>글로벌팀</td></tr></table>',
+                encoding='utf-8',
+            )
+            result = convert(source, root/'out', cache_dir=root/'cache')[0]
+            content = Path(result['output']).read_text(encoding='utf-8')
+
+            self.assertIn('table-layout:fixed', content)
+            self.assertIn('width:12%', content)
+            self.assertIn('width:23%', content)
+            self.assertIn('width:25%', content)
+            self.assertIn('width:15%', content)
+            self.assertIn('overflow-wrap:anywhere', content)
+
+
     def test_old_html_cache_is_reparsed_for_background_warnings(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
