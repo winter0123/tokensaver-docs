@@ -137,7 +137,8 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
         if transcribe_images:
             if source.is_symlink() or output.is_symlink() or source.resolve().is_relative_to(output.resolve()):
                 raise ValueError('입력·출력 경로를 확인하세요.')
-            cache = checked_folder(output / '.tokensaver-docs/html-cache', output)
+            cache_root = root if html_output_to_source else output
+            cache = checked_folder(cache_root / '.tokensaver-docs/html-cache', cache_root)
             image_store = UnitStore(cache, refresh=refresh, failures=failed_units, successes=refreshed_units, image_model_key=image_model_key)
         html_output = root if html_output_to_source else output
         html_cache = html_output / '.tokensaver-docs/html-cache'
