@@ -74,7 +74,8 @@ def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
                       allow_unverified_model=False, onboarding=False, project=None):
     """Create one user-facing conversion; project is retained for compatibility, archiving is explicit."""
     output_explicit = output is not None
-    output = 'converted' if output is None else output
+    source_path = Path(source).resolve()
+    output = (source_path if source_path.is_dir() else source_path.parent) if output is None else output
     strict = onboarding or image_mode is not None or model_provider is not None or model is not None
     if transcribe_images is _UNSET:
         transcribe_images = None if strict else False
@@ -171,12 +172,11 @@ def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
         profiles = {'image': configured['image']} if configured.get('image') else {}
         options = {'transcribe_images': transcribe_images}
     transcribe_images = mode == 'analyze' if strict else transcribe_images
-    source_path = Path(source).resolve()
     source_root = source_path if source_path.is_dir() else source_path.parent
     has_html = source_path.suffix.lower() in ('.html', '.htm') or (
         source_path.is_dir() and any(path.suffix.lower() in ('.html', '.htm')
                                      for path in discover(source_path, Path(output))))
-    html_output_to_source = has_html and not output_explicit
+    html_output_to_source = not output_explicit or Path(output).resolve() == source_root.resolve()
     state_root = source_root if html_output_to_source else Path(output)
     if save_before_analysis and not load_state(state_root)['records']:
         # The user can open the local text and assets even if vision stops midway.
