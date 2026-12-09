@@ -102,7 +102,7 @@ class HtmlTests(unittest.TestCase):
         image=source/'a.png';Image.new('RGB',(12,13),'blue').save(image)
         encoded=base64.b64encode(image.read_bytes()).decode()
         html=source/'guide.html'
-        html.write_text('<h1>안내</h1><p>사진 앞</p><img alt="규정 사진" src="data:image/png;base64,'+encoded+'"><p>사진 뒤</p><table><colgroup><col><col></colgroup><tr><th>환불</th><th>7일</th></tr></table>',encoding='utf-8')
+        html.write_text('<h1>안내</h1><p>사진 앞</p><img alt="규정 사진" src="data:image/png;base64,'+encoded+'"><p>사진 뒤</p><table><colgroup><col style="width:20%"><col style="width:80%"></colgroup><tr><th>환불</th><th>7일</th></tr></table>',encoding='utf-8')
         return html,image
 
     def test_html_tool_preserves_image_table_order_and_reuses(self):
@@ -113,7 +113,9 @@ class HtmlTests(unittest.TestCase):
                 self.assertEqual(first['status'],'확인필요',first)
                 text=Path(first['output']).read_text()
                 self.assertNotIn('base64',text)
-                self.assertIn('| ---',text)
+                self.assertIn('<table style="width:100%;border-collapse:collapse;table-layout:auto;">',text)
+                self.assertIn('padding:0.45em 0.65em',text)
+                self.assertIn('width:20%',text)
                 self.assertNotIn('이미지 내용 정리 안 함', text)
                 self.assertLess(text.index('사진 앞'),text.index('![규정 사진]'))
                 self.assertLess(text.index('![규정 사진]'),text.index('사진 뒤'))

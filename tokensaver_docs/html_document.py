@@ -20,8 +20,11 @@ from .shared_cache import shared_lock, UnitStore
 from .image_analysis import analyze_image
 
 LIMIT = 100 * 1024 * 1024
-HTML_VERSION = 3
+HTML_VERSION = 4
 FORMATS = {'PNG': '.png', 'JPEG': '.jpg', 'WEBP': '.webp', 'GIF': '.gif', 'BMP': '.bmp', 'TIFF': '.tiff'}
+TABLE_TAGS = {'table', 'caption', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'a',
+              'p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'del', 'code', 'pre', 'span',
+              'div', 'blockquote', 'sup', 'sub', 'ul', 'ol', 'li'}
 
 
 def checked_folder(path, boundary):
@@ -93,8 +96,11 @@ def parse_html(data, blobs, *, preserve_images=True):
         warnings.append('병합 셀의 정확한 배치는 원본에서 확인하세요.')
     base = soup.find('base')
     base_href = base.get('href', '') if base else ''
-    for node in soup.find_all(['script', 'style', 'template', 'head', 'colgroup']):
+    for node in soup.find_all(['script', 'style', 'template', 'head']):
         node.decompose()
+    for node in soup.find_all('colgroup'):
+        if not node.find_parent('table'):
+            node.decompose()
     for node in soup.find_all('p'):
         number = node.get_text(' ', strip=True)
         following = node.find_next_sibling()
@@ -127,7 +133,39 @@ def parse_html(data, blobs, *, preserve_images=True):
         elif node.find_parent('table') and node.get_text(' ', strip=True).rstrip('/') == node['href'].strip().rstrip('/'):
             node.clear()
             node.append('사이트 열기')
+    tables = []
+    for index, table in enumerate(node for node in soup.find_all('table') if not node.find_parent('table')):
+        for child in list(table.find_all(True)):
+            if child.name not in TABLE_TAGS:
+                child.unwrap()
+            elif child.name == 'col':
+                width = str(child.get('width', '')).strip()
+                if not re.fullmatch(r'\d+(?:\.\d+)?(?:%|px)?', width):
+                    match = re.search(r'(?:^|;)\s*width\s*:\s*(\d+(?:\.\d+)?(?:%|px))\s*(?:;|$)', str(child.get('style', '')), re.I)
+                    width = match.group(1) if match else ''
+                elif width and width[-1].isdigit():
+                    width += 'px'
+                child.attrs = {'style': f'width:{width};'} if width else {}
+            elif child.name == 'table':
+                child.attrs = {'style': 'width:100%;border-collapse:collapse;table-layout:auto;'}
+            elif child.name in ('th', 'td'):
+                attrs = {name: value for name in ('colspan', 'rowspan')
+                         if (value := str(child.get(name, ''))).isdigit() and 1 <= int(value) <= 1000}
+                if child.name == 'th' and child.get('scope') in ('row', 'col', 'rowgroup', 'colgroup'):
+                    attrs['scope'] = child['scope']
+                attrs['style'] = 'padding:0.45em 0.65em;border:1px solid currentColor;vertical-align:top;overflow-wrap:anywhere;'
+                child.attrs = attrs
+            elif child.name == 'a' and child.has_attr('href'):
+                child.attrs = {'href': child['href']}
+            else:
+                child.attrs = {}
+        table.attrs = {'style': 'width:100%;border-collapse:collapse;table-layout:auto;'}
+        token = f'FTMDTABLE{digest(data)[:16]}{index}END'
+        tables.append((token, str(table)))
+        table.replace_with(token)
     text = markdownify(str(soup), heading_style='ATX', bs4_options='html.parser').strip()
+    for token, table in tables:
+        text = text.replace(token, table, 1)
     if not text:
         if warnings:
             text = '(정적 본문이 없습니다. 원본을 확인하세요.)'
