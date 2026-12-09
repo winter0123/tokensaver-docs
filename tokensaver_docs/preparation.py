@@ -171,7 +171,11 @@ def prepare_documents(source, output='converted', *, transcribe_images=_UNSET,
     transcribe_images = mode == 'analyze' if strict else transcribe_images
     source_path = Path(source).resolve()
     source_root = source_path if source_path.is_dir() else source_path.parent
-    if save_before_analysis and not load_state(source_root)['records']:
+    has_html = source_path.suffix.lower() in ('.html', '.htm') or (
+        source_path.is_dir() and any(path.suffix.lower() in ('.html', '.htm')
+                                     for path in discover(source_path, Path(output))))
+    state_root = source_root if has_html else Path(output)
+    if save_before_analysis and not load_state(state_root)['records']:
         # The user can open the local text and assets even if vision stops midway.
         convert(Path(source), Path(output), cache_dir=cache_root(), image_mode='preserve')
     records = convert(Path(source), Path(output), profiles=profiles, cache_dir=cache_root(), **options)
