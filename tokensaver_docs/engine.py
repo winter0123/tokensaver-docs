@@ -143,6 +143,7 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
         html_output = root if html_output_to_source else output
         html_cache = html_output / '.tokensaver-docs/html-cache'
         for path in discover(source, output):
+            path = path.resolve()
             if path.suffix.lower() in ('.html', '.htm'):
                 try:
                     results.append(convert_html(path, html_output, cache_dir=html_cache, source_root=root, profiles=profiles, transcribe_images=transcribe_images, refresh=refresh, failed_units=failed_units, refreshed_units=refreshed_units, image_mode=image_mode, image_model_key=image_model_key))
