@@ -138,7 +138,12 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                     record = copy.deepcopy(entry['record'])
                     body = entry['body']
                     if path.suffix.lower() in IMAGES and image_mode != 'placeholder':
-                        body = original_link
+                        lines = body.splitlines()
+                        for index, line in enumerate(lines):
+                            if (line.startswith('![') and '](' in line) or (line.startswith('`images/') and line.endswith('`')):
+                                lines[index] = original_link.strip()
+                                break
+                        body = '\n'.join(lines).strip() + '\n'
                     if previous and current.is_file() and previous.get('output_hash') == file_hash(current):
                         atomic_write(current, body)
                         published = current
