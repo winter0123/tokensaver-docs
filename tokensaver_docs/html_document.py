@@ -22,7 +22,6 @@ from .image_analysis import analyze_image
 LIMIT = 100 * 1024 * 1024
 HTML_VERSION = 5
 FORMATS = {'PNG': '.png', 'JPEG': '.jpg', 'WEBP': '.webp', 'GIF': '.gif', 'BMP': '.bmp', 'TIFF': '.tiff'}
-HTML_TABLE_CELL_PADDING = '8px 10px'  # vertical and horizontal cell padding
 
 
 def checked_folder(path, boundary):
@@ -167,8 +166,7 @@ def parse_html(data, blobs, *, preserve_images=True):
             cell_style = str(cell.get('style', '')).strip().rstrip(';')
             cell['style'] = '; '.join(part for part in (
                 cell_style,
-                f'border:1px solid #d1d5db; padding:{HTML_TABLE_CELL_PADDING}; '
-                'vertical-align:top; overflow-wrap:anywhere'
+                'border:1px solid #d1d5db; vertical-align:top; overflow-wrap:anywhere'
             ) if part)
             if cell.name == 'th':
                 cell['style'] += '; background:#f3f4f6'
