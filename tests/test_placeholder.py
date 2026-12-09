@@ -93,7 +93,7 @@ class PlaceholderTests(unittest.TestCase):
                     self.assertLess(text.index('[이미지]'), text.index('After image'))
                 if name.endswith('xlsx'):
                     self.assertIn('Spreadsheet text', text)
-                    self.assertIn('시트: Sheet / 이미지 B2', text)
+                    self.assertNotIn('시트: Sheet / 이미지 B2', text)
             call.assert_not_called()
 
     def test_context_retains_placeholder_mode_and_edited_output_protection(self):
@@ -129,7 +129,7 @@ class PlaceholderTests(unittest.TestCase):
         result = convert(source, self.root/'out', image_mode='placeholder')
         text = self.read(result)
         self.assertIn('Retained sheet text', text)
-        self.assertIn('원본에서 확인', text)
+        self.assertNotIn('원본에서 확인', text)
 
     def test_explicit_image_model_key_keeps_other_models_cache_separate(self):
         with patch('tokensaver_docs.providers.generate', return_value={'text': json.dumps({'image_text': 'Words', 'image_description': 'red'})}) as call:
