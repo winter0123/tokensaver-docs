@@ -20,7 +20,7 @@ from .shared_cache import shared_lock, UnitStore
 from .image_analysis import analyze_image
 
 LIMIT = 100 * 1024 * 1024
-HTML_VERSION = 3
+HTML_VERSION = 4
 FORMATS = {'PNG': '.png', 'JPEG': '.jpg', 'WEBP': '.webp', 'GIF': '.gif', 'BMP': '.bmp', 'TIFF': '.tiff'}
 
 
@@ -93,8 +93,7 @@ def parse_html(data, blobs, *, preserve_images=True):
         warnings.append('병합 셀의 정확한 배치는 원본에서 확인하세요.')
     base = soup.find('base')
     base_href = base.get('href', '') if base else ''
-    title = soup.title.get_text(' ', strip=True) if soup.title else ''
-    for node in soup.find_all(['script', 'style', 'template', 'head', 'colgroup']):
+    for node in soup.find_all(['script', 'style', 'template', 'head']):
         node.decompose()
     resources = []
     prefix = 'FTMDIMAGE' + digest(data)[:16]
@@ -119,14 +118,32 @@ def parse_html(data, blobs, *, preserve_images=True):
     for node in soup.find_all('a', href=True):
         if urlsplit(node['href'].strip()).scheme.lower() not in ('', 'http', 'https', 'mailto'):
             node.attrs.pop('href', None)
+    # Keep tables as HTML instead of flattening them to Markdown. This retains
+    # source colgroup widths and allows predictable cell padding in renderers.
+    table_fragments = []
+    for index, node in reversed(list(enumerate(soup.find_all('table')))):
+        token = f'{prefix}TABLE{index}END'
+        table_style = str(node.get('style', '')).strip().rstrip(';')
+        node['style'] = '; '.join(part for part in (
+            table_style, 'border-collapse:collapse; width:100%; table-layout:auto'
+        ) if part)
+        for cell in node.find_all(['th', 'td']):
+            cell_style = str(cell.get('style', '')).strip().rstrip(';')
+            cell['style'] = '; '.join(part for part in (
+                cell_style,
+                'border:1px solid #d1d5db; padding:8px 10px; '
+                'vertical-align:top; overflow-wrap:anywhere'
+            ) if part)
+            if cell.name == 'th':
+                cell['style'] += '; background:#f3f4f6'
+        table_fragments.append((index, token, str(node)))
+        node.replace_with(token)
+
     text = markdownify(str(soup), heading_style='ATX', bs4_options='html.parser').strip()
-    if title:
-        text = '# ' + title + '\n\n' + text
-    if not text:
-        if warnings:
-            text = '(정적 본문이 없습니다. 원본을 확인하세요.)'
-        else:
-            raise ValueError('추출할 HTML 본문이 없습니다.')
+    for _, token, markup in sorted(table_fragments):
+        text = text.replace(token, markup)
+    if not text and not warnings:
+        raise ValueError('추출할 HTML 본문이 없습니다.')
     return {'text': text, 'resources': resources, 'base': base_href, 'warnings': warnings}
 
 
@@ -210,7 +227,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                         warnings.append('이미지 내용은 정리하지 않고 [이미지]로 표시했습니다.')
                         continue
                     message = ''
-                    replacement = '[이미지 확인 필요]\n\n'
+                    replacement = ''
                     try:
                         if item.get('error'):
                             raise ValueError(item['error'])
@@ -234,7 +251,6 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                             replacement = f'[이미지] `{link}`\n\n'
                         elif not transcribe_images:
                             message = '이미지 내용 정리 안 함. 내용을 정리하려면 해당 옵션을 선택하세요.'
-                            replacement += '> ' + message
                             warnings.append(message)
                         else:
                             image_failed = False
@@ -242,8 +258,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                                 try:
                                     normalized = media.normalize_image(image, Path(tmp) / f'{number}-{frame}.png')
                                     record, _ = analyze_image(normalized, (profiles or {}).get('image'), store, on_call=count_call)
-                                    label = f'프레임 {frame}/{count}\n\n' if count > 1 else ''
-                                    replacement += label + record['text'] + '\n\n'
+                                    replacement += record['text'] + '\n\n'
                                 except (ValueError, OSError, RuntimeError, Image.DecompressionBombError, providers.ConversionError) as error:
                                     image_failed = failed = True
                                     if isinstance(error, providers.ProviderRequired):
@@ -251,8 +266,6 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                                     else:
                                         image_errors += 1
                                     message = str(error) if isinstance(error, (ValueError, providers.ConversionError)) else '이미지 처리 실패. 원본을 확인하세요.'
-                                    label = f'프레임 {frame}/{count}: ' if count > 1 else ''
-                                    replacement += '> ' + label + message + '\n\n'
                                     warnings.append(message)
                             if not image_failed:
                                 completed_images += 1
@@ -264,13 +277,14 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                         message = str(error) if isinstance(error, (ValueError, providers.ConversionError)) else '이미지 처리 실패. 원본을 확인하세요.'
                         if transcribe_images:
                             failed = True
-                        replacement += '> ' + message
                         warnings.append(message)
                     text = text.replace(item['token'], replacement, 1)
             if file_hash(source) != key:
                 raise ValueError('변환 중 HTML 원본이 변경됐습니다.')
             status = '부분완료' if failed else '확인필요' if warnings else '완료'
-            body = '## HTML 본문\n\n' + ''.join('> 확인 필요: ' + w + '\n\n' for w in parsed['warnings']) + text + '\n'
+            # Status and extraction warnings stay in conversion metadata, not in
+            # the document body that the user will copy or replace content with.
+            body = text.rstrip() + '\n'
             signature_data = {'body': body, 'image_mode': mode, 'image_model_key': image_model_key}
             signature = digest(json.dumps(signature_data, sort_keys=True).encode())
             state = load_state(output)
@@ -285,8 +299,7 @@ def convert_html(source, output, *, cache_dir, source_root, profiles=None, trans
                     previous.update(image_analysis=bool(transcribe_images), image_errors=image_errors, image_mode=mode, image_model_key=image_model_key)
                     save_state(output, state)
                 return {'file': str(source), 'output': str(current), 'status': status, 'cached': True, 'structure_cached': reused, 'ai_calls': calls, 'images': len(parsed['resources']), 'untranscribed_images': len(parsed['resources'])-completed_images, 'image_configuration_required': configuration_required, 'image_errors': image_errors, 'image_mode': mode}
-            header = f'# {source.name}\n\n원본: {source}\n\n상태: {status}\n\n'
-            published = publish_new(target, header + body)
+            published = publish_new(target, body)
             history = list(previous.get('output_history', []))
             if previous.get('current_output'):
                 history.append(previous['current_output'])
