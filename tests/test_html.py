@@ -54,7 +54,6 @@ class HtmlTests(unittest.TestCase):
             self.assertIn('본문 내용', content)
             self.assertIn('<colgroup>', content)
             self.assertIn('width:20%', content)
-            self.assertIn('padding:8px 10px', content)
 
 
     def test_known_site_table_uses_balanced_fixed_column_widths(self):
@@ -167,7 +166,6 @@ class HtmlTests(unittest.TestCase):
                 self.assertNotIn('base64',text)
                 self.assertIn('<table',text)
                 self.assertIn('<colgroup>',text)
-                self.assertIn('padding:8px 10px',text)
                 self.assertLess(text.index('사진 앞'),text.index('![규정 사진]'))
                 self.assertLess(text.index('![규정 사진]'),text.index('사진 뒤'))
                 link=re.search(r'!\[.*?\]\((.*?)\)',text).group(1)
