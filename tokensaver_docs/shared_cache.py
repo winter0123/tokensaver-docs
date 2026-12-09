@@ -132,7 +132,7 @@ def convert_shared(source, output, *, cache_dir, refresh, profiles, vision_pages
                     original_link = image_link(path, output, output / relative, path_only=image_mode == 'save-path') if path.suffix.lower() in IMAGES and image_mode != 'placeholder' else ''
                     if original_link and file_hash(path) != source_hash:
                         raise ValueError('변환 확인 중 원본이 변경됐습니다. 다시 확인하세요.')
-                    if previous.get('shared_key') == key and current.is_file() and previous.get('output_hash') == file_hash(current) and (not original_link or original_link in current.read_text(encoding='utf-8')):
+                    if previous.get('shared_key') == key and current.is_file() and previous.get('output_hash') == file_hash(current) and (not original_link or original_link.strip() in current.read_text(encoding='utf-8')):
                         results.append({'file': str(path), 'output': str(current), 'status': previous['status'], 'cached': True, 'ai_calls': 0, **{k: previous[k] for k in ('images', 'untranscribed_images', 'image_configuration_required', 'image_errors', 'image_mode') if k in previous}})
                         continue
                     record = copy.deepcopy(entry['record'])
