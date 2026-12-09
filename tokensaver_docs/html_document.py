@@ -20,7 +20,7 @@ from .shared_cache import shared_lock, UnitStore
 from .image_analysis import analyze_image
 
 LIMIT = 100 * 1024 * 1024
-HTML_VERSION = 6
+HTML_VERSION = 7
 FORMATS = {'PNG': '.png', 'JPEG': '.jpg', 'WEBP': '.webp', 'GIF': '.gif', 'BMP': '.bmp', 'TIFF': '.tiff'}
 TABLE_TAGS = {'table', 'caption', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'a',
               'p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'del', 'code', 'pre', 'span',
@@ -124,6 +124,13 @@ def parse_html(data, blobs, *, preserve_images=True):
         if re.fullmatch(r'\d+\.?', number) and following and following.name in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
             following.insert(0, number.rstrip('.') + '. ')
             node.decompose()
+    for heading in soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']):
+        number = heading.find_previous_sibling()
+        if number and number.name == 'span':
+            label = number.get_text(' ', strip=True)
+            if re.fullmatch(r'\d+\.?', label):
+                heading.insert(0, label.rstrip('.') + '. ')
+                number.decompose()
     resources = []
     prefix = 'FTMDIMAGE' + digest(data)[:16]
     for index, node in enumerate(soup.find_all('img')):
