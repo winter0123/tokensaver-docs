@@ -214,7 +214,7 @@ class ContentRegressionTests(unittest.TestCase):
         doc.add_paragraph('본문')
         doc.save(path)
         result = prepare_documents(path, transcribe_images=False)
-        self.assertEqual(Path(result['files'][0]['output']), self.root / 'same-folder.docx.md')
+        self.assertEqual(Path(result['files'][0]['output']).resolve(), (self.root / 'same-folder.docx.md').resolve())
         self.assertFalse((self.root / 'converted').exists())
         self.assertEqual((self.root / 'same-folder.docx.md').read_text(encoding='utf-8').strip(), '본문')
 
@@ -269,7 +269,7 @@ class ContentRegressionTests(unittest.TestCase):
         doc.save(path)
         result = prepare_documents(source_dir, transcribe_images=False)
         self.assertEqual(len(result['files']), 1)
-        self.assertEqual(Path(result['files'][0]['output']), nested / 'guide.docx.md')
+        self.assertEqual(Path(result['files'][0]['output']).resolve(), (nested / 'guide.docx.md').resolve())
         self.assertFalse((source_dir / 'converted').exists())
         self.assertEqual((nested / 'guide.docx.md').read_text(encoding='utf-8').strip(), 'Nested body')
 
