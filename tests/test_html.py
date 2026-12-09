@@ -156,6 +156,20 @@ class HtmlTests(unittest.TestCase):
         html.write_text('<h1>안내</h1><p>사진 앞</p><img alt="규정 사진" src="data:image/png;base64,'+encoded+'"><p>사진 뒤</p><table><colgroup><col style="width:20%"><col style="width:80%"></colgroup><tr><th>환불</th><th>7일</th></tr></table>',encoding='utf-8')
         return html,image
 
+    def test_folder_conversion_does_not_reprocess_generated_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root/'docs'
+            source.mkdir()
+            Image.new('RGB', (12, 13), 'blue').save(source/'source.png')
+            (source/'guide.html').write_text('<p>본문</p><img src="source.png">', encoding='utf-8')
+            first = convert(source, root/'out', cache_dir=root/'cache')
+            self.assertEqual(len(first), 2)
+            generated = list((source/'images').glob('*.png'))
+            self.assertEqual(len(generated), 1)
+            second = convert(source, root/'out', cache_dir=root/'cache')
+            self.assertEqual({Path(item['file']).name for item in second}, {'source.png', 'guide.html'})
+
     def test_html_tool_preserves_image_table_order_and_reuses(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);html,image=self.fixture(root)
@@ -164,6 +178,7 @@ class HtmlTests(unittest.TestCase):
                 self.assertEqual(first['status'],'확인필요',first)
                 text=Path(first['output']).read_text()
                 self.assertNotIn('base64',text)
+                self.assertEqual(Path(first['output']).parent.resolve(), html.parent.resolve())
                 self.assertIn('<table style="width:100%;border-collapse:collapse;table-layout:auto;">',text)
                 self.assertIn('padding:0.45em 0.65em',text)
                 self.assertIn('width:20%',text)
@@ -175,7 +190,8 @@ class HtmlTests(unittest.TestCase):
                 link=re.search(r'!\[.*?\]\((.*?)\)',text).group(1)
                 self.assertTrue(Path(link).name.startswith('guide-image-01-'))
                 self.assertTrue(Path(link).name.isascii())
-                self.assertEqual((Path(first['output']).parent/link).read_bytes(),image.read_bytes())
+                self.assertEqual(Path(link).parts[0], 'images')
+                self.assertEqual((html.parent/'images'/Path(link).name).read_bytes(),image.read_bytes())
                 again=convert(html,root/'out',cache_dir=root/'cache')[0]
                 self.assertTrue(again['cached'])
                 moved=html.with_suffix('.htm');moved.write_bytes(html.read_bytes())
@@ -202,7 +218,7 @@ class HtmlTests(unittest.TestCase):
             html.write_text('<p>본문</p><img src="https://invalid.example/a.png"><img src="../secret.png">')
             result=convert(html,root/'out',cache_dir=root/'cache')[0]
             self.assertEqual(result['status'],'확인필요',result)
-            self.assertFalse(list((root/'out').glob('assets/*')))
+            self.assertFalse(list((root/'docs'/'images').glob('*')))
             analyzed=convert(html,root/'analyzed',cache_dir=root/'cache',transcribe_images=True)[0]
             self.assertEqual(analyzed['status'],'부분완료')
             self.assertFalse(analyzed['image_configuration_required'])
@@ -278,12 +294,12 @@ class HtmlTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);html,_=self.fixture(root)
             convert(html,root/'out',cache_dir=root/'cache',transcribe_images=False)
-            state=load_state(root/'out')
+            state=load_state(html.parent)
             state['records'][html.name+'.md'].pop('image_analysis')
-            save_state(root/'out',state)
+            save_state(html.parent,state)
             result=convert(html,root/'out',cache_dir=root/'cache',transcribe_images=False)[0]
             self.assertTrue(result['cached'])
-            self.assertIs(load_state(root/'out')['records'][html.name+'.md']['image_analysis'],False)
+            self.assertIs(load_state(html.parent)['records'][html.name+'.md']['image_analysis'],False)
 
     def test_duplicate_failure_does_not_retry_without_a_new_run(self):
         from tokensaver_docs.providers import ConversionError

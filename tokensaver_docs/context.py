@@ -60,6 +60,7 @@ def document_records(source, output, use_configured_providers):
             # Recheck each source in its last selected image mode, including linked HTML images.
             root = source.resolve() if source.is_dir() else source.resolve().parent
             state = load_state(output)
+            source_state = load_state(root)
             profiles = load_profiles() if use_configured_providers else {}
             if use_configured_providers:
                 from .model_setup import load_model_selection
@@ -69,10 +70,17 @@ def document_records(source, output, use_configured_providers):
             records = []
             for path in discover(source, output):
                 path = path.resolve()
-                previous = state['records'].get(str(path.relative_to(root)) + '.md', {})
+                html_source = path.suffix.lower() in ('.html', '.htm')
+                key = str(path.relative_to(root)) + '.md'
+                record_root = root if html_source else output.resolve()
+                previous = source_state['records'].get(key, {}) if html_source else state['records'].get(key, {})
+                if html_source and not previous:
+                    previous = state['records'].get(key, {})
+                    if previous:
+                        record_root = output.resolve()
                 if previous.get('source') == str(path) and previous.get('current_output'):
-                    current = output.resolve() / previous['current_output']
-                    if current.is_symlink() or not current.resolve().is_relative_to(output.resolve()):
+                    current = record_root / previous['current_output']
+                    if current.is_symlink() or not current.resolve().is_relative_to(record_root.resolve()):
                         records.append({'file': str(path), 'status': '충돌', 'detail': '기존 결과 경로를 확인하세요.'})
                         continue
                     if current.is_file() and (not previous.get('output_hash') or file_hash(current) != previous['output_hash']):
@@ -82,10 +90,10 @@ def document_records(source, output, use_configured_providers):
                     model_key = previous.get('image_model_key')
                     if use_configured_providers and previous['image_mode'] == 'analyze' and profiles.get('image'):
                         model_key = digest(json.dumps(profiles['image'], sort_keys=True).encode())
-                    records.extend(convert(path, output, profiles=profiles, cache_dir=cache_root(), image_mode=previous['image_mode'], image_model_key=model_key, source_root=root))
+                    records.extend(convert(path, output, profiles=profiles, cache_dir=cache_root(), image_mode=previous['image_mode'], image_model_key=model_key, source_root=root, html_output_to_source=record_root == root if html_source else True))
                 else:
                     mode = use_configured_providers or (previous.get('image_analysis') is True and previous.get('source') == str(path))
-                    records.extend(convert(path, output, profiles=profiles, cache_dir=cache_root(), transcribe_images=mode, source_root=root))
+                    records.extend(convert(path, output, profiles=profiles, cache_dir=cache_root(), transcribe_images=mode, source_root=root, html_output_to_source=record_root == root if html_source else True))
         else:
             records = convert(source, output, profiles=load_profiles() if use_configured_providers else {}, cache_dir=cache_root(), transcribe_images=use_configured_providers)
         if source.is_dir():

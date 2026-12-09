@@ -69,10 +69,12 @@ def preference_profile(settings):
     return stored
 
 
-def prepare_documents(source, output='converted', *, transcribe_images=_UNSET,
+def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
                       image_mode=None, model_provider=None, model=None,
                       allow_unverified_model=False, onboarding=False, project=None):
     """Create one user-facing conversion; project is retained for compatibility, archiving is explicit."""
+    output_explicit = output is not None
+    output = 'converted' if output is None else output
     strict = onboarding or image_mode is not None or model_provider is not None or model is not None
     if transcribe_images is _UNSET:
         transcribe_images = None if strict else False
@@ -169,10 +171,17 @@ def prepare_documents(source, output='converted', *, transcribe_images=_UNSET,
         profiles = {'image': configured['image']} if configured.get('image') else {}
         options = {'transcribe_images': transcribe_images}
     transcribe_images = mode == 'analyze' if strict else transcribe_images
-    if save_before_analysis and not load_state(Path(output))['records']:
+    source_path = Path(source).resolve()
+    source_root = source_path if source_path.is_dir() else source_path.parent
+    has_html = source_path.suffix.lower() in ('.html', '.htm') or (
+        source_path.is_dir() and any(path.suffix.lower() in ('.html', '.htm')
+                                     for path in discover(source_path, Path(output))))
+    html_output_to_source = has_html and not output_explicit
+    state_root = source_root if html_output_to_source else Path(output)
+    if save_before_analysis and not load_state(state_root)['records']:
         # The user can open the local text and assets even if vision stops midway.
-        convert(Path(source), Path(output), cache_dir=cache_root(), image_mode='preserve')
-    records = convert(Path(source), Path(output), profiles=profiles, cache_dir=cache_root(), **options)
+        convert(Path(source), Path(output), cache_dir=cache_root(), image_mode='preserve', html_output_to_source=html_output_to_source)
+    records = convert(Path(source), Path(output), profiles=profiles, cache_dir=cache_root(), html_output_to_source=html_output_to_source, **options)
     status = 'no_files' if not records else 'partial' if any(r['status'] not in ('완료', '확인필요') for r in records) else 'needs_review' if any(r['status']=='확인필요' for r in records) else 'ready'
     missing_model = bool(transcribe_images and any(r.get('image_configuration_required', False) for r in records))
     has_errors = any(r.get('image_errors', False) or r['status'] in ('실패', '충돌') for r in records)

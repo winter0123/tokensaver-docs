@@ -22,7 +22,7 @@ The first invocation downloads the pinned `v0.5.9` native archive from the offic
 
 ## Conversion
 
-Run `prepare INPUT --project PROJECT` with the current project directory for a local file or folder conversion. Pass `--output DIR` only for a requested directory. Use saved preferences automatically and report the returned paths and any pending image descriptions. On a fresh install, call preparation directly without a model or image-mode question. Use `preferences` to change defaults only on request. External image analysis requires authorization for the selected destination.
+Run `prepare INPUT --project PROJECT` with the current project directory for a local file or folder conversion. HTML/HTM Markdown is saved beside each source file by default, with extracted images in a sibling `images/` folder. An explicitly supplied `--output DIR` is respected for any format. Use saved preferences automatically and report the returned paths and any pending image descriptions. On a fresh install, call preparation directly without a model or image-mode question. Use `preferences` to change defaults only on request. External image analysis requires authorization for the selected destination.
 
 ## Research saved to files
 

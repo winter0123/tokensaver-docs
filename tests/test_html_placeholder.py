@@ -63,7 +63,7 @@ class HtmlPlaceholderTests(unittest.TestCase):
             self.assertNotIn('![', text)
             self.assertEqual(text.count('[이미지]'), 1)
             self.assertNotEqual(placeholder['output'], preserved['output'])
-            self.assertTrue(list((root/'out/assets').glob('*.png')))
+            self.assertTrue(list((root/'out/images').glob('*.png')))
 
     def test_explicit_model_key_is_forwarded_and_separates_output_identity(self):
         with tempfile.TemporaryDirectory() as temp:
