@@ -45,7 +45,7 @@ class KnowledgeTests(unittest.TestCase):
         self.inbox = self.root / INBOX
         self.store = self.root / STORE
 
-    def test_first_question_hook_archives_and_supplies_evidence(self):
+    def test_first_question_hook_supplies_evidence_without_archiving(self):
         doc = self.root / 'policy.md'
         doc.write_text('# Refund policy\nRefund deadline: seven days.')
         event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
@@ -57,9 +57,9 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('[L2] Refund deadline: seven days.', evidence)
         self.assertIn('exact absolute 1-based Markdown line number', evidence)
         self.assertIn('Do not use shell, filesystem, CLI, or other tools', evidence)
-        self.assertEqual(len(list(versions(self.root / STORE))), 1)
+        self.assertFalse(self.store.exists())
 
-    def test_codex_blocks_reopening_archived_source_only_for_current_read_turn(self):
+    def test_codex_blocks_reopening_direct_source_only_for_current_read_turn(self):
         doc = self.root / 'policy.md'
         doc.write_text('# Refund policy\nRefund deadline: seven days.')
         event = {
@@ -244,12 +244,12 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('international orders are zero-rated', evidence)
         self.assertIn('[L3] Exception: international orders are zero-rated.', evidence)
         self.assertIn('calculate each source total independently', evidence)
-        self.assertEqual(len(list(versions(self.store))), 2)
+        self.assertEqual(len(list(versions(self.store))), 0)
 
         follow_up = hook({**event, 'prompt': '그럼 부가세 예외는?'})
         follow_up_evidence = follow_up['hookSpecificOutput']['additionalContext']
         self.assertIn('international orders are zero-rated', follow_up_evidence)
-        self.assertEqual(len(list(versions(self.store))), 2)
+        self.assertEqual(len(list(versions(self.store))), 0)
 
     def test_codex_prompt_compares_pdf_and_markdown_sources(self):
         docs = self.root / 'docs'
@@ -292,11 +292,13 @@ class KnowledgeTests(unittest.TestCase):
             'prompt': 'docs/refund-policy.docx와 docs/vat-policy.md의 예외를 비교해줘?',
         })
         evidence = reply['hookSpecificOutput']['additionalContext']
-        self.assertIn('refund-policy.docx.md', evidence)
-        self.assertIn('vat-policy.md', evidence)
+        self.assertIn('docs/refund-policy.docx', evidence)
+        self.assertIn('docs/vat-policy.md', evidence)
+        self.assertNotIn('refund-policy.docx.md', evidence)
         self.assertIn('custom orders are excluded', evidence)
         self.assertIn('international orders are zero-rated', evidence)
-        self.assertEqual(len(list(versions(self.store))), 2)
+        self.assertEqual(len(list(versions(self.store))), 0)
+        self.assertFalse((self.root / 'converted').exists())
 
     def test_codex_multi_document_prompt_does_not_send_partial_comparison(self):
         docs = self.root / 'docs'
@@ -315,15 +317,16 @@ class KnowledgeTests(unittest.TestCase):
             'prompt': 'docs/refund-policy.md와 docs/shipping-policy.md의 환불 기한은?',
         })
         self.assertEqual(reply, {})
-        self.assertEqual(len(list(versions(self.store))), 2)
+        self.assertEqual(len(list(versions(self.store))), 0)
 
-    def test_codex_direct_prompt_archives_plain_text_files(self):
+    def test_codex_direct_prompt_reads_plain_text_without_archiving(self):
         source = self.root / 'policy.txt'
         source.write_text('Refund deadline: seven days. Exception: custom orders excluded.', encoding='utf-8')
         event = {'cwd': str(self.root), 'hook_event_name': 'UserPromptSubmit'}
         reply = hook({**event, 'prompt': 'policy.txt에서 환불 기한과 예외는 뭐야?'})
         self.assertIn('seven days', reply['hookSpecificOutput']['additionalContext'])
         self.assertIn('custom orders excluded', reply['hookSpecificOutput']['additionalContext'])
+        self.assertFalse(self.store.exists())
 
     def test_pdf_and_markdown_archive_both_sources_together(self):
         pdf = self.write_text_pdf(
@@ -345,7 +348,7 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('ten percent', evidence)
         self.assertIn('international orders zero-rated', evidence)
 
-    def test_same_chat_follow_up_reuses_archived_document_without_recapturing(self):
+    def test_same_chat_follow_up_reads_original_without_archiving(self):
         policy = self.root / 'policy.md'
         policy.write_text(
             '# Refunds\nRefund deadline is seven days.\n'
@@ -359,7 +362,7 @@ class KnowledgeTests(unittest.TestCase):
         first = hook({**event, 'prompt': 'policy.md에서 환불 기한은 언제야?'})
         self.assertIn('seven days', first['hookSpecificOutput']['additionalContext'])
         before = list(versions(self.store))
-        self.assertEqual(len(before), 1)
+        self.assertEqual(len(before), 0)
 
         follow_up = hook({**event, 'prompt': '그럼 부가세/예외는?'})
         follow_up_context = follow_up['hookSpecificOutput']['additionalContext']
@@ -367,7 +370,7 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('Do not use shell, filesystem, CLI, or other tools', follow_up_context)
         self.assertIn('international orders', follow_up_context)
         self.assertIn('[L4] VAT is not charged on international orders.', follow_up_context)
-        self.assertEqual([item['id'] for item in versions(self.store)], [item['id'] for item in before])
+        self.assertEqual(list(versions(self.store)), before)
 
         # An unrelated prompt and a different Codex session must not inherit the document.
         self.assertEqual(hook({**event, 'prompt': '오늘 날씨는 어때?'}), {})
@@ -376,7 +379,7 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual(len(saved_states), 1)
         self.assertNotIn('codex-session-private-id', saved_states[0].read_text(encoding='utf-8'))
 
-    def test_same_session_follow_up_uses_archive_after_original_is_moved(self):
+    def test_same_session_follow_up_needs_original_when_it_was_not_archived(self):
         source = self.root / 'policy.md'
         source.write_text(
             '# Refunds\nRefund deadline is seven days.\n'
@@ -393,13 +396,10 @@ class KnowledgeTests(unittest.TestCase):
         source.rename(moved)
 
         follow_up = hook({**event, 'prompt': '그럼 부가세 예외는?'})
-        evidence = follow_up['hookSpecificOutput']['additionalContext']
-        self.assertIn('international orders', evidence)
-        self.assertIn('policy.md', evidence)
-        self.assertNotIn('renamed-policy.md', evidence)
+        self.assertEqual(follow_up, {})
         self.assertFalse(source.exists())
         self.assertTrue(moved.is_file())
-        self.assertEqual(len(list(versions(self.store))), 1)
+        self.assertEqual(len(list(versions(self.store))), 0)
 
     def test_session_follow_up_expires_and_rejects_unsafe_source_paths(self):
         source = self.root / 'policy.md'
