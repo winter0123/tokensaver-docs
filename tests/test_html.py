@@ -23,10 +23,39 @@ class HtmlTests(unittest.TestCase):
                     source.write_text(style, encoding='utf-8')
                     result = convert(source, root/'out', cache_dir=root/'cache')[0]
                     self.assertEqual(result['status'], '확인필요')
-                    self.assertIn('배경 이미지', Path(result['output']).read_text())
+                    self.assertNotIn('배경 이미지', Path(result['output']).read_text())
                     again = convert(source, root/'out', cache_dir=root/'cache')[0]
                     self.assertEqual(again['status'], '확인필요')
-                    self.assertIn('배경 이미지', Path(again['output']).read_text())
+                    self.assertNotIn('배경 이미지', Path(again['output']).read_text())
+
+    def test_output_contains_only_body_and_preserves_table_layout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root/'document.html'
+            source.write_text(
+                '<html><head><title>메타 제목</title>'
+                '<style>.notice { background-image: url(hidden.png) }</style>'
+                '</head><body><h1>본문 제목</h1><p>본문 내용</p>'
+                '<table><colgroup><col style="width:20%"><col style="width:80%">'
+                '</colgroup><tr><th>항목</th><th>설명</th></tr>'
+                '<tr><td>이름</td><td>값</td></tr></table></body></html>',
+                encoding='utf-8',
+            )
+            result = convert(source, root/'out', cache_dir=root/'cache')[0]
+            content = Path(result['output']).read_text(encoding='utf-8')
+
+            self.assertEqual(result['status'], '확인필요')
+            for generated_text in (
+                source.name, str(source), '상태:', 'HTML 본문',
+                '확인 필요:', '배경 이미지', '메타 제목',
+            ):
+                self.assertNotIn(generated_text, content)
+            self.assertEqual(content.count('본문 제목'), 1)
+            self.assertIn('본문 내용', content)
+            self.assertIn('<colgroup>', content)
+            self.assertIn('width:20%', content)
+            self.assertIn('padding:8px 10px', content)
+
 
     def test_old_html_cache_is_reparsed_for_background_warnings(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -38,7 +67,7 @@ class HtmlTests(unittest.TestCase):
                 old = convert(source, root/'out', cache_dir=root/'cache')[0]
             updated = convert(source, root/'out', cache_dir=root/'cache')[0]
             self.assertEqual(updated['status'], '확인필요')
-            self.assertIn('배경 이미지', Path(updated['output']).read_text())
+            self.assertNotIn('배경 이미지', Path(updated['output']).read_text())
             self.assertTrue(Path(old['output']).exists())
 
     def test_corrupt_embedded_png_does_not_prevent_text_conversion(self):
@@ -56,7 +85,7 @@ class HtmlTests(unittest.TestCase):
             self.assertEqual(result['status'], '확인필요')
             text = Path(result['output']).read_text()
             self.assertIn('환불 조건', text)
-            self.assertIn('이미지 확인 필요', text)
+            self.assertNotIn('이미지 확인 필요', text)
 
     def test_large_local_image_does_not_interrupt_folder_conversion(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -71,7 +100,7 @@ class HtmlTests(unittest.TestCase):
             by_name = {Path(result['file']).name: result for result in results}
             first = by_name['first.html']
             self.assertEqual(first['status'], '확인필요')
-            self.assertIn('이미지 확인 필요', Path(first['output']).read_text())
+            self.assertNotIn('이미지 확인 필요', Path(first['output']).read_text())
             self.assertEqual(by_name['second.html']['status'], '완료')
 
     def test_one_call_preparation_never_returns_document_text_or_base64(self):
@@ -113,7 +142,9 @@ class HtmlTests(unittest.TestCase):
                 self.assertEqual(first['status'],'확인필요',first)
                 text=Path(first['output']).read_text()
                 self.assertNotIn('base64',text)
-                self.assertIn('| ---',text)
+                self.assertIn('<table',text)
+                self.assertIn('<colgroup>',text)
+                self.assertIn('padding:8px 10px',text)
                 self.assertLess(text.index('사진 앞'),text.index('![규정 사진]'))
                 self.assertLess(text.index('![규정 사진]'),text.index('사진 뒤'))
                 link=re.search(r'!\[.*?\]\((.*?)\)',text).group(1)
@@ -188,7 +219,7 @@ class HtmlTests(unittest.TestCase):
                 self.assertEqual(first['ai_calls'],2)
                 text=Path(first['output']).read_text()
                 self.assertEqual(text.count('색이 있는 사각형'),2)
-                self.assertIn('일시 오류',text)
+                self.assertNotIn('일시 오류',text)
                 self.assertEqual(calls.call_count,2)
                 second=convert(html,root/'out',profiles=profiles,cache_dir=root/'cache',transcribe_images=True)[0]
                 self.assertEqual(second['status'],'완료')
@@ -205,7 +236,7 @@ class HtmlTests(unittest.TestCase):
             self.assertEqual(result['ai_calls'],0)
             self.assertTrue(result['image_configuration_required'])
             self.assertEqual(result['image_errors'],0)
-            self.assertIn('이미지 모델을 선택', Path(result['output']).read_text())
+            self.assertNotIn('이미지 모델을 선택', Path(result['output']).read_text())
             self.assertIn('사진 뒤', Path(result['output']).read_text())
 
     def test_mixed_missing_provider_and_image_error_reports_both(self):
@@ -240,7 +271,7 @@ class HtmlTests(unittest.TestCase):
                 self.assertEqual(result['status'],'부분완료')
                 self.assertEqual(calls.call_count,1)
                 self.assertEqual(result['ai_calls'],1)
-                self.assertEqual(Path(result['output']).read_text().count('일시 오류'),2)
+                self.assertNotIn('일시 오류',Path(result['output']).read_text())
 
     def test_duplicate_failure_across_documents_retries_only_on_next_run(self):
         from tokensaver_docs.providers import ConversionError
@@ -273,9 +304,9 @@ class HtmlTests(unittest.TestCase):
                 first=convert(html,root/'out',profiles=profiles,cache_dir=root/'cache',transcribe_images=True)[0]
                 text=Path(first['output']).read_text()
                 self.assertEqual(first['status'],'부분완료')
-                self.assertIn('프레임 1/2',text)
+                self.assertNotIn('프레임 1/2',text)
                 self.assertIn('색이 있는 사각형',text)
-                self.assertIn('프레임 2/2: 일시 오류',text)
+                self.assertNotIn('일시 오류',text)
                 second=convert(html,root/'out',profiles=profiles,cache_dir=root/'cache',transcribe_images=True)[0]
                 self.assertEqual(second['status'],'완료')
                 self.assertEqual(calls.call_count,3)
