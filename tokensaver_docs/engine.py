@@ -16,7 +16,7 @@ IMAGES = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff', '.gif'}
 AUDIO = {'.wav', '.mp3', '.m4a', '.ogg', '.flac', '.aac', '.mp4'}
 DOCUMENTS = {'.pdf', '.docx', '.xlsx', '.html', '.htm'}
 SUPPORTED = IMAGES | AUDIO | DOCUMENTS
-EXCLUDED = {'.git', '.venv', '.worker-context', '__pycache__', '.tokensaver-docs', 'node_modules'}
+EXCLUDED = {'.git', '.venv', '.worker-context', '__pycache__', '.tokensaver-docs', 'node_modules', 'converted'}
 
 
 def discover(source: Path, output: Path, *, include_markdown: bool = False) -> list[Path]:
