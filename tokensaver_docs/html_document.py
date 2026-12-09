@@ -20,7 +20,7 @@ from .shared_cache import shared_lock, UnitStore
 from .image_analysis import analyze_image
 
 LIMIT = 100 * 1024 * 1024
-HTML_VERSION = 4
+HTML_VERSION = 5
 FORMATS = {'PNG': '.png', 'JPEG': '.jpg', 'WEBP': '.webp', 'GIF': '.gif', 'BMP': '.bmp', 'TIFF': '.tiff'}
 HTML_TABLE_CELL_PADDING = '8px 10px'  # vertical and horizontal cell padding
 
@@ -124,10 +124,42 @@ def parse_html(data, blobs, *, preserve_images=True):
     table_fragments = []
     for index, node in reversed(list(enumerate(soup.find_all('table')))):
         token = f'{prefix}TABLE{index}END'
+        rows = node.find_all('tr')
+        header = next((row for row in rows if row.find('th')), rows[0] if rows else None)
+        labels = [
+            re.sub(r'[\\s_\\-]', '', cell.get_text(' ', strip=True)).lower()
+            for cell in (header.find_all(['th', 'td'], recursive=False) if header else [])
+        ]
+        semantic_five_column_table = (
+            len(labels) == 5
+            and '사이트' in labels[0]
+            and ('주소' in labels[1] or 'address' in labels[1] or 'url' in labels[1])
+            and ('용도' in labels[2] or 'purpose' in labels[2])
+            and ('참고' in labels[3] or 'reference' in labels[3])
+            and ('비고' in labels[4] or 'remark' in labels[4] or 'note' in labels[4])
+        )
         table_style = str(node.get('style', '')).strip().rstrip(';')
+        layout = 'fixed' if semantic_five_column_table else 'auto'
         node['style'] = '; '.join(part for part in (
-            table_style, 'border-collapse:collapse; width:100%; table-layout:auto'
+            table_style, f'border-collapse:collapse; width:100%; table-layout:{layout}'
         ) if part)
+        if semantic_five_column_table:
+            # Match the balanced layout in the source document: keep the name
+            # column compact while giving purpose and reference columns room.
+            widths = ('12%', '23%', '25%', '25%', '15%')
+            colgroup = node.find('colgroup', recursive=False)
+            if colgroup is None:
+                colgroup = soup.new_tag('colgroup')
+                node.insert(0, colgroup)
+            cols = colgroup.find_all('col', recursive=False)
+            if len(cols) != len(widths):
+                colgroup.clear()
+                cols = [soup.new_tag('col') for _ in widths]
+                for col in cols:
+                    colgroup.append(col)
+            for col, width in zip(cols, widths):
+                style = re.sub(r'(?:^|;)\\s*width\\s*:[^;]+', '', str(col.get('style', '')), flags=re.I).strip(' ;')
+                col['style'] = (style + '; ' if style else '') + f'width:{width}'
         for cell in node.find_all(['th', 'td']):
             cell_style = str(cell.get('style', '')).strip().rstrip(';')
             cell['style'] = '; '.join(part for part in (
