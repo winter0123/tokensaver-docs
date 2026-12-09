@@ -5,7 +5,6 @@
 import json
 import os
 import tempfile
-import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -166,9 +165,10 @@ def format_version(path: Path) -> int:
 
 
 def image_link(source: Path, output: Path, target: Path, *, path_only=False) -> str:
-    from .html_document import checked_folder, store_image
+    from .html_document import checked_folder, store_image, register_generated_image
     assets = checked_folder(output / 'images', output)
     saved = store_image(assets, source.read_bytes())
+    register_generated_image(assets, saved)
     relative = Path(os.path.relpath(saved, target.parent)).as_posix()
     if path_only:
         return f'`{relative}`\n\n'
@@ -366,8 +366,6 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                         part = (unit_link + text.strip() + '\n') if text.strip() else unit_link
                         if part.strip():
                             parts.append(part)
-                if not parts:
-                    raise ValueError('추출할 내용이 없습니다. 원본을 확인하세요.')
                 if path.suffix.lower() in AUDIO:
                     warnings.append('오디오 구간은 1초 겹칩니다. 경계의 반복 전사는 자동 삭제하지 않습니다. 표기 시간은 구간 기준입니다.')
                 status = '부분완료' if failures and record['units'] else ('차단' if failures and all(f == '차단' for f in failures) else '실패' if failures else '확인필요' if warnings else '완료')
