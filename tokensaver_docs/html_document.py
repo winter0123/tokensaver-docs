@@ -168,8 +168,6 @@ def parse_html(data, blobs, *, preserve_images=True):
                 cell_style,
                 'border:1px solid #d1d5db; vertical-align:top; overflow-wrap:anywhere'
             ) if part)
-            if cell.name == 'th':
-                cell['style'] += '; background:#f3f4f6'
         table_fragments.append((index, token, str(node)))
         node.replace_with(token)
 
