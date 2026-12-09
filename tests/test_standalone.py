@@ -23,7 +23,9 @@ class StandaloneTests(unittest.TestCase):
             self.assertEqual(result.returncode,2,result.stdout+result.stderr)
             self.assertIn('차단',result.stdout)
             self.assertNotIn('실패',result.stdout)
-            self.assertIn('이미지 모델을 선택하세요', (root/'out/scan.pdf.md').read_text(encoding='utf-8'))
+            markdown = (root/'out/scan.pdf.md').read_text(encoding='utf-8')
+            self.assertNotIn('이미지 모델을 선택하세요', markdown)
+            self.assertIn('](images/', markdown)
 
     def test_local_document_formats(self):
         executable = Path(os.environ['TOKENSAVER_DOCS_STANDALONE']).resolve()
