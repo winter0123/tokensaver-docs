@@ -31,6 +31,14 @@ class ModelPreparationTests(unittest.TestCase):
         self.assertTrue(Path(result['files'][0]['output']).is_file())
         generate.assert_not_called()
 
+    def test_default_html_output_is_beside_source(self):
+        result = prepare_documents(self.source)
+        markdown = Path(result['files'][0]['output'])
+        self.assertEqual(markdown.parent, self.source.parent)
+        image, = (self.source.parent / 'images').glob('*.png')
+        self.assertTrue(image.is_file())
+        self.assertIn(f'images/{image.name}', markdown.read_text())
+
     def test_first_use_converts_text_without_model_setup(self):
         source = self.root / 'policy.html'
         source.write_text('<p>Returns within seven days.</p>', encoding='utf-8')
