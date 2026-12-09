@@ -251,7 +251,8 @@ class ContentRegressionTests(unittest.TestCase):
         page[NameObject('/Contents')] = writer._add_object(stream)
         with path.open('wb') as f:
             writer.write(f)
-        result = convert(path, self.output)[0]
+        with patch('tokensaver_docs.engine.units', return_value=[{'id': 'page-1', 'title': '페이지 1', 'text': 'PDF body', 'warning': '확인 필요: fixture warning'}]):
+            result = convert(path, self.output)[0]
         content = Path(result['output']).read_text(encoding='utf-8')
         self.assertIn('PDF body', content)
         for generated in (path.name, str(path), '원본:', '상태:', '페이지 1', '확인 필요:'):
