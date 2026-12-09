@@ -202,7 +202,12 @@ def word_blocks(container, prefix, folder, seen_assets):
             elif element.tag == qn('w:pict'):
                 yield text_unit(f'{key}-legacy', '확인 사항', '구형 그림 또는 도형', '원본에서 해당 위치를 확인하세요.')
         if ''.join(text).strip():
-            yield text_unit(f'{key}-text-end', f'{prefix} 문단 {index}', ''.join(text))
+            content = ''.join(text).strip()
+            style_id = getattr(getattr(block, 'style', None), 'style_id', '')
+            heading = re.fullmatch(r'Heading([1-6])', style_id or '')
+            if heading:
+                content = '#' * int(heading.group(1)) + ' ' + content
+            yield text_unit(f'{key}-text-end', f'{prefix} 문단 {index}', content)
         if any(e.tag == qn('w:drawing') for e in block._element.iter()) and not any(e.tag == qn('a:blip') for e in block._element.iter()):
             yield text_unit(f'{key}-drawing', '확인 사항', '해석할 수 없는 그림 또는 도형', '원본에서 해당 위치를 확인하세요.')
         if any(e.tag in (qn('w:txbxContent'), qn('w:ins'), qn('w:del')) for e in block._element.iter()):
