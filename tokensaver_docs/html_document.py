@@ -127,7 +127,7 @@ def parse_html(data, blobs, *, preserve_images=True):
         rows = node.find_all('tr')
         header = next((row for row in rows if row.find('th')), rows[0] if rows else None)
         labels = [
-            re.sub(r'[\\s_\\-]', '', cell.get_text(' ', strip=True)).lower()
+            cell.get_text(' ', strip=True).replace(' ', '').replace('_', '').replace('-', '').lower()
             for cell in (header.find_all(['th', 'td'], recursive=False) if header else [])
         ]
         semantic_five_column_table = (
@@ -158,7 +158,10 @@ def parse_html(data, blobs, *, preserve_images=True):
                 for col in cols:
                     colgroup.append(col)
             for col, width in zip(cols, widths):
-                style = re.sub(r'(?:^|;)\\s*width\\s*:[^;]+', '', str(col.get('style', '')), flags=re.I).strip(' ;')
+                style = '; '.join(
+                    part.strip() for part in str(col.get('style', '')).split(';')
+                    if part.strip() and not part.strip().lower().startswith('width:')
+                )
                 col['style'] = (style + '; ' if style else '') + f'width:{width}'
         for cell in node.find_all(['th', 'td']):
             cell_style = str(cell.get('style', '')).strip().rstrip(';')
