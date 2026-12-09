@@ -115,7 +115,8 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
             vision_pages: set[int] | None = None, chunk_seconds: int = 60,
             cache_dir: Path | None = None, refresh: bool = False,
             transcribe_images: bool | None = None, source_root: Path | None = None,
-            image_mode: str | None = None, image_model_key: str | None = None) -> list[dict]:
+            image_mode: str | None = None, image_model_key: str | None = None,
+            html_output_to_source: bool = True) -> list[dict]:
     image_mode = resolve_image_mode(image_mode, transcribe_images)
     if image_mode == 'analyze' and image_model_key is None and (profile := (profiles or {}).get('image')):
         image_model_key = digest(json.dumps(profile, sort_keys=True).encode())
@@ -124,7 +125,7 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
     if cache_dir is not None:
         from .shared_cache import convert_shared
         return convert_shared(source, output, cache_dir=cache_dir, refresh=refresh,
-                              profiles=profiles, vision_pages=vision_pages, chunk_seconds=chunk_seconds, transcribe_images=transcribe_images, source_root=source_root, image_mode=image_mode, image_model_key=image_model_key)
+                              profiles=profiles, vision_pages=vision_pages, chunk_seconds=chunk_seconds, transcribe_images=transcribe_images, source_root=source_root, image_mode=image_mode, image_model_key=image_model_key, html_output_to_source=html_output_to_source)
     source, output = Path(source), Path(output)
     if any(p.suffix.lower() in ('.html', '.htm') for p in discover(source, output)):
         from .html_document import convert_html, checked_folder
@@ -138,10 +139,12 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
                 raise ValueError('입력·출력 경로를 확인하세요.')
             cache = checked_folder(output / '.tokensaver-docs/html-cache', output)
             image_store = UnitStore(cache, refresh=refresh, failures=failed_units, successes=refreshed_units, image_model_key=image_model_key)
+        html_output = root if html_output_to_source else output
+        html_cache = html_output / '.tokensaver-docs/html-cache'
         for path in discover(source, output):
             if path.suffix.lower() in ('.html', '.htm'):
                 try:
-                    results.append(convert_html(path, root, cache_dir=root/'.tokensaver-docs/html-cache', source_root=root, profiles=profiles, transcribe_images=transcribe_images, refresh=refresh, failed_units=failed_units, refreshed_units=refreshed_units, image_mode=image_mode, image_model_key=image_model_key))
+                    results.append(convert_html(path, html_output, cache_dir=html_cache, source_root=root, profiles=profiles, transcribe_images=transcribe_images, refresh=refresh, failed_units=failed_units, refreshed_units=refreshed_units, image_mode=image_mode, image_model_key=image_model_key))
                 except (ValueError, OSError) as error:
                     results.append({'file': str(path), 'status': '실패', 'detail': str(error)})
             else:
