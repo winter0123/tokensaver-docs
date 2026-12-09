@@ -264,6 +264,11 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                         if image_mode in ('placeholder', 'save-path') and path.suffix.lower() in IMAGES
                                         else units(path, folder, vision_pages, chunk_seconds, **unit_options))
                     for unit in conversion_units:
+                        warning = unit.get('warning', '')
+                        if warning:
+                            warnings.append(warning)
+                        if warning and unit.get('title') in ('확인 사항', '내장 개체'):
+                            continue
                         key = unit['id']
                         unit_link = ''
                         rendered_page = None
@@ -298,9 +303,6 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                     parts.append(unit_link)
                                 continue
                         stored = record['units'].get(key)
-                        warning = unit.get('warning', '')
-                        if warning:
-                            warnings.append(warning)
                         if stored:
                             text = stored['text']
                         elif 'text' in unit:
