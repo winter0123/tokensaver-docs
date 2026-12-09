@@ -290,8 +290,8 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
                         if cell.data_type == 'f':
                             value = str(cached_cell.value) if cached_cell.value is not None else '계산값 없음'
                         lines.append(f'| {cell.coordinate} | {text} | {value} |')
-                label = f'시트: {sheet.title}' + (' (숨김)' if sheet.sheet_state != 'visible' else '')
-                yield text_unit(f'sheet-{i}', label, '\n'.join(lines))
+                label = f'## {sheet.title}' + (' (숨김)' if sheet.sheet_state != 'visible' else '')
+                yield text_unit(f'sheet-{i}', label, label + '\n\n' + '\n'.join(lines))
         finally:
             formulas.close()
             values.close()
