@@ -151,8 +151,6 @@ class PlannedFixTests(unittest.TestCase):
         self.assertIn('머리 그림', text)
 
     def test_old_xlsx_cell_list_cache_is_invalidated(self):
-        from tokensaver_docs import engine
-
         path = self.root / 'orders.xlsx'
         book = Workbook()
         sheet = book.active
@@ -167,11 +165,11 @@ class PlannedFixTests(unittest.TestCase):
 
         # Simulate the old v4 extractor and its cached per-cell Markdown output.
         old_sheet_text = (
-            '## 주문 집계\\n\\n'
-            '| 셀 | 내용·수식 | 저장된 계산값 |\\n'
-            '| --- | --- | --- |\\n'
-            '| A1 | 주문 생성일(UTC) |  |\\n'
-            '| B1 | 전체 주문 수 |  |\\n'
+            '## 주문 집계\n\n'
+            '| 셀 | 내용·수식 | 저장된 계산값 |\n'
+            '| --- | --- | --- |\n'
+            '| A1 | 주문 생성일(UTC) |  |\n'
+            '| B1 | 전체 주문 수 |  |\n'
             '| A2 | 2026-11-20 |  |'
         )
         old_units = [{
