@@ -275,21 +275,31 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
         try:
             for i, sheet in enumerate(formulas.worksheets):
                 max_row, max_col = sheet_bounds(path, sheet._worksheet_path)
-                lines = ['| 셀 | 내용·수식 | 저장된 계산값 |', '| --- | --- | --- |']
+                lines = []
                 sheet.reset_dimensions()
                 value_sheet = values[sheet.title]
                 value_sheet.reset_dimensions()
                 rows = sheet.iter_rows(max_row=max_row, max_col=max_col) if max_row and max_col else ()
                 cached_rows = value_sheet.iter_rows(max_row=max_row, max_col=max_col) if max_row and max_col else ()
                 for row, cached in zip(rows, cached_rows):
+                    cells = []
                     for cell, cached_cell in zip(row, cached):
-                        if cell.value is None:
-                            continue
-                        text = str(cell.value).replace('|', '\\|').replace('\n', '<br>')
-                        value = ''
+                        value = cell.value
                         if cell.data_type == 'f':
-                            value = str(cached_cell.value) if cached_cell.value is not None else '계산값 없음'
-                        lines.append(f'| {cell.coordinate} | {text} | {value} |')
+                            formula = str(cell.value)
+                            if cached_cell.value is None:
+                                value = f'{formula} (계산값 없음)'
+                            else:
+                                value = f'{cached_cell.value} (수식: {formula})'
+                        text = '' if value is None else str(value)
+                        cells.append(text.replace('|', '\\|').replace('\r\n', '<br>').replace('\r', '<br>').replace('\n', '<br>'))
+                    if not any(cells):
+                        continue
+                    line = '| ' + ' | '.join(cells) + ' |'
+                    if not lines:
+                        lines.extend([line, '| ' + ' | '.join('---' for _ in cells) + ' |'])
+                    else:
+                        lines.append(line)
                 label = f'## {sheet.title}' + (' (숨김)' if sheet.sheet_state != 'visible' else '')
                 yield text_unit(f'sheet-{i}', label, label + '\n\n' + '\n'.join(lines))
         finally:
