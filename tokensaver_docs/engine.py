@@ -325,6 +325,8 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                 if kind == 'image':
                                     untranscribed += 1
                                     image_configuration_required = True
+                                    if path.suffix.lower() == '.pdf' and unit_link:
+                                        parts.append(unit_link)
                                 failures.append('차단')
                                 continue
                             try:
