@@ -6,6 +6,8 @@ on:
     paths:
       - 'pyproject.toml'
       - 'tokensaver_docs/__init__.py'
+      - 'marketplace-plugin/scripts/codex-hook.sh'
+      - 'marketplace-plugin/scripts/codex-hook.ps1'
       - '.github/workflows/native-draft-release.yml'
   workflow_dispatch:
 
