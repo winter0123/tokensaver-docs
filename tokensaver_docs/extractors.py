@@ -229,29 +229,69 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
             raise ValueError('암호화된 PDF입니다. 암호를 해제한 사본을 사용하세요.')
         if vision_pages and (min(vision_pages) < 1 or max(vision_pages) > len(reader.pages)):
             raise ValueError('PDF 페이지 범위가 잘못되었습니다.')
-        previews = 0
-        for n, page in enumerate(reader.pages, 1):
-            text = page.extract_text() or ''
-            contents = page.get_contents()
-            operators = {op for _, op in contents.operations} if contents is not None else set()
-            has_images = bool(len(page.images))
-            has_visuals = has_images or bool(operators & {b'S', b's', b'f', b'F', b'f*', b'B', b'B*', b'b', b'b*', b'Do', b'sh', b'INLINE IMAGE'})
-            has_unreadable_text = not text.strip() and bool(operators & {b'Tj', b'TJ', b"'", b'"'})
-            if embedded_pdf_images and text.strip() and has_images and n not in (vision_pages or set()):
-                yield text_unit(f'page-{n}', f'페이지 {n}', text.strip())
-                if previews < 24:
-                    previews += 1
-                    yield {'id': f'page-{n}-preview', 'title': f'페이지 {n} 미리보기',
-                           'kind': 'image', 'pdf_page': n, 'path': path}
-                else:
-                    yield text_unit(f'page-{n}-preview-limit', '확인 사항', '페이지 미리보기 제한',
-                                    '그림이 있는 페이지를 --vision-pages로 지정할 수 있습니다.')
-                continue
-            if n in (vision_pages or set()) or (not text.strip() and (has_visuals or has_unreadable_text)):
-                yield {'id': f'page-{n}', 'title': f'페이지 {n}', 'kind': 'image', 'pdf_page': n, 'path': path}
-            else:
+        pdfium = None
+        pdf_document = None
+        if embedded_pdf_images:
+            import pypdfium2 as pdfium
+            pdf_document = pdfium.PdfDocument(str(path))
+            if len(pdf_document) != len(reader.pages):
+                pdf_document.close()
+                raise ValueError('PDF 페이지 정보를 일치시키지 못했습니다.')
+        try:
+            for n, page in enumerate(reader.pages, 1):
+                text_parts = []
+                def collect_text(fragment, cm, tm, font_dict, font_size):
+                    value = fragment.strip()
+                    if value:
+                        try:
+                            x, y = float(tm[4]), float(tm[5])
+                        except (TypeError, ValueError, IndexError):
+                            x, y = 0.0, 0.0
+                        text_parts.append((max(0.0, float(page.mediabox.height) - y), x, value))
+                text = page.extract_text(visitor_text=collect_text) if embedded_pdf_images else (page.extract_text() or '')
+                if not embedded_pdf_images:
+                    text_parts = [(0.0, 0.0, text)] if text.strip() else []
+                contents = page.get_contents()
+                operators = {op for _, op in contents.operations} if contents is not None else set()
+                has_images = bool(len(page.images))
+                has_visuals = has_images or bool(operators & {b'S', b's', b'f', b'F', b'f*', b'B', b'B*', b'b', b'b*', b'Do', b'sh', b'INLINE IMAGE'})
+                has_unreadable_text = not text.strip() and bool(operators & {b'Tj', b'TJ', b"'", b'"'})
+                if n in (vision_pages or set()) or (not text.strip() and (has_visuals or has_unreadable_text)):
+                    yield {'id': f'page-{n}', 'title': f'페이지 {n}', 'kind': 'image', 'pdf_page': n, 'path': path}
+                    continue
+                if embedded_pdf_images and has_images and n not in (vision_pages or set()):
+                    pdf_page = pdf_document[n - 1]
+                    try:
+                        image_objects = list(pdf_page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE]))
+                        positioned = []
+                        page_height = float(page.mediabox.height)
+                        for index, image_object in enumerate(image_objects, 1):
+                            left, bottom, right, top = image_object.get_pos()
+                            prefix = folder / f'page-{n}-image-{index}'
+                            image_object.extract(str(prefix))
+                            candidates = sorted(folder.glob(prefix.name + '.*'))
+                            if not candidates:
+                                continue
+                            positioned.append((max(0.0, page_height - float(top)), float(left), index, candidates[0]))
+                        events = [(y, x, 0, i, value) for i, (y, x, value) in enumerate(text_parts)]
+                        events.extend((y, x, 1, i, image_path) for y, x, i, image_path in positioned)
+                        for _, _, kind, index, value in sorted(events):
+                            if kind == 0:
+                                yield text_unit(f'page-{n}-text-{index + 1}', f'페이지 {n}', value)
+                            else:
+                                yield {'id': f'page-{n}-image-{index}', 'title': f'페이지 {n} 이미지 {index}',
+                                       'kind': 'image', 'path': value}
+                    finally:
+                        pdf_page.close()
+                    if not positioned and text.strip():
+                        yield text_unit(f'page-{n}', f'페이지 {n}', text.strip(),
+                                        '페이지의 이미지 객체를 개별 추출하지 못했습니다. 원본을 확인하세요.')
+                    continue
                 warning = '이 페이지의 그림·표 배치는 직접 추출만으로 확인되지 않았습니다. --vision-pages로 확인하세요.' if has_visuals else ''
                 yield text_unit(f'page-{n}', f'페이지 {n}', text.strip() or '(빈 페이지)', warning)
+        finally:
+            if pdf_document is not None:
+                pdf_document.close()
     elif suffix == '.docx':
         safe_zip(path)
         doc = Document(path)
