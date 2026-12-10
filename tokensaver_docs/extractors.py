@@ -290,7 +290,7 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
                                 yield text_unit(f'page-{n}-text-{index + 1}', f'페이지 {n}', value)
                             else:
                                 yield {'id': f'page-{n}-image-{index}', 'title': f'페이지 {n} 이미지 {index}',
-                                       'kind': 'image', 'path': value}
+                                       'kind': 'image', 'path': value, 'pdf_embedded_image': True}
                     finally:
                         pdf_page.close()
                     if not positioned and text.strip():
