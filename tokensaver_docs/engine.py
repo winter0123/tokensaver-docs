@@ -155,7 +155,11 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
 
 
 def format_version(path: Path) -> int:
-    if path.suffix.lower() in {'.docx', '.pdf', '.xlsx'}:
+    # XLSX v5 changes the sheet output from cell-address rows to a grid table.
+    # Invalidate cached per-sheet text created by the old v4 extractor.
+    if path.suffix.lower() == '.xlsx':
+        return 5
+    if path.suffix.lower() in {'.docx', '.pdf'}:
         return 4
     if path.suffix.lower() in IMAGES:
         return 3
