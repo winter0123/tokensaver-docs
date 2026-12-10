@@ -1,0 +1,101 @@
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image
+
+from tokensaver_docs import extractors
+from tokensaver_docs.engine import format_version, image_link
+
+
+class FakePdfPage:
+    mediabox = types.SimpleNamespace(height=800)
+
+    @property
+    def images(self):
+        return [object(), object()]
+
+    def get_contents(self):
+        return None
+
+    def extract_text(self, visitor_text=None):
+        if visitor_text:
+            visitor_text("첫 번째 설명", None, (1, 0, 0, 1, 10, 700), None, 12)
+            visitor_text("두 번째 설명", None, (1, 0, 0, 1, 10, 500), None, 12)
+        return "첫 번째 설명\n두 번째 설명"
+
+
+class FakeImageObject:
+    def __init__(self, top, color):
+        self.top = top
+        self.color = color
+
+    def get_pos(self):
+        return (10, self.top - 100, 200, self.top)
+
+    def extract(self, prefix):
+        Image.new("RGB", (20, 10), self.color).save(f"{prefix}.png")
+
+
+class FakePdfiumPage:
+    def get_objects(self, filter=None):
+        return [FakeImageObject(650, "red"), FakeImageObject(250, "blue")]
+
+    def close(self):
+        pass
+
+
+class FakePdfiumDocument:
+    def __init__(self, path):
+        pass
+
+    def __len__(self):
+        return 1
+
+    def __getitem__(self, index):
+        return FakePdfiumPage()
+
+    def close(self):
+        pass
+
+
+class PdfInlineImageTests(unittest.TestCase):
+    def test_text_and_individual_images_are_interleaved(self):
+        fake_pdfium = types.SimpleNamespace(
+            PdfDocument=FakePdfiumDocument,
+            raw=types.SimpleNamespace(FPDF_PAGEOBJ_IMAGE=3),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "sample.pdf"
+            source.write_bytes(b"fake pdf")
+            with patch.object(extractors, "PdfReader") as reader, patch.dict(sys.modules, {"pypdfium2": fake_pdfium}):
+                reader.return_value.is_encrypted = False
+                reader.return_value.pages = [FakePdfPage()]
+                units = list(extractors.extract(source, root, embedded_pdf_images=True))
+
+            self.assertEqual(
+                [unit["id"] for unit in units],
+                ["page-1-text-1", "page-1-image-1", "page-1-text-2", "page-1-image-2"],
+            )
+            image_units = [unit for unit in units if unit.get("kind") == "image"]
+            self.assertEqual(len(image_units), 2)
+            self.assertTrue(all(unit["path"].is_file() for unit in image_units))
+
+            markdown = root / "sample.md"
+            markdown.touch()
+            links = [image_link(unit["path"], root, markdown) for unit in image_units]
+            self.assertTrue(all("images/" in link for link in links))
+            self.assertTrue((root / "images").is_dir())
+
+    def test_only_pdf_cache_version_changes(self):
+        self.assertEqual(format_version(Path("sample.pdf")), 5)
+        self.assertEqual(format_version(Path("sample.docx")), 4)
+        self.assertEqual(format_version(Path("sample.xlsx")), 5)
+
+
+if __name__ == "__main__":
+    unittest.main()
