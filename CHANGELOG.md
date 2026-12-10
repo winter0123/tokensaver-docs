@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.14 — preview
+
+- Render Excel worksheets as Markdown tables while preserving row and column positions, blank cells, formulas and cached values.
+
 ## 0.5.12 — preview
 
 - Save converted HTML/HTM Markdown beside each source file and extracted images in a sibling `images/` directory.
