@@ -273,7 +273,17 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
                             if not candidates:
                                 continue
                             positioned.append((max(0.0, page_height - float(top)), float(left), index, candidates[0]))
-                        events = [(y, x, 0, i, value) for i, (y, x, value) in enumerate(text_parts)]
+                        text_lines = []
+                        for y, x, value in sorted(text_parts):
+                            if text_lines and abs(text_lines[-1][0] - y) <= 3:
+                                text_lines[-1][2].append((x, value))
+                            else:
+                                text_lines.append([y, x, [(x, value)]])
+                        compact_text = [
+                            (line[0], min(x for x, _ in line[2]), ' '.join(value for _, value in sorted(line[2])))
+                            for line in text_lines
+                        ]
+                        events = [(y, x, 0, i, value) for i, (y, x, value) in enumerate(compact_text)]
                         events.extend((y, x, 1, i, image_path) for y, x, i, image_path in positioned)
                         for _, _, kind, index, value in sorted(events):
                             if kind == 0:
