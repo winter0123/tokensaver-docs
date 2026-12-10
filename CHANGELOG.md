@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.15 — preview
+
+- Bump the XLSX conversion format version to invalidate v0.5.13-era cell-address cache entries and regenerate worksheets as row-and-column Markdown tables.
+
 ## 0.5.14 — preview
 
 - Render Excel worksheets as Markdown tables while preserving row and column positions, blank cells, formulas and cached values.
