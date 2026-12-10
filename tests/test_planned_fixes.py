@@ -150,6 +150,55 @@ class PlannedFixTests(unittest.TestCase):
         self.assertNotIn('**이미지 설명**', text)
         self.assertIn('머리 그림', text)
 
+    def test_old_xlsx_cell_list_cache_is_invalidated(self):
+        path = self.root / 'orders.xlsx'
+        book = Workbook()
+        sheet = book.active
+        sheet.title = '주문 집계'
+        sheet.append([
+            '주문 생성일(UTC)', '전체 주문 수', 'SHIPPED', 'CANCELLED', 'PENDING',
+            '주문금액 합계(확인 가능한 금액)', '금액 있는 주문 수', '금액 없는 주문 수',
+            '상품 수 합계',
+        ])
+        sheet.append(['2026-11-20', 44, 44, 0, 0, 787.48, 44, 0, None])
+        book.save(path)
+
+        # Simulate the old v4 extractor and its cached per-cell Markdown output.
+        old_sheet_text = (
+            '## 주문 집계\n\n'
+            '| 셀 | 내용·수식 | 저장된 계산값 |\n'
+            '| --- | --- | --- |\n'
+            '| A1 | 주문 생성일(UTC) |  |\n'
+            '| B1 | 전체 주문 수 |  |\n'
+            '| A2 | 2026-11-20 |  |'
+        )
+        old_units = [{
+            'id': 'sheet-0',
+            'title': '## 주문 집계',
+            'text': old_sheet_text,
+            'warning': '',
+        }]
+        with (
+            patch('tokensaver_docs.engine.format_version', return_value=4),
+            patch('tokensaver_docs.engine.units', return_value=iter(old_units)),
+        ):
+            old_result = convert(path, self.out)
+        old_markdown = Path(old_result[0]['output']).read_text(encoding='utf-8')
+        self.assertIn('| A1 | 주문 생성일(UTC) |', old_markdown)
+
+        # The new XLSX format version must discard that cached unit and re-extract.
+        result = convert(path, self.out)
+        self.assertEqual(result[0]['status'], '완료', result)
+        markdown = Path(result[0]['output']).read_text(encoding='utf-8')
+        self.assertIn(
+            '| 주문 생성일(UTC) | 전체 주문 수 | SHIPPED | CANCELLED | PENDING | '
+            '주문금액 합계(확인 가능한 금액) | 금액 있는 주문 수 | 금액 없는 주문 수 | 상품 수 합계 |',
+            markdown,
+        )
+        self.assertIn('| 2026-11-20 | 44 | 44 | 0 | 0 | 787.48 | 44 | 0 |  |', markdown)
+        self.assertNotIn('| A1 |', markdown)
+
+
     def test_xlsx_preserves_rows_and_columns_in_markdown_table(self):
         path = self.root / 'orders.xlsx'
         book = Workbook()
