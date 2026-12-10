@@ -178,8 +178,10 @@ class PlannedFixTests(unittest.TestCase):
             'text': old_sheet_text,
             'warning': '',
         }]
-        with patch('tokensaver_docs.engine.format_version', return_value=4), \\
-             patch('tokensaver_docs.engine.units', return_value=iter(old_units)):
+        with (
+            patch('tokensaver_docs.engine.format_version', return_value=4),
+            patch('tokensaver_docs.engine.units', return_value=iter(old_units)),
+        ):
             old_result = convert(path, self.out)
         old_markdown = Path(old_result[0]['output']).read_text(encoding='utf-8')
         self.assertIn('| A1 | 주문 생성일(UTC) |', old_markdown)
