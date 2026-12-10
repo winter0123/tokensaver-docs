@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 $root = $env:PLUGIN_ROOT
 if (-not $root) { throw 'PLUGIN_ROOT is required.' }
 $base = if ($env:TOKENSAVER_DOCS_RUNTIME_HOME) { $env:TOKENSAVER_DOCS_RUNTIME_HOME } else { Join-Path $env:LOCALAPPDATA 'tokensaver-docs\marketplace-runtime' }
-$binary = Join-Path $base 'v0.5.14\win32-x64\bin\tokensaver-docs.exe'
+$binary = Join-Path $base 'v0.5.15\win32-x64\bin\tokensaver-docs.exe'
 $json = [Console]::In.ReadToEnd()
  $event = $json | ConvertFrom-Json
 $cached = Test-Path -LiteralPath $binary -PathType Leaf
