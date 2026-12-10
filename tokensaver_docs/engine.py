@@ -159,7 +159,9 @@ def format_version(path: Path) -> int:
     # Invalidate cached per-sheet text created by the old v4 extractor.
     if path.suffix.lower() == '.xlsx':
         return 5
-    if path.suffix.lower() in {'.docx', '.pdf'}:
+    if path.suffix.lower() == '.pdf':
+        return 5
+    if path.suffix.lower() == '.docx':
         return 4
     if path.suffix.lower() in IMAGES:
         return 3
@@ -285,6 +287,9 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                             if image_mode != 'placeholder' and path.suffix.lower() in ('.docx', '.xlsx') and unit.get('original_image'):
                                 unit_link = image_link(unit['original_image'], output, target, path_only=image_mode == 'save-path', alt='')
                                 linked_images += 1
+                            elif image_mode != 'placeholder' and path.suffix.lower() == '.pdf' and unit.get('pdf_embedded_image') and unit.get('path'):
+                                unit_link = image_link(unit['path'], output, target, path_only=image_mode == 'save-path', alt='')
+                                linked_images += 1
                             if 'pdf_page' in unit and image_mode != 'placeholder':
                                 try:
                                     rendered_page = media.pdf_image(path, unit['pdf_page'], folder)
@@ -320,6 +325,8 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                 if kind == 'image':
                                     untranscribed += 1
                                     image_configuration_required = True
+                                    if path.suffix.lower() == '.pdf' and unit_link:
+                                        parts.append(unit_link)
                                 failures.append('차단')
                                 continue
                             try:
