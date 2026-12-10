@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.16 — preview
+
+- Extract embedded PDF images individually and place their Markdown links in reading order using the shared image storage and linking logic.
+- Preserve the existing full-page rendering path for scanned and explicitly vision-enabled PDF pages.
+
+
 ## 0.5.15 — preview
 
 - Bump the XLSX conversion format version to invalidate v0.5.13-era cell-address cache entries and regenerate worksheets as row-and-column Markdown tables.
