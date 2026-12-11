@@ -161,7 +161,7 @@ def format_version(path: Path) -> int:
     if path.suffix.lower() == '.xlsx':
         return 5
     if path.suffix.lower() == '.pdf':
-        return 8
+        return 9
     if path.suffix.lower() == '.docx':
         return 4
     if path.suffix.lower() in IMAGES:
