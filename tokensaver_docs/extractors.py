@@ -347,6 +347,8 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
                         compact_text = pdf_markdown_blocks(text_parts)
                         events = [(y, x, 0, i, value) for i, (y, x, value) in enumerate(compact_text)]
                         events.extend((y, x, 1, i, image_path) for y, x, i, image_path in positioned)
+                        if not events and not text.strip():
+                            yield text_unit(f'page-{n}', f'페이지 {n}', '(빈 페이지)')
                         for _, _, kind, index, value in sorted(events):
                             if kind == 0:
                                 yield text_unit(f'page-{n}-text-{index + 1}', f'페이지 {n}', value)
