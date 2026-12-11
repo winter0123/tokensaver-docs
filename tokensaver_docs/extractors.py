@@ -258,7 +258,7 @@ def pdf_markdown_blocks(text_parts):
         for line in lines
     ]
     sizes = sorted(line['size'] for line in lines if line['size'] > 0)
-    median_size = sizes[len(sizes) // 2]
+    median_size = sizes[(len(sizes) - 1) // 2]
     normal_gap = median_size * 1.2
     blocks, paragraph = [], []
 
