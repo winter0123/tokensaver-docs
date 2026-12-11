@@ -286,7 +286,7 @@ def pdf_markdown_blocks(text_parts):
 
     for index, line in enumerate(lines):
         value = line['text'].strip()
-        numbered = re.match(r'^(\\d+(?:\\.\\d+)*)(?:[.)])?\\s+\\S', value)
+        numbered = re.match(r'^(\d+(?:\.\d+)*)(?:[.)])?\s+\S', value)
         prominent = line['size'] >= median_size * 1.2 and line['size'] >= median_size + 1.5
         gap = line['y'] - lines[index - 1]['y'] if index else 0.0
         separated = bool(index and gap > paragraph_gap)
