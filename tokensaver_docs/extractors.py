@@ -266,7 +266,7 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
                         positioned = []
                         page_height = float(page.mediabox.height)
                         for index, image_object in enumerate(image_objects, 1):
-                            left, bottom, right, top = image_object.get_pos()
+                            left, bottom, right, top = image_object.get_bounds()
                             prefix = folder / f'page-{n}-image-{index}'
                             image_object.extract(str(prefix))
                             candidates = sorted(folder.glob(prefix.name + '.*'))
