@@ -332,7 +332,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                     untranscribed += 1
                                     image_configuration_required = True
                                     if path.suffix.lower() == '.pdf' and unit_link:
-                                        parts.append(unit_link)
+                                        add_part(unit_link)
                                 failures.append('차단')
                                 continue
                             try:
@@ -379,12 +379,12 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                         image_errors += 1
                                 failures.append('차단' if isinstance(error, providers.ProviderRequired) else '실패')
                                 if unit_link:
-                                    parts.append(unit_link)
+                                    add_part(unit_link)
                                 continue
                         text = text.replace('**이미지 속 글자**', '').replace('**이미지 설명**', '').strip()
                         part = (unit_link + text + '\n') if text else unit_link
                         if part.strip():
-                            parts.append(part)
+                            add_part(part, unit.get('separator_before', '\n'))
                 if path.suffix.lower() in AUDIO:
                     warnings.append('오디오 구간은 1초 겹칩니다. 경계의 반복 전사는 자동 삭제하지 않습니다. 표기 시간은 구간 기준입니다.')
                 status = '부분완료' if failures and record['units'] else ('차단' if failures and all(f == '차단' for f in failures) else '실패' if failures else '확인필요' if warnings else '완료')
