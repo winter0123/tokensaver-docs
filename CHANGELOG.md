@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.19 — preview
+
+- Publish the current PDF reading-order correction and stable cross-platform process cleanup tests in a version-matched plugin bundle.
+- Keep the plugin lightweight: no new dependencies, OCR pipeline, or AI conversion calls.
+
 ## 0.5.18 — preview
 
 - Correct PDF text positions by applying the current page transformation matrix before ordering text against embedded images.
