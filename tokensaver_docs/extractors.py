@@ -266,8 +266,7 @@ def pdf_markdown_blocks(text_parts):
         if lines[index]['y'] > lines[index - 1]['y']
     ]
     if gaps:
-        tighter_gaps = sorted(gaps)[:max(1, (len(gaps) + 1) // 2)]
-        line_spacing = tighter_gaps[len(tighter_gaps) // 2]
+        line_spacing = min(gaps)
     else:
         line_spacing = 0.0
 
@@ -283,7 +282,7 @@ def pdf_markdown_blocks(text_parts):
             first = paragraph[0]
             blocks.append((first['y'], first['x'], ' '.join(line['text'] for line in paragraph), next_separator))
             paragraph.clear()
-            next_separator = '\\n'
+            next_separator = '\n'
 
     for index, line in enumerate(lines):
         value = line['text'].strip()
@@ -294,12 +293,12 @@ def pdf_markdown_blocks(text_parts):
         if prominent:
             flush()
             level = min(6, numbered.group(1).count('.') + 1) if numbered else (1 if line['size'] >= median_size * 1.5 else 2)
-            blocks.append((line['y'], line['x'], '#' * level + ' ' + value, '\\n\\n' if separated and blocks else next_separator))
-            next_separator = '\\n'
+            blocks.append((line['y'], line['x'], '#' * level + ' ' + value, '\n\n' if separated and blocks else next_separator))
+            next_separator = '\n'
             continue
         if paragraph and separated:
             flush()
-            next_separator = '\\n\\n'
+            next_separator = '\n\n'
         if paragraph and paragraph[-1]['text'].endswith('-'):
             paragraph[-1]['text'] = paragraph[-1]['text'][:-1] + value
             continue
