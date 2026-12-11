@@ -383,7 +383,8 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 if path.suffix.lower() in AUDIO:
                     warnings.append('오디오 구간은 1초 겹칩니다. 경계의 반복 전사는 자동 삭제하지 않습니다. 표기 시간은 구간 기준입니다.')
                 status = '부분완료' if failures and record['units'] else ('차단' if failures and all(f == '차단' for f in failures) else '실패' if failures else '확인필요' if warnings else '완료')
-                separator = '\n\n' if path.suffix.lower() == '.pdf' else '\n'\n                text = separator.join(part.strip() for part in parts if part.strip()) + '\n'
+                separator = '\n\n' if path.suffix.lower() == '.pdf' else '\n'
+                text = separator.join(part.strip() for part in parts if part.strip()) + '\n'
                 if previous and previous.get('signature') == signature and current.is_file() and previous.get('output_hash') == file_hash(current) and current.read_text(encoding='utf-8') == text:
                     published = current
                 else:
