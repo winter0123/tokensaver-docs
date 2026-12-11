@@ -363,13 +363,13 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
                             if candidates:
                                 positioned.append((max(0.0, page_height - float(top)), float(left), index, candidates[0]))
                         compact_text = pdf_markdown_blocks(text_parts)
-                        events = [(y, x, 0, i, value) for i, (y, x, value) in enumerate(compact_text)]
-                        events.extend((y, x, 1, i, image_path) for y, x, i, image_path in positioned)
+                        events = [(y, x, 0, i, value, separator) for i, (y, x, value, separator) in enumerate(compact_text)]
+                        events.extend((y, x, 1, i, image_path, '\n') for y, x, i, image_path in positioned)
                         if not events and not text.strip():
                             yield text_unit(f'page-{n}', f'페이지 {n}', '(빈 페이지)')
-                        for _, _, kind, index, value in sorted(events):
+                        for _, _, kind, index, value, separator in sorted(events):
                             if kind == 0:
-                                yield text_unit(f'page-{n}-text-{index + 1}', f'페이지 {n}', value)
+                                yield {**text_unit(f'page-{n}-text-{index + 1}', f'페이지 {n}', value), 'separator_before': separator}
                             else:
                                 yield {'id': f'page-{n}-image-{index}', 'title': f'페이지 {n} 이미지 {index}',
                                        'kind': 'image', 'path': value, 'pdf_embedded_image': True}
