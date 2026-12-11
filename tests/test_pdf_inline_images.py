@@ -145,7 +145,7 @@ class PdfInlineImageTests(unittest.TestCase):
             "다음 문단 다음 문단 이어짐",
         ])
         self.assertEqual(blocks[0][3], "")
-        self.assertEqual(blocks[1][3], "\\n\\n")
+        self.assertEqual(blocks[1][3], "\n\n")
 
     def test_pdf_heading_is_detected_when_page_has_only_two_font_sizes(self):
         blocks = extractors.pdf_markdown_blocks([
