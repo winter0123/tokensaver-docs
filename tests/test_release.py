@@ -18,6 +18,7 @@ class ReleaseTests(unittest.TestCase):
         with (ROOT/'pyproject.toml').open('rb') as stream:
             self.assertEqual(tomllib.load(stream)['project']['version'],__version__)
         self.assertEqual(json.loads((ROOT/'plugins/opencode/package.json').read_text())['version'],__version__)
+        self.assertEqual(json.loads((ROOT/'marketplace-plugin/.claude-plugin/plugin.json').read_text())['version'],__version__)
         self.assertEqual(json.loads((ROOT/'marketplace-plugin/.codex-plugin/plugin.json').read_text())['version'],__version__)
         pins = (
             'plugins/opencode/runtime.js',
