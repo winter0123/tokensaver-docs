@@ -222,17 +222,17 @@ def word_blocks(container, prefix, folder, seen_assets):
 
 
 def pdf_text_origin(cm, tm) -> tuple[float, float]:
-    """Return a text-matrix origin transformed into PDF page user space."""
+    """Return the text-matrix origin transformed into PDF page user space."""
     if tm is None or len(tm) < 6:
         raise ValueError('PDF 텍스트 좌표가 올바르지 않습니다.')
     x, y = float(tm[4]), float(tm[5])
     if cm is not None:
         if len(cm) < 6:
             raise ValueError('PDF 페이지 변환 행렬이 올바르지 않습니다.')
-        # Match pypdf's matrix composition order: mult(tm, cm).
+        # Transform the text origin through the current PDF transformation matrix.
         a, b, c, d, e, f = (float(value) for value in cm[:6])
-        tx, ty = float(tm[4]), float(tm[5])
-        x, y = float(tm[0]) * e + float(tm[1]) * f + tx, float(tm[2]) * e + float(tm[3]) * f + ty
+        tx, ty = x, y
+        x, y = tx * a + ty * c + e, tx * b + ty * d + f
     return x, y
 
 

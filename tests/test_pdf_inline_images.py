@@ -130,13 +130,13 @@ class PdfInlineImageTests(unittest.TestCase):
             (10.0, 700.0),
         )
 
-    def test_text_position_uses_pypdf_matrix_composition_order(self):
+    def test_text_position_transforms_origin_through_current_matrix(self):
         self.assertEqual(
             extractors.pdf_text_origin(
                 (2, 0, 0, 3, 5, 7),
                 (1, 0, 0, 1, 11, 13),
             ),
-            (16.0, 20.0),
+            (27.0, 46.0),
         )
 
     def test_invalid_text_matrix_is_rejected(self):
@@ -144,7 +144,7 @@ class PdfInlineImageTests(unittest.TestCase):
             extractors.pdf_text_origin(None, (1, 0, 0))
 
     def test_only_pdf_cache_version_changes(self):
-        self.assertEqual(format_version(Path("sample.pdf")), 7)
+        self.assertEqual(format_version(Path("sample.pdf")), 8)
         self.assertEqual(format_version(Path("sample.docx")), 4)
         self.assertEqual(format_version(Path("sample.xlsx")), 5)
 
