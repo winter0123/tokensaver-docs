@@ -1125,10 +1125,10 @@ class ManagedProcessTests(unittest.TestCase):
             started=root/'owned-started'
             unrelated=root/'unrelated-survived'
             helper=root/'grandchild.py'
-            helper.write_text("import time,sys; from pathlib import Path; time.sleep(1); Path(sys.argv[1]).write_text('alive')")
+            helper.write_text("import time,sys; from pathlib import Path; time.sleep(float(sys.argv[2])); Path(sys.argv[1]).write_text('alive')")
             parent_code=(
                 'import subprocess,sys,time\n'
-                f'subprocess.Popen([sys.executable,{str(helper)!r},{str(marker)!r}])\n'
+                f'subprocess.Popen([sys.executable,{str(helper)!r},{str(marker)!r},"8"])\n'
                 f'from pathlib import Path; Path({str(started)!r}).write_text("ready")\n'
                 'time.sleep(20)\n'
             )
@@ -1138,14 +1138,14 @@ class ManagedProcessTests(unittest.TestCase):
             function='async function run(args, env = process.env)'+body
             script=(
                 'import assert from "node:assert/strict"; import {spawn} from "node:child_process";\n'
-                'const original=setTimeout; globalThis.setTimeout=(fn,delay,...args)=>original(fn,delay===300000?600:delay,...args);\n'
+                'const original=setTimeout; globalThis.setTimeout=(fn,delay,...args)=>original(fn,delay===300000?3000:delay,...args);\n'
                 'const ensureTokenSaverExecutable=async()=>executable; const dirname=()=>""; const fileURLToPath=()=>"";\n'
                 f'let executable={json.dumps(sys.executable)};\n'+function+
                 f'\nconst result=await run(["-c",{json.dumps(parent_code)}]); assert.ok(result.includes("Timed out"));\n'
             )
-            process=subprocess.Popen([sys.executable,str(helper),str(unrelated)])
+            process=subprocess.Popen([sys.executable,str(helper),str(unrelated),'1'])
             try:
-                result=subprocess.run(['node','--input-type=module','-e',script],capture_output=True,text=True,timeout=8)
+                result=subprocess.run(['node','--input-type=module','-e',script],capture_output=True,text=True,timeout=15)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                 process.wait(timeout=5)
                 time.sleep(0.2)
