@@ -238,7 +238,7 @@ def pdf_text_origin(cm, tm) -> tuple[float, float]:
 
 
 def pdf_markdown_blocks(text_parts):
-    """Group positioned PDF text into lightweight Markdown paragraphs and headings."""
+    """Group positioned PDF text using measured line spacing and paragraph gaps."""
     if not text_parts:
         return []
     ordered = sorted(text_parts, key=lambda item: (item[0], item[1]))
@@ -257,33 +257,52 @@ def pdf_markdown_blocks(text_parts):
          'size': line[3]}
         for line in lines
     ]
+
+    # Estimate normal line spacing from the tighter gaps on this page.
+    # Large paragraph gaps must not inflate the baseline estimate.
+    gaps = [
+        lines[index]['y'] - lines[index - 1]['y']
+        for index in range(1, len(lines))
+        if lines[index]['y'] > lines[index - 1]['y']
+    ]
+    if gaps:
+        tighter_gaps = sorted(gaps)[:max(1, (len(gaps) * 3 + 4) // 5)]
+        line_spacing = tighter_gaps[len(tighter_gaps) // 2]
+    else:
+        line_spacing = 0.0
+
     sizes = sorted(line['size'] for line in lines if line['size'] > 0)
     median_size = sizes[(len(sizes) - 1) // 2]
-    normal_gap = median_size * 1.2
+    paragraph_gap = max(median_size * 1.6, line_spacing * 1.5)
     blocks, paragraph = [], []
+    next_separator = ''
 
     def flush():
+        nonlocal next_separator
         if paragraph:
             first = paragraph[0]
-            blocks.append((first['y'], first['x'], ' '.join(line['text'] for line in paragraph)))
+            blocks.append((first['y'], first['x'], ' '.join(line['text'] for line in paragraph), next_separator))
             paragraph.clear()
+            next_separator = '\\n'
 
-    for line in lines:
+    for index, line in enumerate(lines):
         value = line['text'].strip()
-        numbered = re.match(r'^(\d+(?:\.\d+)*)(?:[.)])?\s+\S', value)
+        numbered = re.match(r'^(\\d+(?:\\.\\d+)*)(?:[.)])?\\s+\\S', value)
         prominent = line['size'] >= median_size * 1.2 and line['size'] >= median_size + 1.5
+        gap = line['y'] - lines[index - 1]['y'] if index else 0.0
+        separated = bool(index and gap > paragraph_gap)
         if prominent:
             flush()
             level = min(6, numbered.group(1).count('.') + 1) if numbered else (1 if line['size'] >= median_size * 1.5 else 2)
-            blocks.append((line['y'], line['x'], '#' * level + ' ' + value))
+            blocks.append((line['y'], line['x'], '#' * level + ' ' + value, '\\n\\n' if separated and blocks else next_separator))
+            next_separator = '\\n'
             continue
-        if paragraph:
-            gap = line['y'] - paragraph[-1]['y']
-            if gap > max(median_size * 1.6, normal_gap * 1.5):
-                flush()
-            elif paragraph[-1]['text'].endswith('-'):
-                paragraph[-1]['text'] = paragraph[-1]['text'][:-1] + value
-                continue
+        if paragraph and separated:
+            flush()
+            next_separator = '\\n\\n'
+        if paragraph and paragraph[-1]['text'].endswith('-'):
+            paragraph[-1]['text'] = paragraph[-1]['text'][:-1] + value
+            continue
         paragraph.append(line)
     flush()
     return blocks
