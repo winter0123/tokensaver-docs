@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.18 — preview
+
+- Correct PDF text positions by applying the current page transformation matrix before ordering text against embedded images.
+- Keep PDF extraction local and lightweight; reuse existing pypdf and PDFium APIs without adding dependencies or AI calls.
+- Invalidate cached PDF units so reading order is rebuilt with corrected coordinates.
+
 ## 0.5.17 — preview
 
 - Fix PDF embedded-image extraction to use the supported PDFium bounds API.
