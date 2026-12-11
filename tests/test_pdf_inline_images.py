@@ -33,7 +33,7 @@ class FakeImageObject:
         self.top = top
         self.color = color
 
-    def get_pos(self):
+    def get_bounds(self):
         return (10, self.top - 100, 200, self.top)
 
     def extract(self, prefix):
@@ -92,7 +92,7 @@ class PdfInlineImageTests(unittest.TestCase):
             self.assertTrue((root / "images").is_dir())
 
     def test_only_pdf_cache_version_changes(self):
-        self.assertEqual(format_version(Path("sample.pdf")), 5)
+        self.assertEqual(format_version(Path("sample.pdf")), 6)
         self.assertEqual(format_version(Path("sample.docx")), 4)
         self.assertEqual(format_version(Path("sample.xlsx")), 5)
 
