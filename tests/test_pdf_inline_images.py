@@ -132,6 +132,14 @@ class PdfInlineImageTests(unittest.TestCase):
             "새 앱 클라이언트 추가",
         ])
 
+    def test_pdf_heading_is_detected_when_page_has_only_two_font_sizes(self):
+        blocks = extractors.pdf_markdown_blocks([
+            (10, 10, "1. 설정", 18),
+            (40, 10, "본문 설명", 10),
+        ])
+        self.assertEqual(blocks[0][2], "# 1. 설정")
+        self.assertEqual(blocks[1][2], "본문 설명")
+
     def test_pdf_wrapped_lines_stay_in_one_paragraph(self):
         blocks = extractors.pdf_markdown_blocks([
             (10, 10, "첫 번째 줄", 10),
