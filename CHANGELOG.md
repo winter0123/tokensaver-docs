@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.17 — preview
+
+- Fix PDF embedded-image extraction to use the supported PDFium bounds API.
+- Invalidate cached PDF units so previously cached documents are reprocessed with the corrected image extraction.
+
+
 ## 0.5.16 — preview
 
 - Extract embedded PDF images individually and place their Markdown links in reading order using the shared image storage and linking logic.
