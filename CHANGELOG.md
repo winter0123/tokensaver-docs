@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.20 — preview
+
+- Correct PDF text-coordinate transformation and invalidate cached PDF extraction results so reading order is rebuilt with the corrected positions.
+- Keep document preparation local and lightweight: no new dependencies, OCR pipeline, or AI conversion calls.
+
 ## 0.5.19 — preview
 
 - Publish the current PDF reading-order correction and stable cross-platform process cleanup tests in a version-matched plugin bundle.
