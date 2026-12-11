@@ -236,6 +236,76 @@ def pdf_text_origin(cm, tm) -> tuple[float, float]:
     return x, y
 
 
+
+def pdf_markdown_blocks(text_parts):
+    """Group positioned PDF text using measured line spacing and paragraph gaps."""
+    if not text_parts:
+        return []
+    ordered = sorted(text_parts, key=lambda item: (item[0], item[1]))
+    lines = []
+    for y, x, value, size in ordered:
+        size = max(float(size or 0), 1.0)
+        tolerance = max(2.0, min(size, lines[-1][3]) * 0.25) if lines else 2.0
+        if lines and abs(lines[-1][0] - y) <= tolerance:
+            lines[-1][2].append((x, value))
+            lines[-1][3] = max(lines[-1][3], size)
+        else:
+            lines.append([y, x, [(x, value)], size])
+    lines = [
+        {'y': line[0], 'x': min(x for x, _ in line[2]),
+         'text': ' '.join(value for _, value in sorted(line[2])),
+         'size': line[3]}
+        for line in lines
+    ]
+
+    # Estimate normal line spacing from the tighter gaps on this page.
+    # Large paragraph gaps must not inflate the baseline estimate.
+    gaps = [
+        lines[index]['y'] - lines[index - 1]['y']
+        for index in range(1, len(lines))
+        if lines[index]['y'] > lines[index - 1]['y']
+    ]
+    if gaps:
+        line_spacing = min(gaps)
+    else:
+        line_spacing = 0.0
+
+    sizes = sorted(line['size'] for line in lines if line['size'] > 0)
+    median_size = sizes[(len(sizes) - 1) // 2]
+    paragraph_gap = max(median_size * 1.6, line_spacing * 1.5)
+    blocks, paragraph = [], []
+    next_separator = ''
+
+    def flush():
+        nonlocal next_separator
+        if paragraph:
+            first = paragraph[0]
+            blocks.append((first['y'], first['x'], ' '.join(line['text'] for line in paragraph), next_separator))
+            paragraph.clear()
+            next_separator = '\n'
+
+    for index, line in enumerate(lines):
+        value = line['text'].strip()
+        numbered = re.match(r'^(\d+(?:\.\d+)*)(?:[.)])?\s+\S', value)
+        prominent = line['size'] >= median_size * 1.2 and line['size'] >= median_size + 1.5
+        gap = line['y'] - lines[index - 1]['y'] if index else 0.0
+        separated = bool(index and gap > paragraph_gap)
+        if prominent:
+            flush()
+            level = min(6, numbered.group(1).count('.') + 1) if numbered else (1 if line['size'] >= median_size * 1.5 else 2)
+            blocks.append((line['y'], line['x'], '#' * level + ' ' + value, '\n\n' if separated and blocks else next_separator))
+            next_separator = '\n'
+            continue
+        if paragraph and separated:
+            flush()
+            next_separator = '\n\n'
+        if paragraph and paragraph[-1]['text'].endswith('-'):
+            paragraph[-1]['text'] = paragraph[-1]['text'][:-1] + value
+            continue
+        paragraph.append(line)
+    flush()
+    return blocks
+
 def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, embedded_pdf_images=False):
     suffix = path.suffix.lower()
     if suffix == '.pdf':
@@ -267,7 +337,7 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
                                 x, y = pdf_text_origin(None, tm)
                             except (TypeError, ValueError, IndexError):
                                 x, y = 0.0, 0.0
-                        text_parts.append((float(page.mediabox.height) - y, x, value))
+                        text_parts.append((float(page.mediabox.height) - y, x, value, float(font_size or 0)))
                 text = page.extract_text(visitor_text=collect_text) if embedded_pdf_images else (page.extract_text() or '')
                 if not embedded_pdf_images:
                     text_parts = [(0.0, 0.0, text)] if text.strip() else []
@@ -279,7 +349,7 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
                 if n in (vision_pages or set()) or (not text.strip() and (has_visuals or has_unreadable_text)):
                     yield {'id': f'page-{n}', 'title': f'페이지 {n}', 'kind': 'image', 'pdf_page': n, 'path': path}
                     continue
-                if embedded_pdf_images and has_images and n not in (vision_pages or set()):
+                if embedded_pdf_images and n not in (vision_pages or set()):
                     pdf_page = pdf_document[n - 1]
                     try:
                         image_objects = list(pdf_page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE]))
@@ -290,32 +360,21 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
                             prefix = folder / f'page-{n}-image-{index}'
                             image_object.extract(str(prefix))
                             candidates = sorted(folder.glob(prefix.name + '.*'))
-                            if not candidates:
-                                continue
-                            positioned.append((max(0.0, page_height - float(top)), float(left), index, candidates[0]))
-                        text_lines = []
-                        for y, x, value in sorted(text_parts):
-                            if text_lines and abs(text_lines[-1][0] - y) <= 3:
-                                text_lines[-1][2].append((x, value))
-                            else:
-                                text_lines.append([y, x, [(x, value)]])
-                        compact_text = [
-                            (line[0], min(x for x, _ in line[2]), ' '.join(value for _, value in sorted(line[2])))
-                            for line in text_lines
-                        ]
-                        events = [(y, x, 0, i, value) for i, (y, x, value) in enumerate(compact_text)]
-                        events.extend((y, x, 1, i, image_path) for y, x, i, image_path in positioned)
-                        for _, _, kind, index, value in sorted(events):
+                            if candidates:
+                                positioned.append((max(0.0, page_height - float(top)), float(left), index, candidates[0]))
+                        compact_text = pdf_markdown_blocks(text_parts)
+                        events = [(y, x, 0, i, value, separator) for i, (y, x, value, separator) in enumerate(compact_text)]
+                        events.extend((y, x, 1, i, image_path, '\n') for y, x, i, image_path in positioned)
+                        if not events and not text.strip():
+                            yield text_unit(f'page-{n}', f'페이지 {n}', '(빈 페이지)')
+                        for _, _, kind, index, value, separator in sorted(events):
                             if kind == 0:
-                                yield text_unit(f'page-{n}-text-{index + 1}', f'페이지 {n}', value)
+                                yield {**text_unit(f'page-{n}-text-{index + 1}', f'페이지 {n}', value), 'separator_before': separator}
                             else:
                                 yield {'id': f'page-{n}-image-{index}', 'title': f'페이지 {n} 이미지 {index}',
                                        'kind': 'image', 'path': value, 'pdf_embedded_image': True}
                     finally:
                         pdf_page.close()
-                    if not positioned and text.strip():
-                        yield text_unit(f'page-{n}', f'페이지 {n}', text.strip(),
-                                        '페이지의 이미지 객체를 개별 추출하지 못했습니다. 원본을 확인하세요.')
                     continue
                 warning = '이 페이지의 그림·표 배치는 직접 추출만으로 확인되지 않았습니다. --vision-pages로 확인하세요.' if has_visuals else ''
                 yield text_unit(f'page-{n}', f'페이지 {n}', text.strip() or '(빈 페이지)', warning)

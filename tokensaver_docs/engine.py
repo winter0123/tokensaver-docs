@@ -161,7 +161,7 @@ def format_version(path: Path) -> int:
     if path.suffix.lower() == '.xlsx':
         return 5
     if path.suffix.lower() == '.pdf':
-        return 8
+        return 9
     if path.suffix.lower() == '.docx':
         return 4
     if path.suffix.lower() in IMAGES:
@@ -260,10 +260,15 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 state['records'][relative] = record
                 record['source_hash'] = signature_data['source']
                 parts, failures, warnings, ai_calls = [], [], [], 0
+                part_separators = []
+                def add_part(value, separator='\n'):
+                    parts.append(value)
+                    if path.suffix.lower() == '.pdf':
+                        part_separators.append(separator)
                 images = linked_images = untranscribed = image_errors = 0
                 image_configuration_required = False
                 if source_image_link:
-                    parts.append(source_image_link)
+                    add_part(source_image_link)
                 with tempfile.TemporaryDirectory(prefix='tokensaver-docs-media-') as temporary:
                     folder = Path(temporary)
                     unit_options = {'embedded_pdf_images': True} if path.suffix.lower() == '.pdf' and image_mode != 'placeholder' else {}
@@ -304,13 +309,13 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                             if image_mode == 'placeholder':
                                 untranscribed += 1
                                 warnings.append('이미지 내용 정리 안 함: 이미지 위치만 표시했습니다.')
-                                parts.append('[이미지]')
+                                add_part('[이미지]')
                                 continue
                             if transcribe_images is False:
                                 untranscribed += 1
                                 warnings.append('이미지 내용 정리 안 함')
                                 if unit_link:
-                                    parts.append(unit_link)
+                                    add_part(unit_link)
                                 continue
                         stored = record['units'].get(key)
                         if stored:
@@ -327,7 +332,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                     untranscribed += 1
                                     image_configuration_required = True
                                     if path.suffix.lower() == '.pdf' and unit_link:
-                                        parts.append(unit_link)
+                                        add_part(unit_link)
                                 failures.append('차단')
                                 continue
                             try:
@@ -374,16 +379,24 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                         image_errors += 1
                                 failures.append('차단' if isinstance(error, providers.ProviderRequired) else '실패')
                                 if unit_link:
-                                    parts.append(unit_link)
+                                    add_part(unit_link)
                                 continue
                         text = text.replace('**이미지 속 글자**', '').replace('**이미지 설명**', '').strip()
                         part = (unit_link + text + '\n') if text else unit_link
                         if part.strip():
-                            parts.append(part)
+                            add_part(part, unit.get('separator_before', '\n'))
                 if path.suffix.lower() in AUDIO:
                     warnings.append('오디오 구간은 1초 겹칩니다. 경계의 반복 전사는 자동 삭제하지 않습니다. 표기 시간은 구간 기준입니다.')
                 status = '부분완료' if failures and record['units'] else ('차단' if failures and all(f == '차단' for f in failures) else '실패' if failures else '확인필요' if warnings else '완료')
-                text = '\n'.join(part.strip() for part in parts if part.strip()) + '\n'
+                if path.suffix.lower() == '.pdf':
+                    rendered = []
+                    for index, part in enumerate(parts):
+                        if part.strip():
+                            prefix = part_separators[index] if index < len(part_separators) else '\n'
+                            rendered.append((prefix if rendered else '') + part.strip())
+                    text = ''.join(rendered) + '\n'
+                else:
+                    text = '\n'.join(part.strip() for part in parts if part.strip()) + '\n'
                 if previous and previous.get('signature') == signature and current.is_file() and previous.get('output_hash') == file_hash(current) and current.read_text(encoding='utf-8') == text:
                     published = current
                 else:
