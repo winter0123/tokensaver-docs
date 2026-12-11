@@ -266,7 +266,7 @@ def pdf_markdown_blocks(text_parts):
         if lines[index]['y'] > lines[index - 1]['y']
     ]
     if gaps:
-        tighter_gaps = sorted(gaps)[:max(1, (len(gaps) * 3 + 4) // 5)]
+        tighter_gaps = sorted(gaps)[:max(1, (len(gaps) + 1) // 2)]
         line_spacing = tighter_gaps[len(tighter_gaps) // 2]
     else:
         line_spacing = 0.0
