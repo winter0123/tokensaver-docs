@@ -117,6 +117,29 @@ class PdfInlineImageTests(unittest.TestCase):
             ["page-1-image-1", "page-1-text-1", "page-1-image-2"],
         )
 
+    def test_pdf_text_is_grouped_into_markdown_headings_and_paragraphs(self):
+        blocks = extractors.pdf_markdown_blocks([
+            (10, 10, "1. 판매 API 연결 설정", 18),
+            (40, 10, "1.1 SPP 앱 등록", 15),
+            (75, 10, "SPP(Solution Provider Portal) 로그인", 10),
+            (88, 10, "로그인 후 지역 선택", 10),
+            (125, 10, "새 앱 클라이언트 추가", 10),
+        ])
+        self.assertEqual([text for _, _, text in blocks], [
+            "# 1. 판매 API 연결 설정",
+            "## 1.1 SPP 앱 등록",
+            "SPP(Solution Provider Portal) 로그인 로그인 후 지역 선택",
+            "새 앱 클라이언트 추가",
+        ])
+
+    def test_pdf_wrapped_lines_stay_in_one_paragraph(self):
+        blocks = extractors.pdf_markdown_blocks([
+            (10, 10, "첫 번째 줄", 10),
+            (22, 10, "두 번째 줄", 10),
+        ])
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(blocks[0][2], "첫 번째 줄 두 번째 줄")
+
     def test_text_position_applies_current_page_transform(self):
         x, y = extractors.pdf_text_origin(
             (1, 0, 0, 1, 0, -300),
@@ -144,7 +167,7 @@ class PdfInlineImageTests(unittest.TestCase):
             extractors.pdf_text_origin(None, (1, 0, 0))
 
     def test_only_pdf_cache_version_changes(self):
-        self.assertEqual(format_version(Path("sample.pdf")), 8)
+        self.assertEqual(format_version(Path("sample.pdf")), 9)
         self.assertEqual(format_version(Path("sample.docx")), 4)
         self.assertEqual(format_version(Path("sample.xlsx")), 5)
 
