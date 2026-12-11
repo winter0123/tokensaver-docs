@@ -156,11 +156,12 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
 
 def format_version(path: Path) -> int:
     # XLSX v5 changes the sheet output from cell-address rows to a grid table.
-    # Invalidate cached per-sheet text created by the old v4 extractor.
+    # PDF v6 fixes image bounds extraction against the pypdfium2 page-object API.
+    # Invalidate cached PDF units produced by the old image-position call.
     if path.suffix.lower() == '.xlsx':
         return 5
     if path.suffix.lower() == '.pdf':
-        return 5
+        return 6
     if path.suffix.lower() == '.docx':
         return 4
     if path.suffix.lower() in IMAGES:
