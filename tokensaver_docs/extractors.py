@@ -229,8 +229,10 @@ def pdf_text_origin(cm, tm) -> tuple[float, float]:
     if cm is not None:
         if len(cm) < 6:
             raise ValueError('PDF 페이지 변환 행렬이 올바르지 않습니다.')
+        # Match pypdf's matrix composition order: mult(tm, cm).
         a, b, c, d, e, f = (float(value) for value in cm[:6])
-        x, y = a * x + c * y + e, b * x + d * y + f
+        tx, ty = float(tm[4]), float(tm[5])
+        x, y = float(tm[0]) * e + float(tm[1]) * f + tx, float(tm[2]) * e + float(tm[3]) * f + ty
     return x, y
 
 
