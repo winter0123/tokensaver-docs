@@ -28,6 +28,13 @@ class FakePdfPage:
         return "첫 번째 설명\n두 번째 설명"
 
 
+class FakeTransformedPdfPage(FakePdfPage):
+    def extract_text(self, visitor_text=None):
+        if visitor_text:
+            visitor_text("변환된 설명", (1, 0, 0, 1, 0, -300), (1, 0, 0, 1, 10, 700), None, 12)
+        return "변환된 설명"
+
+
 class FakeImageObject:
     def __init__(self, top, color):
         self.top = top
@@ -90,6 +97,25 @@ class PdfInlineImageTests(unittest.TestCase):
             links = [image_link(unit["path"], root, markdown) for unit in image_units]
             self.assertTrue(all("images/" in link for link in links))
             self.assertTrue((root / "images").is_dir())
+
+    def test_transformed_text_is_sorted_against_image_bounds(self):
+        fake_pdfium = types.SimpleNamespace(
+            PdfDocument=FakePdfiumDocument,
+            raw=types.SimpleNamespace(FPDF_PAGEOBJ_IMAGE=3),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "sample.pdf"
+            source.write_bytes(b"fake pdf")
+            with patch.object(extractors, "PdfReader") as reader, patch.dict(sys.modules, {"pypdfium2": fake_pdfium}):
+                reader.return_value.is_encrypted = False
+                reader.return_value.pages = [FakeTransformedPdfPage()]
+                units = list(extractors.extract(source, root, embedded_pdf_images=True))
+
+        self.assertEqual(
+            [unit["id"] for unit in units],
+            ["page-1-image-1", "page-1-text-1", "page-1-image-2"],
+        )
 
     def test_text_position_applies_current_page_transform(self):
         x, y = extractors.pdf_text_origin(
