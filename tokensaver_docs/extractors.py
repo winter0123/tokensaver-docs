@@ -221,6 +221,21 @@ def word_blocks(container, prefix, folder, seen_assets):
             yield text_unit(f'{key}-unsupported', '확인 사항', '텍스트 상자 또는 변경 추적이 포함되어 있습니다.', '해당 내용의 전체 추출은 보장되지 않습니다.')
 
 
+def pdf_text_origin(cm, tm) -> tuple[float, float]:
+    """Return a text-matrix origin transformed into PDF page user space."""
+    if tm is None or len(tm) < 6:
+        raise ValueError('PDF 텍스트 좌표가 올바르지 않습니다.')
+    x, y = float(tm[4]), float(tm[5])
+    if cm is not None:
+        if len(cm) < 6:
+            raise ValueError('PDF 페이지 변환 행렬이 올바르지 않습니다.')
+        # Match pypdf's matrix composition order: mult(tm, cm).
+        a, b, c, d, e, f = (float(value) for value in cm[:6])
+        tx, ty = float(tm[4]), float(tm[5])
+        x, y = float(tm[0]) * e + float(tm[1]) * f + tx, float(tm[2]) * e + float(tm[3]) * f + ty
+    return x, y
+
+
 def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, embedded_pdf_images=False):
     suffix = path.suffix.lower()
     if suffix == '.pdf':
@@ -244,10 +259,15 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
                     value = fragment.strip()
                     if value:
                         try:
-                            x, y = float(tm[4]), float(tm[5])
+                            x, y = pdf_text_origin(cm, tm)
                         except (TypeError, ValueError, IndexError):
-                            x, y = 0.0, 0.0
-                        text_parts.append((max(0.0, float(page.mediabox.height) - y), x, value))
+                            # Keep text extraction independent from malformed optional
+                            # position metadata; use the text matrix only as a fallback.
+                            try:
+                                x, y = pdf_text_origin(None, tm)
+                            except (TypeError, ValueError, IndexError):
+                                x, y = 0.0, 0.0
+                        text_parts.append((float(page.mediabox.height) - y, x, value))
                 text = page.extract_text(visitor_text=collect_text) if embedded_pdf_images else (page.extract_text() or '')
                 if not embedded_pdf_images:
                     text_parts = [(0.0, 0.0, text)] if text.strip() else []

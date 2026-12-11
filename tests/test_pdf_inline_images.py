@@ -28,6 +28,13 @@ class FakePdfPage:
         return "첫 번째 설명\n두 번째 설명"
 
 
+class FakeTransformedPdfPage(FakePdfPage):
+    def extract_text(self, visitor_text=None):
+        if visitor_text:
+            visitor_text("변환된 설명", (1, 0, 0, 1, 0, -300), (1, 0, 0, 1, 10, 700), None, 12)
+        return "변환된 설명"
+
+
 class FakeImageObject:
     def __init__(self, top, color):
         self.top = top
@@ -91,8 +98,53 @@ class PdfInlineImageTests(unittest.TestCase):
             self.assertTrue(all("images/" in link for link in links))
             self.assertTrue((root / "images").is_dir())
 
+    def test_transformed_text_is_sorted_against_image_bounds(self):
+        fake_pdfium = types.SimpleNamespace(
+            PdfDocument=FakePdfiumDocument,
+            raw=types.SimpleNamespace(FPDF_PAGEOBJ_IMAGE=3),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "sample.pdf"
+            source.write_bytes(b"fake pdf")
+            with patch.object(extractors, "PdfReader") as reader, patch.dict(sys.modules, {"pypdfium2": fake_pdfium}):
+                reader.return_value.is_encrypted = False
+                reader.return_value.pages = [FakeTransformedPdfPage()]
+                units = list(extractors.extract(source, root, embedded_pdf_images=True))
+
+        self.assertEqual(
+            [unit["id"] for unit in units],
+            ["page-1-image-1", "page-1-text-1", "page-1-image-2"],
+        )
+
+    def test_text_position_applies_current_page_transform(self):
+        x, y = extractors.pdf_text_origin(
+            (1, 0, 0, 1, 0, -300),
+            (1, 0, 0, 1, 10, 700),
+        )
+        self.assertEqual((x, y), (10.0, 400.0))
+
+    def test_text_position_without_page_transform(self):
+        self.assertEqual(
+            extractors.pdf_text_origin(None, (1, 0, 0, 1, 10, 700)),
+            (10.0, 700.0),
+        )
+
+    def test_text_position_uses_pypdf_matrix_composition_order(self):
+        self.assertEqual(
+            extractors.pdf_text_origin(
+                (2, 0, 0, 3, 5, 7),
+                (1, 0, 0, 1, 11, 13),
+            ),
+            (16.0, 20.0),
+        )
+
+    def test_invalid_text_matrix_is_rejected(self):
+        with self.assertRaises(ValueError):
+            extractors.pdf_text_origin(None, (1, 0, 0))
+
     def test_only_pdf_cache_version_changes(self):
-        self.assertEqual(format_version(Path("sample.pdf")), 6)
+        self.assertEqual(format_version(Path("sample.pdf")), 7)
         self.assertEqual(format_version(Path("sample.docx")), 4)
         self.assertEqual(format_version(Path("sample.xlsx")), 5)
 
