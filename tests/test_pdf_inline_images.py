@@ -91,8 +91,25 @@ class PdfInlineImageTests(unittest.TestCase):
             self.assertTrue(all("images/" in link for link in links))
             self.assertTrue((root / "images").is_dir())
 
+    def test_text_position_applies_current_page_transform(self):
+        x, y = extractors.pdf_text_origin(
+            (1, 0, 0, 1, 0, -300),
+            (1, 0, 0, 1, 10, 700),
+        )
+        self.assertEqual((x, y), (10.0, 400.0))
+
+    def test_text_position_without_page_transform(self):
+        self.assertEqual(
+            extractors.pdf_text_origin(None, (1, 0, 0, 1, 10, 700)),
+            (10.0, 700.0),
+        )
+
+    def test_invalid_text_matrix_is_rejected(self):
+        with self.assertRaises(ValueError):
+            extractors.pdf_text_origin(None, (1, 0, 0))
+
     def test_only_pdf_cache_version_changes(self):
-        self.assertEqual(format_version(Path("sample.pdf")), 6)
+        self.assertEqual(format_version(Path("sample.pdf")), 7)
         self.assertEqual(format_version(Path("sample.docx")), 4)
         self.assertEqual(format_version(Path("sample.xlsx")), 5)
 
