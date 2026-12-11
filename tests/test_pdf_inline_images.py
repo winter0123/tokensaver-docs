@@ -125,12 +125,27 @@ class PdfInlineImageTests(unittest.TestCase):
             (88, 10, "로그인 후 지역 선택", 10),
             (125, 10, "새 앱 클라이언트 추가", 10),
         ])
-        self.assertEqual([text for _, _, text in blocks], [
+        self.assertEqual([text for _, _, text, _ in blocks], [
             "# 1. 판매 API 연결 설정",
             "## 1.1 SPP 앱 등록",
             "SPP(Solution Provider Portal) 로그인 로그인 후 지역 선택",
             "새 앱 클라이언트 추가",
         ])
+
+    def test_pdf_paragraph_breaks_follow_relative_vertical_whitespace(self):
+        blocks = extractors.pdf_markdown_blocks([
+            (10, 10, "첫 문장 첫 줄", 10),
+            (22, 10, "첫 문장 둘째 줄", 10),
+            (34, 10, "첫 문장 셋째 줄", 10),
+            (58, 10, "다음 문단", 10),
+            (70, 10, "다음 문단 이어짐", 10),
+        ])
+        self.assertEqual([block[2] for block in blocks], [
+            "첫 문장 첫 줄 첫 문장 둘째 줄 첫 문장 셋째 줄",
+            "다음 문단 다음 문단 이어짐",
+        ])
+        self.assertEqual(blocks[0][3], "")
+        self.assertEqual(blocks[1][3], "\\n\\n")
 
     def test_pdf_heading_is_detected_when_page_has_only_two_font_sizes(self):
         blocks = extractors.pdf_markdown_blocks([
