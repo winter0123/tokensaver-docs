@@ -258,20 +258,20 @@ def pdf_markdown_blocks(text_parts):
         for line in lines
     ]
 
+    sizes = sorted(line['size'] for line in lines if line['size'] > 0)
+    median_size = sizes[(len(sizes) - 1) // 2]
+
     # Estimate normal line spacing from the tighter gaps on this page.
-    # Large paragraph gaps must not inflate the baseline estimate.
+    # A page with only two text lines may have no reliable line-spacing
+    # sample: cap the estimate relative to font size so a large paragraph
+    # gap is not mistaken for ordinary line spacing.
     gaps = [
         lines[index]['y'] - lines[index - 1]['y']
         for index in range(1, len(lines))
         if lines[index]['y'] > lines[index - 1]['y']
     ]
-    if gaps:
-        line_spacing = min(gaps)
-    else:
-        line_spacing = 0.0
-
-    sizes = sorted(line['size'] for line in lines if line['size'] > 0)
-    median_size = sizes[(len(sizes) - 1) // 2]
+    line_spacing = min(gaps) if gaps else 0.0
+    line_spacing = min(line_spacing, median_size * 1.5)
     paragraph_gap = max(median_size * 1.6, line_spacing * 1.5)
     blocks, paragraph = [], []
     next_separator = ''
