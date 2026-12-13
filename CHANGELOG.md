@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.21 — preview
+
+- Preserve PDF heading hierarchy and paragraph boundaries using font sizes and measured source whitespace.
+- Keep PDF preparation local and lightweight: no new dependencies, OCR pipeline, or AI conversion calls.
+
 ## 0.5.20 — preview
 
 - Correct PDF text-coordinate transformation and invalidate cached PDF extraction results so reading order is rebuilt with the corrected positions.
