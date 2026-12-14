@@ -929,7 +929,7 @@ for (const [session,approval] of [['english','Yes, analyze it.'],['korean','네,
   const reply={sessionID:session,messages:[...initial.messages,{info:{role:'assistant'},parts:[]},{info:{role:'user'},parts:[{type:'text',text:approval}]}],system:[]};
   await userPrompt(session,`${session}-user-2`,approval);
   await contextHook(reply);
-  assert.match(reply.system.at(-1).text,/already configured or selected.*explicitly approves.*immediately call tokensaver_docs_prepare.*image_mode analyze/i);
+  assert.match(reply.system.at(-1).text,/exact image model is already configured.*ask exactly one native question.*permission for this conversion only.*call tokensaver_docs_prepare once with image_mode analyze/i);
   const result=JSON.parse((await prepare.execute({source:'photo.png',image_mode:'analyze'},{sessionID:session})).content);
   assert.equal(result.status,'ready');
   assert.ok(result.args.includes('--model-provider'));

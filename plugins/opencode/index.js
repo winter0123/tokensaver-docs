@@ -138,7 +138,7 @@ function setSessionRequest(sessionID, request) {
 
 const conversionInstruction = 'For conversion, call tokensaver_docs_prepare immediately with the named source and any requested output directory. HTML/HTM Markdown is saved beside the source by default; respect an explicitly requested output directory. Use only the output path returned by the tool. Omit image and model options unless the user requested them. Report the output paths and image analysis status. Ask only when the source path is missing, ambiguous or inaccessible. If preparation reports model_incompatible, display its choices and continue with the selected model or save-path. Respect an explicitly chosen alternative converter.';
 const audioConversionInstruction = 'For this explicit local audio conversion request, use tokensaver_docs_setup_audio to ask the user to select tiny, base, or small, then show the returned exact download size and wait for the user’s explicit download confirmation. After setup, call tokensaver_docs_convert_audio to ask for separate explicit local transcription consent. Convert only the single audio file the user named, with the configured local whisper.cpp profile; never use an external provider or process folders. If any question is unanswered, declined, or canceled, stop without downloading or transcribing.';
-const selectedModelApprovalInstruction = 'An image model is already configured or selected. If the user explicitly approves image analysis, immediately call tokensaver_docs_prepare with image_mode analyze using that exact model. Use the exact already selected image provider and model. The completed UI model picker with an explicit image-transfer/future-use disclosure already counts as permission, and a completed 이번에만 허용 selection approves this conversion. Do not ask the user to type an approval sentence or display a second consent form. If no informed model choice or one-time permission exists, require one UI choice that clearly identifies the service and destination; never infer it from agent-written prose. Local-only processing never requires an external transfer approval.';
+const selectedModelApprovalInstruction = 'The exact image model is already configured. Ask exactly one native question naming that provider/model and explaining that this conversion sends the image to that service. A completed affirmative answer grants permission for this conversion only. Then call tokensaver_docs_prepare once with image_mode analyze and the exact selected model. Do not reopen model selection, call setup_model, save persistent external-image permission, or ask for another approval. If declined or canceled, stop without sending the image. Local-only processing never requires external-transfer approval.';
 const completedConversionInstruction = 'Preparation is complete. Return the reported Markdown paths and status to the user. Do not call any more tools or reread the result.';
 const documentQuestionInstruction = 'Call tokensaver_docs_context first for this local document question. Pass the named path and literal search keywords. For a non-English question on a document of unknown language, include English equivalents in the same query. This tool handles unconverted documents without model setup. For a whole-document summary, cover its section evidence; if truncated, continue from next before calling it complete. Answer only relevant facts and cite as <project-relative source filename> [L<n>], copying the exact tag; never recount lines or reproduce the full evidence.';
 const retryDocumentSearchInstruction = 'The search found no matching terms. Retry tokensaver_docs_context once with shorter literal keywords from the likely document language. Include English equivalents if the previous query had only non-English words.';
@@ -476,16 +476,12 @@ export function recordQuestionAnswers(event, request) {
           ...(runtime === 'local' ? {network_policy:request.catalogNetworkPolicy || 'local_only',
             endpoint:request.catalogEndpoint} : {})};
         const external = runtime !== 'local';
-        // The model-selection question itself can provide informed consent:
-        // disclose the service/image transfer and future default in that
-        // SAME question, rather than showing a second approval form.
+        // Model choice grants approval for this conversion only.
+        // Future default selection must never imply persistent transfer consent.
         const disclosure = /(?:외부|전송|업로드|제공자|send|upload|external)/i.test(prompt) &&
-          /(?:이미지|사진|image|photo)/i.test(prompt);
-        if (external && disclosure) {
-          request.uiConsent = {...request.uiModel};
-          if (/(?:향후|이후|앞으로|매번|항상|기본값|future|default|subsequent|remember)/i.test(prompt))
-            request.uiPersistentConsent = {...request.uiModel};
-        }
+          /(?:이미지|사진|image|photo)/i.test(prompt) &&
+          /(?:이번(?:\s*변환|\s*작업)?(?:에만|에 한해|만)|one.time|only this|this conversion only)/i.test(prompt);
+        if (external && disclosure) request.uiConsent = {...request.uiModel};
         if (!external) request.uiConsent = {...request.uiModel};
         continue;
       }
@@ -645,8 +641,8 @@ export function normalizeImageWizardQuestion(input, request) {
   return replaceFirst({
     header:'TokenSaver 모델',
     question:request.uiRuntime.runtime === 'local'
-      ? '이미지 분석 모델을 선택하세요. 로컬 서버에서 분석하며 외부 서비스로 이미지를 전송하지 않습니다. 선택한 모델은 이후 변환에도 기본값으로 저장됩니다.'
-      : '이미지 분석 모델을 선택하세요. 선택한 외부 서비스로 이미지가 전송되며, 모델은 이후 변환에도 기본값으로 저장됩니다.',
+      ? '이미지 분석 모델을 선택하세요. 로컬 서버에서 분석하며 외부 서비스로 이미지를 전송하지 않습니다.'
+      : '이미지 분석 모델을 선택하세요. 선택한 외부 서비스로 현재 변환의 이미지가 전송됩니다. 모델 선택은 이번 변환에만 적용됩니다.',
     options
   });
 }
@@ -1001,7 +997,7 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
   tool: {
     tokensaver_docs_prepare: tool({
       description: 'Prepare supported local documents and images as Markdown. Call first for file-to-Markdown requests. HTML/HTM Markdown is saved beside its source by default; an explicitly supplied output directory is respected. By default omit image mode and model so the shared preferences can be applied. Return output paths and any pending image descriptions. Use explicit options only on request, and send images only through an authorized provider.',
-      args: { source: tool.schema.string(), output: tool.schema.string().optional(), transcribe_images: tool.schema.boolean().optional(), image_mode: tool.schema.enum(['analyze','preserve','placeholder','save-path']).optional(), model_provider: tool.schema.enum(['openrouter','codex','claude']).optional(), model: tool.schema.string().optional(), allow_unverified_model: tool.schema.boolean().optional() },
+      args: { source: tool.schema.string(), output: tool.schema.string().optional(), transcribe_images: tool.schema.boolean().optional(), image_mode: tool.schema.enum(['analyze','preserve','placeholder','save-path']).optional(), model_provider: tool.schema.enum(['openrouter','codex','claude','opencode']).optional(), model: tool.schema.string().optional(), allow_unverified_model: tool.schema.boolean().optional() },
       execute: ({source,output,transcribe_images,image_mode,model_provider,model,allow_unverified_model,project}, env) => run(['prepare',source,...(project ? ['--project',project] : []),...(output ? ['--output',output] : []),...(transcribe_images === undefined ? [] : [transcribe_images ? '--transcribe-images' : '--skip-image-transcription']),...(image_mode ? ['--image-mode',image_mode] : []),...(model_provider ? ['--model-provider',model_provider] : []),...(model ? ['--model',model] : []),...(allow_unverified_model ? ['--allow-unverified-model'] : [])], env),
     }),
     tokensaver_docs_reader: tool({
@@ -1257,11 +1253,11 @@ export default {
               return { content: choiceError('Use the selected image model or ask the user to select another model first.') };
             }
             request.profile = selected;
-            if (selected) callInput = ['local', 'opencode'].includes(selected.provider)
-              // These runtime profiles include a persistent trusted transport
-              // policy and cannot be represented by legacy bare model flags.
+            if (selected) callInput = selected.provider === 'local'
               ? { ...input, model_provider: undefined, model: undefined }
-              : { ...input, model_provider: selected.provider, model: selected.model };
+              : { ...input, image_mode:'analyze', model_provider:selected.provider,
+                  model:selected.model,
+                  ...(selected.provider === 'opencode' ? {allow_unverified_model:true} : {}) };
           }
           if (name === 'tokensaver_docs_setup_model' && input.confirmed && request.defaultConfirmation) {
             if ((input.model && input.model !== request.defaultConfirmation.model) ||
@@ -1478,8 +1474,9 @@ export default {
           return;
         }
         event.system.push({type:'text',text:request.audio ? audioConversionInstruction : conversionInstruction});
-        if (request.pending && request.profile && !request.uiConsent &&
-            !request.profile.persistentConsent && request.profile.provider !== 'local')
+        const selectedImageProfile=request.profile ?? request.uiModel;
+        if (request.pending && selectedImageProfile && !request.uiConsent &&
+            !selectedImageProfile.persistentConsent && selectedImageProfile.provider !== 'local')
           event.system.push({type:'text',text:selectedModelApprovalInstruction});
       }
     });
@@ -1624,13 +1621,12 @@ export default {
             ? request.uiModel.model.slice((provider+'/').length)
             : request.uiModel.model;
           const local = runtime === 'local';
-          if (local || (request.uiPersistentConsent?.provider === request.uiModel.provider &&
-                        request.uiPersistentConsent?.model === request.uiModel.model)) {
+          // Persist local-only defaults; external model choices are per-conversion.
+          if (local) {
             args=['preferences','--set-mode','analyze',
               '--runtime',runtime,'--provider',provider,'--model',model,
-              '--network-policy',local ? request.catalogNetworkPolicy || 'local_only' : 'external_allowed',
-              ...(local && request.catalogEndpoint ? ['--endpoint',request.catalogEndpoint] : []),
-              ...(!local ? ['--allow-external-images'] : [])];
+              '--network-policy',request.catalogNetworkPolicy || 'local_only',
+              ...(request.catalogEndpoint ? ['--endpoint',request.catalogEndpoint] : [])];
           }
         }
         if (args) {
