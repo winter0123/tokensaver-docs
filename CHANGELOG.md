@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.24 — preview
+
+- For standalone PNG/JPG-to-Markdown requests, direct the active agent to add readable image text to the existing Markdown using its native image capability when available.
+- Preserve the source image and Markdown link; do not ask the user to transcribe content already visible in the image.
+- Keep embedded PDF/HTML image handling unchanged and report when image text cannot be extracted.
+- Keep TokenSaver lightweight: no OCR dependency, no additional runtime, no automatic external vision call, and no new model/provider request.
+
+
 ## 0.5.23 — preview
 
 - Classify OpenCode image-engine input rejections separately from local attachment failures and show a sanitized, actionable diagnostic.
