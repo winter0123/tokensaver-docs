@@ -209,6 +209,21 @@ assert.equal(request.uiRuntime.provider,'ollama');
 assert.equal(request.uiModel.provider,'local');
 assert.equal(request.uiModel.model,'llava:latest');
 assert.equal(request.uiPersistentConsent,null);
+const openCode={conversion:true,uiMode:'analyze'};
+const openSend=(question,options,selected)=>recordQuestionAnswers({
+  tool:'question',status:'completed',
+  input:{questions:[{question,options:options.map(label=>({label}))}]},
+  result:{output:{answers:[[selected]]}}
+},openCode);
+openSend('이미지 분석에 사용할 서비스(플랫폼)를 먼저 선택하세요.',
+  ['Codex / GPT','Claude Code','OpenCode','로컬 LLM'],'OpenCode');
+openCode.catalogModels=[{provider:'deepseek',id:'deepseek-v4.1-flash-free'}];
+openSend('이미지 분석 모델을 선택하세요. 선택한 외부 서비스로 이번 변환에 한해 이미지가 전송됩니다.',
+  ['deepseek/deepseek-v4.1-flash-free'],'deepseek/deepseek-v4.1-flash-free');
+assert.deepEqual(openCode.uiRuntime,{runtime:'opencode',provider:'deepseek'});
+assert.deepEqual(openCode.uiModel,{provider:'opencode',model:'deepseek/deepseek-v4.1-flash-free'});
+assert.deepEqual(openCode.uiConsent,openCode.uiModel);
+assert.equal(openCode.uiPersistentConsent,undefined);
 console.log('PASS form choices, catalog model and one-time authorization');
 """
         env = dict(os.environ, TOKENSAVER_DOCS_PLUGIN=str(Path(os.environ['TOKENSAVER_DOCS_PLUGIN']).resolve()))
