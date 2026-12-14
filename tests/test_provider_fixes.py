@@ -1,4 +1,4 @@
-import json,subprocess,tempfile,unittest
+import json,os,subprocess,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 from PIL import Image
