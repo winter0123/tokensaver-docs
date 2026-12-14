@@ -191,7 +191,7 @@ def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
         result['settings_warning'] = 'invalid_saved_preferences'
     if pending_images and any(r.get('untranscribed_images', 0) for r in records):
         result['image_analysis'] = 'pending_authorized_model'
-        result['next'] = 'Report the saved Markdown and that image descriptions could not be generated without an authorized model.'
+        result['next'] = ('Report the saved Markdown path. For a standalone image, if the active agent can inspect local images, use its native vision once to add readable image text to the existing Markdown while preserving the image link; do not send the image to another service or add a new model call. If native image inspection is unavailable, report that image text remains unextracted and ask whether to configure an image model or keep the image-only Markdown.')
     if has_errors and missing_model:
         result['next'] += ' Some images also failed for other reasons; check file warnings.'
     for record in records:
