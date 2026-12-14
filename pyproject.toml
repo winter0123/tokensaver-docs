@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tokensaver-docs"
-# v0.5.22: transformed PDF font metrics and paragraph grouping.
+# v0.5.22: PDF layout fix; package, manifests, and native launcher pins synchronized.
 version = "0.5.22"
 description = "TokenSaver Docs: prepare documents once and retrieve bounded evidence for AI coding agents"
 readme = "README.md"
