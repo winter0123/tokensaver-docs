@@ -156,12 +156,12 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
 
 def format_version(path: Path) -> int:
     # XLSX v5 changes the sheet output from cell-address rows to a grid table.
-    # PDF v8 applies the current transformation matrix to visitor text coordinates.
-    # Rebuild cached PDF units whose text/image order used incorrect positions.
+    # PDF v10 uses rendered font sizes for heading and paragraph detection.
+    # Rebuild cached PDF units produced with nominal (often 1pt) font sizes.
     if path.suffix.lower() == '.xlsx':
         return 5
     if path.suffix.lower() == '.pdf':
-        return 9
+        return 10
     if path.suffix.lower() == '.docx':
         return 4
     if path.suffix.lower() in IMAGES:
