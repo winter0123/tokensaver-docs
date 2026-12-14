@@ -167,7 +167,7 @@ send('이미지 분석에 사용할 서비스(플랫폼)를 선택하세요.',
   ['Codex / GPT','Claude Code','OpenCode','API / OpenRouter','로컬 LLM'],'API / OpenRouter');
 assert.deepEqual(request.uiRuntime,{runtime:'api',provider:'openrouter'});
 request.catalogModels=[{provider:'openrouter',id:'anthropic/vision-test'}];
-send('이미지 분석 모델을 선택하세요. 이번 변환의 이미지가 외부 서비스로 전송됩니다.',
+send('이미지 분석 모델을 선택하세요. 이번 변환에 한해 이미지가 외부 서비스로 전송됩니다.',
   ['anthropic/vision-test — image'],'anthropic/vision-test — image');
 assert.deepEqual(request.uiModel,{provider:'openrouter',model:'anthropic/vision-test'});
 assert.deepEqual(request.uiConsent,request.uiModel);
