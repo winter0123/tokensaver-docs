@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.23 — preview
+
+- Classify OpenCode image-engine input rejections separately from local attachment failures and show a sanitized, actionable diagnostic.
+- Add regression coverage for stderr and JSON error responses without exposing request IDs or credentials.
+- Add an opt-in live OpenCode image smoke test for authenticated local environments; regular CI does not make model/API calls.
+- Keep the plugin lightweight: no new dependencies, no automatic model fallback, and no changes to document conversion pipelines.
+
 ## 0.5.22 — preview
 
 - Detect PDF heading sizes using transformed font metrics and preserve paragraph boundaries without adding blank lines after every extracted line.

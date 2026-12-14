@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tokensaver-docs"
-# v0.5.22: PDF layout fix; package, manifests, and native launcher pins synchronized.
-version = "0.5.22"
+# v0.5.23: OpenCode image-engine diagnostics and optional live image smoke test.
+version = "0.5.23"
 description = "TokenSaver Docs: prepare documents once and retrieve bounded evidence for AI coding agents"
 readme = "README.md"
 license = "MIT"
