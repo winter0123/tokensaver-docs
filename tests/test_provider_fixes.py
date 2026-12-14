@@ -136,7 +136,11 @@ class ProviderFixTests(unittest.TestCase):
                      'set TOKENSAVER_OPENCODE_LIVE_TEST=1 to call the authenticated OpenCode CLI')
 class OpenCodeLiveImageTests(unittest.TestCase):
  def test_selected_opencode_model_reads_an_attached_image(self):
-  """Optional live test; set TOKENSAVER_OPENCODE_LIVE_MODEL to override the DeepSeek default.
+  """Optional live test; accepts a local image path and defaults to a generated fixture.
+
+  Set TOKENSAVER_OPENCODE_LIVE_MODEL to override the DeepSeek default.
+  Set TOKENSAVER_OPENCODE_LIVE_IMAGE to test an existing file such as news.png.
+  Set TOKENSAVER_OPENCODE_LIVE_EXPECT_TEXT to assert an expected OCR substring.
 
   Run with:
     TOKENSAVER_OPENCODE_LIVE_TEST=1 python -m unittest discover -s tests -p test_provider_fixes.py -v
@@ -144,19 +148,31 @@ class OpenCodeLiveImageTests(unittest.TestCase):
   if not shutil.which('opencode'):
    self.skipTest('OpenCode CLI is not installed')
   model=os.environ.get('TOKENSAVER_OPENCODE_LIVE_MODEL','opencode/deepseek-v4.1-flash-free')
+  expected=os.environ.get('TOKENSAVER_OPENCODE_LIVE_EXPECT_TEXT')
   with tempfile.TemporaryDirectory(prefix='tokensaver-opencode-live-') as folder:
-   path=Path(folder)/'tokensaver-live-image.png'
-   image=Image.new('RGB',(1280,800),'white')
-   draw=ImageDraw.Draw(image)
-   draw.rectangle((70,70,500,420),fill='#e53935')
-   draw.ellipse((700,90,1130,520),fill='#1565c0')
-   font=ImageFont.load_default(size=76)
-   draw.text((80,650),'TOKENSAVER 8274',fill='black',font=font)
-   image.save(path)
+   source=os.environ.get('TOKENSAVER_OPENCODE_LIVE_IMAGE')
+   if source:
+    path=Path(source).expanduser().resolve()
+    if not path.is_file():
+     self.fail('TOKENSAVER_OPENCODE_LIVE_IMAGE does not point to a file')
+   else:
+    path=Path(folder)/'tokensaver-live-image.png'
+    image=Image.new('RGB',(1280,800),'white')
+    draw=ImageDraw.Draw(image)
+    draw.rectangle((70,70,500,420),fill='#e53935')
+    draw.ellipse((700,90,1130,520),fill='#1565c0')
+    font=ImageFont.load_default(size=76)
+    draw.text((80,650),'TOKENSAVER 8274',fill='black',font=font)
+    image.save(path)
+    expected=expected or 'TOKENSAVER 8274'
+   with Image.open(path) as opened:
+    opened.verify()
    result=generate(path,'image',{'provider':'opencode','model':model})
    payload=json.loads(result['text'])
    self.assertIsInstance(payload.get('image_text'),str)
    self.assertIsInstance(payload.get('image_description'),str)
-   normalized=''.join(char.casefold() for char in payload['image_text'] if char.isalnum())
-   self.assertIn('tokensaver8274',normalized,result['text'])
+   if expected:
+    normalized=''.join(char.casefold() for char in payload['image_text'] if char.isalnum())
+    expected_normalized=''.join(char.casefold() for char in expected if char.isalnum())
+    self.assertIn(expected_normalized,normalized,result['text'])
    self.assertTrue(payload['image_description'].strip())
