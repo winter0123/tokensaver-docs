@@ -40,7 +40,7 @@ class PdfTextLayoutTests(unittest.TestCase):
         self.assertEqual(blocks[0][2], "# 1. 판매 API 연결 설정")
         self.assertEqual(blocks[1][2], "첫 문장 첫 줄 첫 문장 둘째 줄")
         self.assertEqual(blocks[2][2], "다음 문단")
-        self.assertEqual(blocks[2][3], "\\n\\n")
+        self.assertEqual(blocks[2][3], "\n\n")
 
     def test_pdf_cache_version_invalidates_old_layout(self):
         self.assertEqual(format_version(Path("sample.pdf")), 10)
