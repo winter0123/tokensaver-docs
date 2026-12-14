@@ -122,6 +122,8 @@ class PreparationChoiceTests(unittest.TestCase):
                 result = prepare_documents(source, output, onboarding=True)
             self.assertEqual(result['image_analysis'], 'pending_authorized_model')
             self.assertEqual(result['ai_calls'], 0)
+            self.assertIn('embedded image text could not be generated', result['next'])
+            self.assertNotIn('native vision', result['next'])
             self.assertIn('](images/', Path(result['files'][0]['output']).read_text())
             preview, = (output / 'images').glob('*.png')
             with Image.open(preview) as image:
