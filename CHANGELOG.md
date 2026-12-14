@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.22 — preview
+
+- Detect PDF heading sizes using transformed font metrics and preserve paragraph boundaries without adding blank lines after every extracted line.
+- Invalidate cached PDF layout data so existing PDFs are prepared again with the corrected structure.
+- Keep PDF preparation lightweight: no new dependencies, OCR pipeline, or AI conversion calls.
+
+
 ## 0.5.21 — preview
 
 - Preserve PDF heading hierarchy and paragraph boundaries using font sizes and measured source whitespace.
