@@ -373,42 +373,67 @@ def _generate_opencode(path: Path, model: str) -> dict:
         raise ConversionError('OpenCode CLI가 설치되어 있지 않습니다. 외부 모델로 변경하지 않았습니다.')
 
     prompt = IMAGE_PROMPT + ' 이미지를 설명하되 다른 도구를 호출하지 마세요.'
-    with tempfile.TemporaryDirectory(prefix='tokensaver-opencode-vision-') as directory:
-        # Keep OpenCode's normal global and project config discovery. The
-        # temporary config directory contributes only this isolated no-tools
-        # agent; running from the image's parent lets OpenCode discover the
-        # nearest project config (including provider/model configuration).
-        config_dir = Path(directory) / 'opencode-config'
-        agent_dir = config_dir / 'agents'
+    # Put only a uniquely named, temporary agent in the project config tree.
+    # Do not override OPENCODE_CONFIG_DIR: that would hide the user's global
+    # provider configuration and could make an otherwise available model fail.
+    project_dir = path.parent.resolve()
+    project_config_dir = project_dir / '.opencode'
+    agent_dir = project_config_dir / 'agents'
+    if project_config_dir.is_symlink() or agent_dir.is_symlink():
+        raise ConversionError('OpenCode 프로젝트 설정 경로가 심볼릭 링크입니다. 안전을 위해 분석을 중단했습니다.')
+    created_config_dir = not project_config_dir.exists()
+    created_agent_dir = not agent_dir.exists()
+    agent_path = None
+    try:
         agent_dir.mkdir(parents=True, exist_ok=True)
-        (agent_dir / 'tokensaver-vision.md').write_text(
-            '---\n'
-            'description: TokenSaver image-only vision analysis; all tools denied\n'
-            'mode: primary\n'
-            'steps: 1\n'
-            'permissions:\n'
-            '  - action: "*"\n'
-            '    resource: "*"\n'
-            '    effect: deny\n'
-            '---\n'
-            'Analyze only the image attached to this request. Output JSON only.\n',
-            encoding='utf-8',
-        )
+        with tempfile.NamedTemporaryFile(
+                mode='w', encoding='utf-8', prefix='tokensaver-vision-',
+                suffix='.md', dir=agent_dir, delete=False) as agent_file:
+            agent_file.write(
+                '---\\n'
+                'description: TokenSaver image-only vision analysis; all tools denied\\n'
+                'mode: primary\\n'
+                'steps: 1\\n'
+                'permissions:\\n'
+                '  - action: "*"\\n'
+                '    resource: "*"\\n'
+                '    effect: deny\\n'
+                '---\\n'
+                'Analyze only the image attached to this request. Output JSON only.\\n'
+            )
+            agent_path = Path(agent_file.name)
         args = [binary, 'run', '--standalone', '--archived', '--format', 'json',
-                '--agent', 'tokensaver-vision', '--model', model,
+                '--agent', agent_path.stem, '--model', model,
                 '--file', str(path.resolve()), prompt]
-        env = dict(os.environ)
-        env['OPENCODE_CONFIG_DIR'] = str(config_dir)
         try:
             result = subprocess.run(
-                args, cwd=str(path.parent.resolve()), env=env,
+                args, cwd=str(project_dir), env=dict(os.environ),
                 capture_output=True, text=True,
                 encoding='utf-8', errors='replace', timeout=240, check=False)
         except subprocess.TimeoutExpired:
             raise ConversionError('OpenCode 이미지 분석 시간이 초과됐습니다. 다른 모델로 전환하지 않았습니다.') from None
         except OSError:
             raise ConversionError('OpenCode 이미지 분석을 시작할 수 없습니다.') from None
-
+    except ConversionError:
+        raise
+    except OSError:
+        raise ConversionError('OpenCode 프로젝트에 임시 이미지 분석 에이전트를 만들 수 없습니다. 프로젝트 쓰기 권한을 확인하세요.') from None
+    finally:
+        if agent_path is not None:
+            try:
+                agent_path.unlink()
+            except FileNotFoundError:
+                pass
+        if created_agent_dir:
+            try:
+                agent_dir.rmdir()
+            except OSError:
+                pass
+        if created_config_dir:
+            try:
+                project_config_dir.rmdir()
+            except OSError:
+                pass
     if len(result.stdout) > 8 * 1024 * 1024:
         raise ConversionError('OpenCode 이미지 분석 출력이 너무 큽니다.')
 
