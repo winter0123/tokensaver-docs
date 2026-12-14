@@ -171,7 +171,7 @@ send('이미지 분석 모델을 선택하세요. 이번 변환에 한해 이미
   ['anthropic/vision-test — image'],'anthropic/vision-test — image');
 assert.deepEqual(request.uiModel,{provider:'openrouter',model:'anthropic/vision-test'});
 assert.deepEqual(request.uiConsent,request.uiModel);
-assert.equal(request.uiPersistentConsent,undefined);
+assert.equal(request.uiPersistentConsent,null);
 const oneTime={conversion:true,uiMode:'analyze',
   uiModel:{provider:'openrouter',model:'anthropic/vision-test'}};
 const oldSend=(selected,status='completed')=>recordQuestionAnswers({
