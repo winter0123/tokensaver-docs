@@ -479,7 +479,8 @@ export function recordQuestionAnswers(event, request) {
         // Model choice grants approval for this conversion only.
         // Future default selection must never imply persistent transfer consent.
         const disclosure = /(?:외부|전송|업로드|제공자|send|upload|external)/i.test(prompt) &&
-          /(?:이미지|사진|image|photo)/i.test(prompt);
+          /(?:이미지|사진|image|photo)/i.test(prompt) &&
+          /(?:이번(?:\s*변환|\s*작업)?(?:에만|에 한해|만)|one.time|only this|this conversion only)/i.test(prompt);
         if (external && disclosure) request.uiConsent = {...request.uiModel};
         if (!external) request.uiConsent = {...request.uiModel};
         continue;
