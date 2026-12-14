@@ -1,7 +1,7 @@
-import json,os,subprocess,tempfile,unittest
+import json,os,shutil,subprocess,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
-from PIL import Image
+from PIL import Image,ImageDraw,ImageFont
 from tokensaver_docs.providers import generate
 
 class ProviderFixTests(unittest.TestCase):
@@ -101,3 +101,78 @@ class ProviderFixTests(unittest.TestCase):
    ):
     with self.assertRaisesRegex(ConversionError,'인증 또는 계정 권한 오류'):
      generate(path,'image',{'provider':'opencode','model':'deepseek/deepseek-v4.1-flash-free'})
+
+
+ def test_opencode_classifies_image_engine_rejection_without_leaking_details(self):
+  from tokensaver_docs.providers import ConversionError
+  message='Upstream request failed: [invalid_request_error] image input is not available on this engine (request_id: gw-private-request-id) api_key=private-value'
+  outputs=[
+   subprocess.CompletedProcess([],1,'',message),
+   subprocess.CompletedProcess([],1,json.dumps({
+    'type':'error','error':{'data':{'message':message}}
+   }),''),
+  ]
+  with tempfile.TemporaryDirectory() as folder:
+   path=Path(folder)/'news.png';Image.new('RGB',(32,32),'white').save(path)
+   for completed in outputs:
+    with self.subTest(stdout=bool(completed.stdout)), \
+      patch('tokensaver_docs.providers.shutil.which',return_value='/usr/bin/opencode'), \
+      patch('tokensaver_docs.providers.subprocess.run',return_value=completed) as run:
+     with self.assertRaises(ConversionError) as caught:
+      generate(path,'image',{'provider':'opencode','model':'deepseek/deepseek-v4.1-flash-free'})
+     error=str(caught.exception)
+     self.assertIn('이미지 입력을 거부했습니다',error)
+     self.assertIn('파일 첨부 문제로 단정할 수 없습니다',error)
+     self.assertNotIn('gw-private-request-id',error)
+     self.assertNotIn('private-value',error)
+     self.assertEqual(run.call_count,1)
+     args=run.call_args.args[0]
+     self.assertEqual(args[args.index('--model')+1],'deepseek/deepseek-v4.1-flash-free')
+     self.assertEqual(args[args.index('--file')+1],str(path.resolve()))
+     self.assertFalse(list((path.parent/'.opencode'/'agents').glob('tokensaver-vision-*.md')))
+
+
+@unittest.skipUnless(os.environ.get('TOKENSAVER_OPENCODE_LIVE_TEST') == '1',
+                     'set TOKENSAVER_OPENCODE_LIVE_TEST=1 to call the authenticated OpenCode CLI')
+class OpenCodeLiveImageTests(unittest.TestCase):
+ def test_selected_opencode_model_reads_an_attached_image(self):
+  """Optional live test; accepts a local image path and defaults to a generated fixture.
+
+  Set TOKENSAVER_OPENCODE_LIVE_MODEL to override the DeepSeek default.
+  Set TOKENSAVER_OPENCODE_LIVE_IMAGE to test an existing file such as news.png.
+  Set TOKENSAVER_OPENCODE_LIVE_EXPECT_TEXT to assert an expected OCR substring.
+
+  Run with:
+    TOKENSAVER_OPENCODE_LIVE_TEST=1 python -m unittest discover -s tests -p test_provider_fixes.py -v
+  """
+  if not shutil.which('opencode'):
+   self.skipTest('OpenCode CLI is not installed')
+  model=os.environ.get('TOKENSAVER_OPENCODE_LIVE_MODEL','opencode/deepseek-v4.1-flash-free')
+  expected=os.environ.get('TOKENSAVER_OPENCODE_LIVE_EXPECT_TEXT')
+  with tempfile.TemporaryDirectory(prefix='tokensaver-opencode-live-') as folder:
+   source=os.environ.get('TOKENSAVER_OPENCODE_LIVE_IMAGE')
+   if source:
+    path=Path(source).expanduser().resolve()
+    if not path.is_file():
+     self.fail('TOKENSAVER_OPENCODE_LIVE_IMAGE does not point to a file')
+   else:
+    path=Path(folder)/'tokensaver-live-image.png'
+    image=Image.new('RGB',(1280,800),'white')
+    draw=ImageDraw.Draw(image)
+    draw.rectangle((70,70,500,420),fill='#e53935')
+    draw.ellipse((700,90,1130,520),fill='#1565c0')
+    font=ImageFont.load_default(size=76)
+    draw.text((80,650),'TOKENSAVER 8274',fill='black',font=font)
+    image.save(path)
+    expected=expected or 'TOKENSAVER 8274'
+   with Image.open(path) as opened:
+    opened.verify()
+   result=generate(path,'image',{'provider':'opencode','model':model})
+   payload=json.loads(result['text'])
+   self.assertIsInstance(payload.get('image_text'),str)
+   self.assertIsInstance(payload.get('image_description'),str)
+   if expected:
+    normalized=''.join(char.casefold() for char in payload['image_text'] if char.isalnum())
+    expected_normalized=''.join(char.casefold() for char in expected if char.isalnum())
+    self.assertIn(expected_normalized,normalized,result['text'])
+   self.assertTrue(payload['image_description'].strip())

@@ -348,6 +348,12 @@ def _opencode_error_hint(message: str) -> str:
         return '인증 또는 계정 권한 오류입니다. OpenCode의 제공자 로그인 상태를 확인하세요.'
     if any(term in detail for term in ('429', 'rate limit', 'too many requests', 'quota exceeded', 'usage limit')):
         return '요청 한도 또는 사용량 제한에 걸렸습니다. 계정의 모델 이용 한도를 확인하세요.'
+    if ('image input is not available on this engine' in detail or
+            'image input is unavailable on this engine' in detail or
+            'image input is not available for this engine' in detail):
+        return ('OpenCode 게이트웨이 또는 선택한 이미지 엔진이 이미지 입력을 거부했습니다. '
+                'TokenSaver의 파일 첨부 문제로 단정할 수 없습니다. OpenCode 제공자 상태를 확인하거나 '
+                '이미지 입력이 지원되는 모델을 선택하세요.')
     if 'image' in detail and any(term in detail for term in ('unsupported', 'not support', 'invalid media', 'vision')):
         return '선택한 제공자 또는 모델이 이 이미지 입력을 거부했습니다.'
     if any(term in detail for term in ('model not found', 'unknown model', 'provider not found', 'provider is not configured', 'no such model')):
