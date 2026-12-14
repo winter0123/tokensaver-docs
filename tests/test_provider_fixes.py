@@ -81,7 +81,7 @@ class ProviderFixTests(unittest.TestCase):
    args=run.call_args.args[0]
    self.assertIn('--model',args)
    self.assertEqual(args[args.index('--model')+1],'deepseek/deepseek-v4.1-flash-free')
-   self.assertEqual(Path(run.call_args.kwargs['cwd']),path.parent)
+   self.assertEqual(Path(run.call_args.kwargs['cwd']).resolve(),path.parent.resolve())
    self.assertTrue(Path(run.call_args.kwargs['env']['OPENCODE_CONFIG_DIR']).is_dir())
    self.assertIn('--file',args)
    self.assertEqual(args[args.index('--file')+1],str(path.resolve()))
