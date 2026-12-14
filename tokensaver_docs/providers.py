@@ -390,16 +390,16 @@ def _generate_opencode(path: Path, model: str) -> dict:
                 mode='w', encoding='utf-8', prefix='tokensaver-vision-',
                 suffix='.md', dir=agent_dir, delete=False) as agent_file:
             agent_file.write(
-                '---\\n'
-                'description: TokenSaver image-only vision analysis; all tools denied\\n'
-                'mode: primary\\n'
-                'steps: 1\\n'
-                'permissions:\\n'
-                '  - action: "*"\\n'
-                '    resource: "*"\\n'
-                '    effect: deny\\n'
-                '---\\n'
-                'Analyze only the image attached to this request. Output JSON only.\\n'
+                '---\n'
+                'description: TokenSaver image-only vision analysis; all tools denied\n'
+                'mode: primary\n'
+                'steps: 1\n'
+                'permissions:\n'
+                '  - action: "*"\n'
+                '    resource: "*"\n'
+                '    effect: deny\n'
+                '---\n'
+                'Analyze only the image attached to this request. Output JSON only.\n'
             )
             agent_path = Path(agent_file.name)
         args = [binary, 'run', '--standalone', '--archived', '--format', 'json',
