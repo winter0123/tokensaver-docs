@@ -237,6 +237,22 @@ def pdf_text_origin(cm, tm) -> tuple[float, float]:
 
 
 
+def pdf_text_size(cm, tm, font_size) -> float:
+    """Return the rendered font size after text and page transforms."""
+    if tm is None or len(tm) < 6:
+        return abs(float(font_size or 0))
+    a, b, c, d = (1.0, 0.0, 0.0, 1.0)
+    if cm is not None:
+        if len(cm) < 6:
+            return abs(float(font_size or 0))
+        a, b, c, d = (float(value) for value in cm[:4])
+    # The text matrix may carry scaling while Tf reports only the nominal
+    # font size (some PDFs report 1). Measure its transformed vertical axis.
+    vx = float(tm[2]) * a + float(tm[3]) * c
+    vy = float(tm[2]) * b + float(tm[3]) * d
+    return abs(float(font_size or 0)) * (vx * vx + vy * vy) ** 0.5
+
+
 def pdf_markdown_blocks(text_parts):
     """Group positioned PDF text using measured line spacing and paragraph gaps."""
     if not text_parts:
@@ -337,7 +353,7 @@ def extract(path: Path, folder: Path, vision_pages: set[int] | None = None, *, e
                                 x, y = pdf_text_origin(None, tm)
                             except (TypeError, ValueError, IndexError):
                                 x, y = 0.0, 0.0
-                        text_parts.append((float(page.mediabox.height) - y, x, value, float(font_size or 0)))
+                        text_parts.append((float(page.mediabox.height) - y, x, value, pdf_text_size(cm, tm, font_size)))
                 text = page.extract_text(visitor_text=collect_text) if embedded_pdf_images else (page.extract_text() or '')
                 if not embedded_pdf_images:
                     text_parts = [(0.0, 0.0, text)] if text.strip() else []

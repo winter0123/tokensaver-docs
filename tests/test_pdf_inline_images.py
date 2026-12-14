@@ -190,7 +190,7 @@ class PdfInlineImageTests(unittest.TestCase):
             extractors.pdf_text_origin(None, (1, 0, 0))
 
     def test_only_pdf_cache_version_changes(self):
-        self.assertEqual(format_version(Path("sample.pdf")), 9)
+        self.assertEqual(format_version(Path("sample.pdf")), 10)
         self.assertEqual(format_version(Path("sample.docx")), 4)
         self.assertEqual(format_version(Path("sample.xlsx")), 5)
 
