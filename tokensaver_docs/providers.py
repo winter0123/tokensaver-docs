@@ -341,14 +341,24 @@ def whisper_generate(path: Path, model: str) -> dict:
         return {'text': checked_text(transcript.read_text(encoding='utf-8')), 'usage': {}}
 
 
-def _generate_opencode(path: Path, model: str) -> dict:
-    """Analyze an image with an explicitly selected OpenCode model.
+def _opencode_error_hint(message: str) -> str:
+    """Classify OpenCode failures without exposing stderr, prompts, paths or credentials."""
+    detail = str(message or '').casefold()
+    if any(term in detail for term in ('401', 'unauthorized', 'authentication', 'not authenticated', 'invalid api key')):
+        return '인증 또는 계정 권한 오류입니다. OpenCode의 제공자 로그인 상태를 확인하세요.'
+    if any(term in detail for term in ('429', 'rate limit', 'too many requests', 'quota exceeded', 'usage limit')):
+        return '요청 한도 또는 사용량 제한에 걸렸습니다. 계정의 모델 이용 한도를 확인하세요.'
+    if 'image' in detail and any(term in detail for term in ('unsupported', 'not support', 'invalid media', 'vision')):
+        return '선택한 제공자 또는 모델이 이 이미지 입력을 거부했습니다.'
+    if any(term in detail for term in ('model not found', 'unknown model', 'provider not found', 'provider is not configured', 'no such model')):
+        return '선택한 모델 또는 제공자를 OpenCode 실행 환경에서 찾지 못했습니다.'
+    if any(term in detail for term in ('econnrefused', 'connection refused', 'network error', 'fetch failed', 'enotfound')):
+        return 'OpenCode 제공자 서버에 연결하지 못했습니다.'
+    return '원인을 자동 분류하지 못했습니다. OpenCode의 제공자 설정과 실행 로그를 확인하세요.'
 
-    This launches an isolated archived CLI run; it does not use the current
-    conversational agent, silently select another provider, or transmit
-    images to a TokenSaver-owned remote endpoint. External transmission
-    authorization is checked by the persistent preference validator.
-    """
+
+def _generate_opencode(path: Path, model: str) -> dict:
+    """Analyze one image using the explicitly selected OpenCode model."""
     if not isinstance(model, str) or '/' not in model or len(model) > 260:
         raise ConversionError('OpenCode 모델은 provider/model 형식으로 지정하세요.')
     provider_id, model_id = model.split('/', 1)
@@ -361,12 +371,15 @@ def _generate_opencode(path: Path, model: str) -> dict:
     binary = shutil.which('opencode')
     if not binary:
         raise ConversionError('OpenCode CLI가 설치되어 있지 않습니다. 외부 모델로 변경하지 않았습니다.')
+
     prompt = IMAGE_PROMPT + ' 이미지를 설명하되 다른 도구를 호출하지 마세요.'
     with tempfile.TemporaryDirectory(prefix='tokensaver-opencode-vision-') as directory:
-        # A private, no-tools primary agent in an empty temporary workspace
-        # prevents a prompt injected into the supplied image from invoking
-        # shell, web, filesystem, MCP, or third-party plugin tools.
-        agent_dir = Path(directory) / '.opencode' / 'agents'
+        # Keep OpenCode's normal global and project config discovery. The
+        # temporary config directory contributes only this isolated no-tools
+        # agent; running from the image's parent lets OpenCode discover the
+        # nearest project config (including provider/model configuration).
+        config_dir = Path(directory) / 'opencode-config'
+        agent_dir = config_dir / 'agents'
         agent_dir.mkdir(parents=True, exist_ok=True)
         (agent_dir / 'tokensaver-vision.md').write_text(
             '---\n'
@@ -384,21 +397,23 @@ def _generate_opencode(path: Path, model: str) -> dict:
         args = [binary, 'run', '--standalone', '--archived', '--format', 'json',
                 '--agent', 'tokensaver-vision', '--model', model,
                 '--file', str(path.resolve()), prompt]
+        env = dict(os.environ)
+        env['OPENCODE_CONFIG_DIR'] = str(config_dir)
         try:
             result = subprocess.run(
-                args, cwd=directory, capture_output=True, text=True,
+                args, cwd=str(path.parent.resolve()), env=env,
+                capture_output=True, text=True,
                 encoding='utf-8', errors='replace', timeout=240, check=False)
         except subprocess.TimeoutExpired:
             raise ConversionError('OpenCode 이미지 분석 시간이 초과됐습니다. 다른 모델로 전환하지 않았습니다.') from None
         except OSError:
             raise ConversionError('OpenCode 이미지 분석을 시작할 수 없습니다.') from None
-    if result.returncode:
-        # Do not forward stderr: provider exceptions may include credentials,
-        # image URLs, or user-private context.
-        raise ConversionError('선택한 OpenCode 모델의 이미지 분석이 실패했습니다. 모델 연결과 로그를 확인하세요.')
+
     if len(result.stdout) > 8 * 1024 * 1024:
         raise ConversionError('OpenCode 이미지 분석 출력이 너무 큽니다.')
+
     parts = []
+    errors = []
     failed = False
     for line in result.stdout.splitlines():
         try:
@@ -409,14 +424,25 @@ def _generate_opencode(path: Path, model: str) -> dict:
             continue
         if record.get('type') == 'error':
             failed = True
+            error = record.get('error')
+            if isinstance(error, dict):
+                data = error.get('data')
+                message = data.get('message') if isinstance(data, dict) else error.get('message')
+                if isinstance(message, str):
+                    errors.append(message[:500])
         if record.get('type') == 'text':
             part = record.get('part')
             if isinstance(part, dict) and isinstance(part.get('text'), str):
                 parts.append(part['text'])
-    if failed or not parts:
-        raise ConversionError('OpenCode가 유효한 이미지 분석 결과를 반환하지 않았습니다.')
-    return {'text': checked_text(''.join(parts)), 'usage': {}}
 
+    diagnostics = '\n'.join([result.stderr or '', *errors])
+    if result.returncode:
+        raise ConversionError('선택한 OpenCode 모델의 이미지 분석이 실패했습니다. ' +
+                              _opencode_error_hint(diagnostics))
+    if failed or not parts:
+        raise ConversionError('OpenCode가 유효한 이미지 분석 결과를 반환하지 않았습니다. ' +
+                              _opencode_error_hint(diagnostics))
+    return {'text': checked_text(''.join(parts)), 'usage': {}}
 
 def generate(path: Path, kind: str, profile: dict) -> dict:
     provider, model = profile.get('provider'), profile.get('model')
