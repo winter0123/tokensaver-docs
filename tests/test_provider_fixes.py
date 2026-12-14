@@ -81,8 +81,10 @@ class ProviderFixTests(unittest.TestCase):
     self.assertIn('effect: deny',agent_file.read_text(encoding='utf-8'))
     self.assertEqual(kwargs['env'].get('OPENCODE_CONFIG_DIR'),os.environ.get('OPENCODE_CONFIG_DIR'))
     return completed
-   with patch('tokensaver_docs.providers.shutil.which',return_value='/usr/bin/opencode'), \\
-        patch('tokensaver_docs.providers.subprocess.run',side_effect=run_opencode) as run:
+   with (
+    patch('tokensaver_docs.providers.shutil.which',return_value='/usr/bin/opencode'),
+    patch('tokensaver_docs.providers.subprocess.run',side_effect=run_opencode) as run,
+   ):
     result=generate(path,'image',{'provider':'opencode','model':'deepseek/deepseek-v4.1-flash-free'})
    self.assertIn('headline',result['text'])
    args=run.call_args.args[0]
@@ -93,7 +95,9 @@ class ProviderFixTests(unittest.TestCase):
    self.assertEqual(args[args.index('--file')+1],str(path.resolve()))
    self.assertFalse(list((path.parent/'.opencode'/'agents').glob('tokensaver-vision-*.md')))
    failed=subprocess.CompletedProcess([],1,'','401 Unauthorized: private credential detail')
-   with patch('tokensaver_docs.providers.shutil.which',return_value='/usr/bin/opencode'), \\
-        patch('tokensaver_docs.providers.subprocess.run',return_value=failed):
+   with (
+    patch('tokensaver_docs.providers.shutil.which',return_value='/usr/bin/opencode'),
+    patch('tokensaver_docs.providers.subprocess.run',return_value=failed),
+   ):
     with self.assertRaisesRegex(ConversionError,'인증 또는 계정 권한 오류'):
      generate(path,'image',{'provider':'opencode','model':'deepseek/deepseek-v4.1-flash-free'})
