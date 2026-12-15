@@ -7,13 +7,16 @@
 import { Plugin } from '@opencode/plugin/tui';
 
 export function tokensaverModelForm(form) {
-  if (!form || !Array.isArray(form.fields) || form.fields.length !== 1) return null;
-  const field = form.fields[0];
-  if (field?.type !== 'string' || typeof field.key !== 'string' ||
-      !Array.isArray(field.options) || field.options.length === 0) return null;
-  const title = String(form.title || '') + ' ' + String(field.title || '');
-  if (!/TokenSaver\s*모델|TokenSaver\s*Docs.*(?:model|모델)/i.test(title))
+  if (!form || !Array.isArray(form.fields)) return null;
+  const title = String(form.title || '');
+  if (!/TokenSaver\\s*모델|TokenSaver\\s*Docs.*(?:model|모델)/i.test(title))
     return null;
+  // OpenCode may add metadata fields to the same form. Select only the single
+  // TokenSaver model field rather than requiring the entire form to have one.
+  const candidates = form.fields.filter(field => field?.type === 'string' &&
+    typeof field.key === 'string' && Array.isArray(field.options) && field.options.length > 0);
+  if (candidates.length !== 1) return null;
+  const field = candidates[0];
   const options = field.options.filter(option =>
     typeof option?.label === 'string' && option.label.trim() &&
     typeof (option?.value ?? option?.label) === 'string')
