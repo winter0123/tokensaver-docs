@@ -27,6 +27,8 @@ class ModelPreparationTests(unittest.TestCase):
             analysis = prepare_documents(self.source, self.output, image_mode='analyze', onboarding=True)
         self.assertEqual(result['status'], 'needs_review')
         self.assertEqual(result['image_analysis'], 'pending_authorized_model')
+        self.assertIn('Follow the tokensaver-docs Skill image-model setup', result['next'])
+        self.assertNotIn('ask whether to add image contents', result['next'])
         self.assertEqual(analysis['status'], 'configuration_required')
         self.assertTrue(Path(result['files'][0]['output']).is_file())
         generate.assert_not_called()
