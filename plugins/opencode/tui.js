@@ -9,7 +9,7 @@ import { Plugin } from '@opencode/plugin/tui';
 export function tokensaverModelForm(form) {
   if (!form || !Array.isArray(form.fields)) return null;
   const title = String(form.title || '');
-  if (!/TokenSaver\\s*모델|TokenSaver\\s*Docs.*(?:model|모델)/i.test(title))
+  if (!/TokenSaver\s*모델|TokenSaver\s*Docs.*(?:model|모델)/i.test(title))
     return null;
   // OpenCode may add metadata fields to the same form. Select only the single
   // TokenSaver model field rather than requiring the entire form to have one.
