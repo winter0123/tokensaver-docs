@@ -194,7 +194,7 @@ def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
         if source_path.is_file() and source_path.suffix.lower() in IMAGES:
             result['next'] = ('Image conversion is NOT complete: original image and Markdown path are preserved, but image text/description are pending. Follow the tokensaver-docs Skill image-model setup now: select service, select an actual catalog model, obtain the one required destination disclosure/authorization, then rerun tokensaver_docs_prepare for this same source with image_mode=analyze and that exact model. Do not ask whether to add image contents; that is part of the requested Markdown conversion. Do not use untracked native chat vision.')
         else:
-            result['next'] = 'Report the saved Markdown path and that embedded image text could not be generated without an authorized image model.'
+            result['next'] = ('Image conversion is NOT complete: embedded image text/description are pending. Follow the tokensaver-docs Skill image-model setup: select service and an actual catalog model, obtain the required destination disclosure/authorization once, then rerun tokensaver_docs_prepare on the same source with image_mode=analyze and that exact model. Do not ask whether to add image contents; that is part of the requested Markdown conversion. Do not use untracked native chat vision.')
     if has_errors and missing_model:
         result['next'] += ' Some images also failed for other reasons; check file warnings.'
     for record in records:
