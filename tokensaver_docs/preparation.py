@@ -192,9 +192,9 @@ def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
     if pending_images and any(r.get('untranscribed_images', 0) for r in records):
         result['image_analysis'] = 'pending_authorized_model'
         if source_path.is_file() and source_path.suffix.lower() in IMAGES:
-            result['next'] = ('Report the saved Markdown path. If the active agent can inspect this local image, use its native vision once to add readable image text to the existing Markdown while preserving the image link; do not send the image to another service or add a new model call. If native image inspection is unavailable, report that image text remains unextracted and ask whether to configure an image model or keep the image-only Markdown.')
+            result['next'] = ("Image conversion is NOT complete: original image and Markdown path are preserved, but image text/description are pending. Follow the tokensaver-docs Skill image-model setup: select a service and catalog model, obtain destination disclosure/authorization once, then rerun tokensaver_docs_prepare on the same source with image_mode=analyze and that model. Image-content extraction is part of the requested Markdown conversion; do not ask whether to add it. Reuse an already configured and authorized model. The active agent must complete this authorized image-analysis step; do not ask whether to add the extracted content. Do not use an unapproved native vision fallback.")
         else:
-            result['next'] = 'Report the saved Markdown path and that embedded image text could not be generated without an authorized image model.'
+            result['next'] = ('Image conversion is NOT complete: embedded image text could not be generated yet; the original image preview and Markdown reference are preserved. Follow the tokensaver-docs Skill image-model setup: select service and an actual catalog model, obtain the required destination disclosure/authorization once, then rerun tokensaver_docs_prepare on the same source with image_mode=analyze and that exact model. The requested Markdown conversion already includes image-content extraction, so no follow-up consent question is needed.')
     if has_errors and missing_model:
         result['next'] += ' Some images also failed for other reasons; check file warnings.'
     for record in records:
