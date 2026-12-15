@@ -23,14 +23,14 @@ Whenever a conversion contains images and no approved image model is already con
 
 Use the existing service and model selector:
 
-2. **Analysis service** — only for the first `이미지·글자·설명 넣기`.
+1. **Analysis service** — only for the first `이미지·글자·설명 넣기`.
    Use `question` with header **`TokenSaver 서비스`** and question
    "이미지 분석에 사용할 서비스(플랫폼)를 먼저 선택하세요."
    Options: `GPT / Codex`, `Claude Code`, `OpenCode`,
    `로컬 LLM`, `API / OpenRouter`. Never show a specific provider's model
    list before this selection. The conversion model is independent of the
    chat model and from any account subscription.
-3. **Local service** — only when `로컬 LLM` was chosen. Show options
+2. **Local service** — only when `로컬 LLM` was chosen. Show options
    `Ollama`, `LM Studio`, `OpenAI 호환 서버` using header
    `TokenSaver 로컬 제공자`.
    Ollama/LM Studio use their validated local defaults; for an OpenAI-
@@ -38,7 +38,7 @@ Use the existing service and model selector:
    is not already configured. Do not invent endpoints or contact unknown
    intranet services. Local analysis does not send images to a cloud
    provider, and no external transfer approval should appear.
-4. **Browse actual models for the chosen service**. Call
+3. **Browse actual models for the chosen service**. Call
    `tokensaver_docs_opencode_models` for OpenCode, otherwise
    `tokensaver_docs_list_image_models` with provider `codex`, `claude`,
    `openrouter`, `ollama`, `lmstudio`, or `openai_compatible`
@@ -63,7 +63,7 @@ Use the existing service and model selector:
    If the TUI part is unavailable, the ordinary native question form with
    actual model options and next/previous pages still works; never require
    a manually typed model ID.
-5. **Choose a model and proceed**. Put a disclosure IN THE MODEL SELECTION
+4. **Choose a model and proceed**. Put a disclosure IN THE MODEL SELECTION
    QUESTION ITSELF: "이미지 분석 모델을 선택하세요. 선택한 모델은 이후 변환에도
    기본값으로 저장됩니다. 외부 서비스를 선택하면 해당 서비스로 이미지가 전송됩니다."
    When using a local backend also say that processing is local only.
