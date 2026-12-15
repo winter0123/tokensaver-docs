@@ -192,7 +192,7 @@ def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
     if pending_images and any(r.get('untranscribed_images', 0) for r in records):
         result['image_analysis'] = 'pending_authorized_model'
         if source_path.is_file() and source_path.suffix.lower() in IMAGES:
-            result['next'] = ('Report the saved Markdown path. If the active agent can inspect this local image, use its native vision once to add readable image text to the existing Markdown while preserving the image link; do not send the image to another service or add a new model call. If native image inspection is unavailable, report that image text remains unextracted and ask whether to configure an image model or keep the image-only Markdown.')
+            result['next'] = ('Image conversion is NOT complete: original image and Markdown path are preserved, but image text/description are pending. Follow the tokensaver-docs Skill image-model setup now: select service, select an actual catalog model, obtain the one required destination disclosure/authorization, then rerun tokensaver_docs_prepare for this same source with image_mode=analyze and that exact model. Do not ask whether to add image contents; that is part of the requested Markdown conversion. Do not use untracked native chat vision.')
         else:
             result['next'] = 'Report the saved Markdown path and that embedded image text could not be generated without an authorized image model.'
     if has_errors and missing_model:
