@@ -320,7 +320,9 @@ await promptHook({sessionID:'test',messageID:'user-1',prompt:{text:'photo.png ì‚
 await contextHook(conversion);
 assert.equal(conversion.system.length, 1);
 assert.match(conversion.system[0].text, /call tokensaver_docs_prepare immediately/);
-assert.match(conversion.system[0].text, /Omit image and model options/);
+assert.match(conversion.system[0].text, /Image-to-Markdown requests include both the original image reference and extracted image text/);
+assert.match(conversion.system[0].text, /pending_authorized_model/);
+assert.match(conversion.system[0].text, /Never ask whether to add extracted contents/);
 for (const mode of [{transcribe_images:true},{image_mode:'analyze'}]) {
   const retry = await prepare.execute({source:'photo.png',...mode},{sessionID:'test'});
   assert.equal(JSON.parse(retry.content).status, 'choice_required');
