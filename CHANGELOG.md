@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.29 — preview
+
+- Fix OpenCode image conversion state handling when the host omits prompt message IDs.
+- Synchronize all marketplace manifests, native launcher pins, and plugin runtime pins with the 0.5.29 distribution.
+- Keep image-provider consent and the lightweight conversion pipeline unchanged.
+
 ## 0.5.28 — preview
 
 - Fix the OpenCode v2 TUI companion to use the `@opencode/plugin/tui` SDK shipped with OpenCode 2.5.1, restoring the searchable TokenSaver model selector.
