@@ -161,7 +161,7 @@ console.log('PASS mandatory runtime choice before catalog');
             root=Path(temp)
             shutil.copy2(OPENCODE / "tui.js", root / "tui.js")
             (root / "package.json").write_text('{"type":"module"}')
-            stub=root / "node_modules" / "@opencode-ai" / "plugin"
+            stub=root / "node_modules" / "@opencode" / "plugin
             stub.mkdir(parents=True)
             (stub / "package.json").write_text(
                 '{"type":"module","exports":{"./tui":"./tui.js"}}')
