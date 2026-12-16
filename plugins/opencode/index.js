@@ -1256,8 +1256,9 @@ export default {
             callInput = {...input,file:resolveSessionPath(input.file,request.directory)};
           }
           if (name === 'tokensaver_docs_prepare' && (input.image_mode === 'analyze' || input.transcribe_images === true)) {
-            if (!sessionID || !request.messageID)
-              return { content: choiceError('A real user request is required before image analysis.') };
+            if (!sessionID || !request.conversion ||
+                typeof request.text !== 'string' || !request.text.trim())
+              return { content: choiceError('A real image-to-Markdown request is required before image analysis.') };
             selected ??= request.uiModel ?? await configuredImageProfile();
             if (selected && ((input.model && input.model !== selected.model) ||
                 (input.model_provider && input.model_provider !== selected.provider))) {
@@ -1497,8 +1498,12 @@ export default {
     });
     await ctx.session.hook('prompt', async event => {
       const sessionID = event.sessionID;
+      // OpenCode 2.5.1 prompt-hook events can omit messageID even though
+      // they carry the actual user prompt. The prompt hook itself is the
+      // trusted boundary; conversion intent and non-empty prompt text, not an
+      // optional host message identifier, establish the request.
       if (typeof sessionID !== 'string' || !sessionID.trim() ||
-          typeof event.messageID !== 'string' || !event.messageID.trim()) {
+          !event.prompt || typeof event.prompt !== 'object') {
         if (sessionID) requestBySession.delete(sessionID);
         return;
       }
