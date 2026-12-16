@@ -460,7 +460,7 @@ console.log('PASS: native read asks and explicit placeholder preparation preserv
             source_tui = Path(__file__).resolve().parents[1] / "plugins/opencode/tui.js"
             tui_path.write_text(source_tui.read_text(encoding="utf-8"), encoding="utf-8")
             (root / "package.json").write_text('{"type":"module"}', encoding="utf-8")
-            stub = root / "node_modules" / "@opencode-ai" / "plugin"
+            stub = root / "node_modules" / "@opencode" / "plugin"
             stub.mkdir(parents=True)
             (stub / "package.json").write_text(
                 '{"type":"module","exports":{"./tui":"./tui.js"}}', encoding="utf-8")
