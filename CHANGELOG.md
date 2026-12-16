@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.30 — release candidate
+
+- Repackage the merged 0.5.29 OpenCode image-conversion state fix as a fresh, consistently versioned distribution.
+- Synchronize Python package, OpenCode plugin, marketplace manifests, native runtime, and launcher pins at 0.5.30.
+- No additional conversion dependencies or heavier processing stages.
+
 ## 0.5.29 — preview
 
 - Fix OpenCode image conversion state handling when the host omits prompt message IDs.
