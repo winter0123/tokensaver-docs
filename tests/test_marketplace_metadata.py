@@ -161,7 +161,7 @@ console.log('PASS mandatory runtime choice before catalog');
             root=Path(temp)
             shutil.copy2(OPENCODE / "tui.js", root / "tui.js")
             (root / "package.json").write_text('{"type":"module"}')
-            stub=root / "node_modules" / "@opencode" / "plugin"
+            stub=root / "node_modules" / "@opencode-ai" / "plugin"
             stub.mkdir(parents=True)
             (stub / "package.json").write_text(
                 '{"type":"module","exports":{"./tui":"./tui.js"}}')
@@ -214,7 +214,7 @@ console.log('PASS TUI model picker search and native form reply');
         from pathlib import Path
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for name in ("index.js", "runtime.js", "research-routing.json"):
+            for name in ("index.js", "runtime.js", "research-routing.json", "tui.js"):
                 shutil.copy2(OPENCODE / name, root / name)
             (root / "package.json").write_text('{"type":"module"}')
             stub = root / "node_modules" / "@opencode-ai" / "plugin"
