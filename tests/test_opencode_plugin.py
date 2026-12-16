@@ -327,6 +327,19 @@ for (const mode of [{transcribe_images:true},{image_mode:'analyze'}]) {
   const retry = await prepare.execute({source:'photo.png',...mode},{sessionID:'test'});
   assert.equal(JSON.parse(retry.content).status, 'choice_required');
 }
+// OpenCode 2.5.1 may omit messageID from prompt-hook events. A real prompt
+// still establishes a conversion request and must reach normal model/service
+// selection rather than being rejected as a missing user request.
+await promptHook({sessionID:'missing-message-id',
+  prompt:{text:'photo.png 사진의 글자와 설명을 MD로 정리해줘',files:[]}});
+const missingIdContext={sessionID:'missing-message-id',messages:[],system:[]};
+await contextHook(missingIdContext);
+assert.match(missingIdContext.system[0].text,/call tokensaver_docs_prepare immediately/);
+const missingIdAnalyze=await prepare.execute(
+  {source:'photo.png',image_mode:'analyze'},
+  {sessionID:'missing-message-id'});
+assert.equal(JSON.parse(missingIdAnalyze.content).status,'choice_required');
+assert.doesNotMatch(missingIdAnalyze.content,/real image-to-Markdown request is required/);
 const denial = {sessionID:'denial',messages:[{info:{role:'user'},parts:[{type:'text',text:'Convert photo.png text and description to MD. I do not approve image analysis with openrouter nvidia/nemotron-3.5-super-vl:free.'}]}],system:[]};
 await promptHook({sessionID:'denial',messageID:'user-denial',prompt:{text:'Convert photo.png text and description to MD. I do not approve image analysis with openrouter nvidia/nemotron-3.5-super-vl:free.',files:[]}});
 await contextHook(denial);
