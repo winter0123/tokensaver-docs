@@ -451,3 +451,56 @@ console.log('PASS: native read asks and explicit placeholder preparation preserv
             env=dict(os.environ,TOKENSAVER_DOCS_PLUGIN=str(Path(os.environ['TOKENSAVER_DOCS_PLUGIN']).resolve()),TEST_HTML=str(source),TEST_OUTPUT=str(root/'out'),XDG_CONFIG_HOME=str(root/'config'),TOKENSAVER_DOCS_CACHE_DIR=str(root/'cache'))
             result=subprocess.run(['node','--input-type=module','-e',script],env=env,capture_output=True,text=True,timeout=120)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+
+
+    def test_pending_image_analysis_forces_searchable_opencode_model_picker(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            tui_path = root / "tui.js"
+            source_tui = Path(__file__).resolve().parents[1] / "plugins/opencode/tui.js"
+            tui_path.write_text(source_tui.read_text(encoding="utf-8"), encoding="utf-8")
+            (root / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+            stub = root / "node_modules" / "@opencode-ai" / "plugin"
+            stub.mkdir(parents=True)
+            (stub / "package.json").write_text(
+                '{"type":"module","exports":{"./tui":"./tui.js"}}', encoding="utf-8")
+            (stub / "tui.js").write_text("export const Plugin={define: value => value};", encoding="utf-8")
+            script = r"""
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+const pluginURL = pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN);
+const {markPendingImageAnalysis, normalizeImageWizardQuestion, recordQuestionAnswers} = await import(pluginURL);
+const request = {conversion:true};
+assert.equal(markPendingImageAnalysis(request, {image_analysis:'pending_authorized_model'}), true);
+assert.equal(request.uiMode, 'analyze');
+const generic = {questions:[{header:'',question:'이미지 분석 모델을 선택하세요.',
+  options:[{label:'Claude sonnet (Recommended)'},{label:'Claude opus'},{label:'Codex gpt-6.3-astra'}]}]};
+const serviceForm = normalizeImageWizardQuestion(generic, request);
+assert.equal(serviceForm.questions[0].header, 'TokenSaver 서비스');
+assert.ok(serviceForm.questions[0].options.some(option => option.label === 'OpenCode'));
+recordQuestionAnswers({tool:'question',status:'completed',input:serviceForm,
+  result:{output:{answers:[['OpenCode']]}}}, request);
+assert.deepEqual(request.uiRuntime, {runtime:'opencode'});
+request.catalogModels = [{provider:'openai',id:'gpt-6.3-astra',name:'GPT 6.3 Astra',vision:'supported'}];
+const modelForm = normalizeImageWizardQuestion({questions:[{
+  header:'TokenSaver 모델',question:'이미지 분석 모델을 선택하세요.',
+  options:[{label:'Claude sonnet'},{label:'Claude opus'},{label:'Codex gpt-6.3-astra'}]
+}]}, request);
+assert.deepEqual(modelForm.questions[0].options.map(option => option.label), ['openai/gpt-6.3-astra']);
+const {tokensaverModelForm, searchTokensaverModels} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_TUI));
+const detected = tokensaverModelForm({title:'TokenSaver 모델',fields:[
+  {key:'metadata',type:'string'},
+  {key:'model',type:'string',options:modelForm.questions[0].options}
+]});
+assert.ok(detected);
+assert.equal(detected.fieldKey, 'model');
+assert.equal(searchTokensaverModels('gpt 6.3', detected.options).length, 1);
+assert.equal(searchTokensaverModels('claude', detected.options).length, 0);
+console.log('PASS: pending image flow forces OpenCode live catalog and searchable TUI picker');
+"""
+            env = dict(os.environ,
+                       TOKENSAVER_DOCS_PLUGIN=str(Path(os.environ['TOKENSAVER_DOCS_PLUGIN']).resolve()),
+                       TOKENSAVER_DOCS_TUI=str(tui_path))
+            result = subprocess.run(['node', '--input-type=module', '-e', script],
+                                    env=env, cwd=root, capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

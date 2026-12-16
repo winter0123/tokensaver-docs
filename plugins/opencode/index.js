@@ -601,6 +601,20 @@ export function pagedOpenCodeModels(response, {query='',limit=20,offset=0} = {})
 // OpenCode may deep-freeze native question tool arguments. Never assign to
 // question.header/options or mutate the original array. The V2 before hook
 // permits replacing event.input with a separately constructed value instead.
+// The first prepare call can discover that image analysis is pending before the
+// model has asked the user anything. Mark the session as an image-analysis
+// flow immediately so the next native question is forced through the
+// service-first selector instead of allowing a hand-written model shortlist.
+export function markPendingImageAnalysis(request, result) {
+  if (!request?.conversion || result?.image_analysis !== 'pending_authorized_model') return false;
+  if (!request.uiMode && !request.uiModel && !request.profile) {
+    request.uiMode = 'analyze';
+    request.uiRuntime = null;
+    request.catalogModels = null;
+  }
+  return true;
+}
+
 export function normalizeImageWizardQuestion(input, request) {
   if (!request?.conversion || request.uiMode !== 'analyze' ||
       !Array.isArray(input?.questions) || !input.questions.length) return null;
@@ -1341,6 +1355,7 @@ export default {
           if (name === 'tokensaver_docs_search_research' && research &&
               resolve(input.project) === resolve(research.directory)) research.searched = true;
           const parsed = parseResult(result);
+          if (name === 'tokensaver_docs_prepare') markPendingImageAnalysis(request, parsed);
           if (name === 'tokensaver_docs_list_image_models' && request?.conversion && Array.isArray(parsed?.models)) {
             request.catalogModels=parsed.models.map(model=>({...model,provider:input.provider}));
             request.catalogEndpoint=parsed.endpoint || input.endpoint || null;

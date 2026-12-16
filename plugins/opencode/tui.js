@@ -4,16 +4,20 @@
 // Optional TUI companion: mirrors OpenCode's searchable /model picker without
 // changing the chat model. Only TokenSaver-tagged model-selection forms are
 // handled; all other question forms stay owned by OpenCode.
-import { Plugin } from '@opencode/plugin/tui';
+import { Plugin } from '@opencode-ai/plugin/tui';
 
 export function tokensaverModelForm(form) {
-  if (!form || !Array.isArray(form.fields) || form.fields.length !== 1) return null;
-  const field = form.fields[0];
-  if (field?.type !== 'string' || typeof field.key !== 'string' ||
-      !Array.isArray(field.options) || field.options.length === 0) return null;
-  const title = String(form.title || '') + ' ' + String(field.title || '');
-  if (!/TokenSaver\s*모델|TokenSaver\s*Docs.*(?:model|모델)/i.test(title))
-    return null;
+  if (!form || !Array.isArray(form.fields)) return null;
+  const formTitle = String(form.title || '');
+  const isTokenSaverTitle = value => /TokenSaver\s*모델|TokenSaver\s*Docs.*(?:model|모델)/i.test(String(value || ''));
+  // OpenCode's native question form commonly uses a generic title (e.g.
+  // 'Questions') and puts the TokenSaver label on the individual field.
+  const taggedFields = form.fields.filter(field => isTokenSaverTitle(field?.title));
+  const candidates = isTokenSaverTitle(formTitle)
+    ? form.fields.filter(field => field?.type === 'string' && typeof field.key === 'string' && Array.isArray(field.options) && field.options.length > 0)
+    : taggedFields.filter(field => field?.type === 'string' && typeof field.key === 'string' && Array.isArray(field.options) && field.options.length > 0);
+  if (candidates.length !== 1) return null;
+  const field = candidates[0];
   const options = field.options.filter(option =>
     typeof option?.label === 'string' && option.label.trim() &&
     typeof (option?.value ?? option?.label) === 'string')
