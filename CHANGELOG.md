@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.28 — preview
+
+- Fix the OpenCode v2 TUI companion to use the `@opencode/plugin/tui` SDK shipped with OpenCode 2.5.1, restoring the searchable TokenSaver model selector.
+- Remove obsolete direct OpenTUI dependencies and add focused SDK-loading, model-search, and cleanup tests.
+- Keep the server plugin and document-conversion pipeline unchanged; no heavier conversion or OCR dependencies are added.
+
 ## 0.5.24 — preview
 
 - For standalone PNG/JPG-to-Markdown requests, direct the active agent to add readable image text to the existing Markdown using its native image capability when available.
