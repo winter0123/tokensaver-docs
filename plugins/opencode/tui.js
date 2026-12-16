@@ -4,7 +4,7 @@
 // Optional TUI companion: mirrors OpenCode's searchable /model picker without
 // changing the chat model. Only TokenSaver-tagged model-selection forms are
 // handled; all other question forms stay owned by OpenCode.
-import { Plugin } from '@opencode-ai/plugin/tui';
+import { Plugin } from '@opencode/plugin/tui';
 
 export function tokensaverModelForm(form) {
   if (!form || !Array.isArray(form.fields)) return null;
