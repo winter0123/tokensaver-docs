@@ -32,7 +32,9 @@ jobs:
           python-version: '3.13'
       - uses: oven-sh/setup-bun@v2
       - run: python -m pip install '.[mcp,tokens]' 'pyinstaller>=6,<7' 'cmake>=3.26,<5'
-      - run: bun install --cwd plugins/opencode --frozen-lockfile
+      - run: bun install --cwd plugins/opencode
+      - run: bun test ./tui.test.ts
+        working-directory: plugins/opencode
       - run: python -m unittest discover -s tests -v
       - run: python scripts/build_whisper.py --output dist/whisper
       - run: python scripts/build_standalone.py --output dist/standalone --whisper dist/whisper
