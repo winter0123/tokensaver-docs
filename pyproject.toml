@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tokensaver-docs"
-# v0.5.27: Complete standalone image-to-Markdown text handling without adding OCR dependencies.
-version = "0.5.27"
+# v0.5.28: Use the OpenCode 2.5.1 TUI SDK for the native searchable model selector.
+version = "0.5.28"
 description = "TokenSaver Docs: prepare documents once and retrieve bounded evidence for AI coding agents"
 readme = "README.md"
 license = "MIT"
