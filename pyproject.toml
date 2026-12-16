@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tokensaver-docs"
-# v0.5.28: Use the OpenCode 2.5.1 TUI SDK for the native searchable model selector.
-version = "0.5.28"
+# v0.5.29: Fix OpenCode image conversion request state when prompt message IDs are omitted.
+version = "0.5.29"
 description = "TokenSaver Docs: prepare documents once and retrieve bounded evidence for AI coding agents"
 readme = "README.md"
 license = "MIT"
