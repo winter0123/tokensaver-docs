@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tokensaver-docs"
 # v0.5.25: Complete standalone image-to-Markdown text handling without adding OCR dependencies.
-version = "0.5.25"
+version = "0.5.26"
 description = "TokenSaver Docs: prepare documents once and retrieve bounded evidence for AI coding agents"
 readme = "README.md"
 license = "MIT"
