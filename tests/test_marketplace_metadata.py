@@ -361,10 +361,6 @@ assert.equal(await findTokenSaverExecutable(process.argv[2]), null);
             self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_pending_image_analysis_enters_native_model_picker_flow(self):
         import os
         import tempfile
@@ -406,3 +402,8 @@ console.log('PASS pending image analysis uses OpenCode live model catalog');
             result = subprocess.run(['node', '--input-type=module', '-e', script, str(root / "index.js")],
                                     cwd=root, env=dict(os.environ), capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+
+if __name__ == "__main__":
+    unittest.main()
