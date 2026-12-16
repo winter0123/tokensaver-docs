@@ -363,3 +363,46 @@ assert.equal(await findTokenSaverExecutable(process.argv[2]), null);
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_pending_image_analysis_enters_native_model_picker_flow(self):
+        import os
+        import tempfile
+        if not shutil.which("node"):
+            self.skipTest("Node.js unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name in ("index.js", "runtime.js", "research-routing.json"):
+                shutil.copy2(OPENCODE / name, root / name)
+            (root / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+            stub = root / "node_modules" / "@opencode-ai" / "plugin"
+            stub.mkdir(parents=True)
+            (stub / "package.json").write_text('{"type":"module","exports":"./index.js"}', encoding="utf-8")
+            (stub / "index.js").write_text("export const tool=()=>({});", encoding="utf-8")
+            script = r"""
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+const {markPendingImageAnalysis, normalizeImageWizardQuestion, recordQuestionAnswers} =
+  await import(pathToFileURL(process.argv[1]));
+const request = {conversion:true};
+assert.equal(markPendingImageAnalysis(request, {image_analysis:'pending_authorized_model'}), true);
+assert.equal(request.uiMode, 'analyze');
+const generic = {questions:[{header:'',question:'이미지 분석 모델을 선택하세요.',
+  options:[{label:'Claude sonnet (Recommended)'},{label:'Claude opus'},{label:'Codex gpt-6.3-astra'}]}]};
+const service = normalizeImageWizardQuestion(generic, request);
+assert.equal(service.questions[0].header, 'TokenSaver 서비스');
+assert.ok(service.questions[0].options.some(option => option.label === 'OpenCode'));
+recordQuestionAnswers({tool:'question',status:'completed',input:service,
+  result:{output:{answers:[['OpenCode']]}}}, request);
+assert.equal(request.uiRuntime.runtime, 'opencode');
+request.catalogModels = [{provider:'openai',id:'gpt-6.3-astra',name:'GPT 6.3 Astra',vision:'supported'}];
+const model = normalizeImageWizardQuestion({questions:[{
+  header:'',question:'이미지 분석 모델을 선택하세요.',
+  options:[{label:'Claude sonnet'},{label:'Claude opus'},{label:'Codex gpt-6.3-astra'}]
+}]}, request);
+assert.deepEqual(model.questions[0].options.map(option => option.label), ['openai/gpt-6.3-astra']);
+console.log('PASS pending image analysis uses OpenCode live model catalog');
+"""
+            result = subprocess.run(['node', '--input-type=module', '-e', script, str(root / "index.js")],
+                                    cwd=root, env=dict(os.environ), capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
