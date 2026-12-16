@@ -9,7 +9,7 @@ import { Plugin } from '@opencode/plugin/tui';
 export function tokensaverModelForm(form) {
   if (!form || !Array.isArray(form.fields)) return null;
   const formTitle = String(form.title || '');
-  const isTokenSaverTitle = value => /TokenSaver\\s*모델|TokenSaver\\s*Docs.*(?:model|모델)/i.test(String(value || ''));
+  const isTokenSaverTitle = value => /TokenSaver\s*모델|TokenSaver\s*Docs.*(?:model|모델)/i.test(String(value || ''));
   // OpenCode's native question form commonly uses a generic title (e.g.
   // 'Questions') and puts the TokenSaver label on the individual field.
   const taggedFields = form.fields.filter(field => isTokenSaverTitle(field?.title));
