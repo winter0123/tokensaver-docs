@@ -17,9 +17,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install '.[mcp,tokens]'
       - uses: oven-sh/setup-bun@v2
-      - run: bun install --cwd plugins/opencode --frozen-lockfile
-      - name: Verify OpenCode TUI SDK dependencies resolve
-        run: bun -e "await import('@opencode-ai/plugin/tui')"
+      - run: bun install --cwd plugins/opencode
+      - name: Verify OpenCode v2 TUI SDK and TokenSaver selector
+        run: bun test ./tui.test.js
         working-directory: plugins/opencode
       - run: python -m unittest discover -s tests -v
       - run: python -m pip check
