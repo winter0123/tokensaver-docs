@@ -30,6 +30,7 @@ class _Stdin:
     def write(self, line):
         request = json.loads(line)
         method = request['method']
+        self.process.requests.append(request)
         result = {}
         if method == 'session/new':
             result = {'sessionId': 'test-session'}
@@ -61,6 +62,7 @@ class _Process:
         self.stdin = _Stdin(self)
         self.returncode = None
         self.prompt = None
+        self.requests = []
 
     def poll(self):
         return self.returncode
@@ -97,10 +99,11 @@ class OpenCodeACPImageTests(unittest.TestCase):
             decoded = base64.b64decode(image_blocks[0]['data'])
             self.assertTrue(decoded.startswith(b'\\x89PNG\\r\\n\\x1a\\n'))
             self.assertEqual(cleanup.call_count, 1)
-            calls = [json.loads(line) for line in []]
-            # The adapter's captured RPC sequence is asserted by the fake's
-            # session prompt and model-specific setup behavior.
-            self.assertIsNotNone(process.prompt)
+            model_requests = [request for request in process.requests if request['method'] == 'session/set_model']
+            self.assertEqual(model_requests[0]['params']['modelId'], 'openrouter/example/vision')
+            self.assertEqual([request['method'] for request in process.requests], [
+                'initialize', 'session/new', 'session/set_model', 'session/set_mode', 'session/prompt'
+            ])
 
     def test_large_image_adds_bounded_detail_tiles(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -109,7 +112,7 @@ class OpenCodeACPImageTests(unittest.TestCase):
             Image.new('RGB', (3000, 1800), 'white').save(source)
             with tempfile.TemporaryDirectory() as work:
                 views = providers._opencode_image_views(source, Path(work))
-            self.assertEqual(len(views), 1 + 3)
+            self.assertEqual(len(views), 1 + 6)
             self.assertTrue(all(view.suffix == '.png' for view in views))
 
 
