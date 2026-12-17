@@ -1055,12 +1055,13 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
       description: 'Prepare supported local documents and images as Markdown. When the active conversation model can inspect a standalone image, analyze it directly and pass Markdown OCR/description in image_analysis; TokenSaver preserves the source and inserts that analysis after the image reference. Do not select or invoke a separate model for this path. Use the separate model workflow only when the current model cannot inspect the image.',
       args: { source: tool.schema.string(), output: tool.schema.string().optional(), transcribe_images: tool.schema.boolean().optional(), image_mode: tool.schema.enum(['analyze','preserve','placeholder','save-path']).optional(), model_provider: tool.schema.enum(['openrouter','codex','claude','opencode']).optional(), model: tool.schema.string().optional(), allow_unverified_model: tool.schema.boolean().optional(), image_analysis: tool.schema.string().optional() },
       execute: async ({source,output,transcribe_images,image_mode,model_provider,model,allow_unverified_model,project,image_analysis}, env) => {
-        const baseArgs = ['prepare',source,...(project ? ['--project',project] : []),...(output ? ['--output',output] : []),...(transcribe_images === undefined ? [] : [transcribe_images ? '--transcribe-images' : '--skip-image-transcription']),...(model_provider ? ['--model-provider',model_provider] : []),...(model ? ['--model',model] : []),...(allow_unverified_model ? ['--allow-unverified-model'] : [])];
-        if (image_analysis === undefined) return run([...baseArgs,...(image_mode ? ['--image-mode',image_mode] : [])], env);
+        const commonArgs = ['prepare',source,...(project ? ['--project',project] : []),...(output ? ['--output',output] : []),...(transcribe_images === undefined ? [] : [transcribe_images ? '--transcribe-images' : '--skip-image-transcription'])];
+        const modelArgs = [...(model_provider ? ['--model-provider',model_provider] : []),...(model ? ['--model',model] : []),...(allow_unverified_model ? ['--allow-unverified-model'] : [])];
+        if (image_analysis === undefined) return run([...commonArgs,...(image_mode ? ['--image-mode',image_mode] : []),...modelArgs], env);
         if (typeof image_analysis !== 'string' || !image_analysis.trim() || image_analysis.length > 100000) throw new Error('image_analysis must contain 1–100000 characters of Markdown analysis.');
         if (!['.png','.jpg','.jpeg','.webp','.bmp','.tif','.tiff','.gif'].includes(extname(source).toLowerCase())) throw new Error('Active-model image analysis currently supports standalone image files only.');
         if (model_provider || model || transcribe_images === false || (image_mode && image_mode !== 'preserve')) throw new Error('Do not combine active-conversation image analysis with a separate image model or another image mode.');
-        const prepared = JSON.parse(await run([...baseArgs,'--image-mode','preserve'], env));
+        const prepared = JSON.parse(await run([...commonArgs,'--image-mode','preserve'], env));
         const file = prepared.files?.find(item => item.output && ['완료','확인필요'].includes(item.status));
         if (!file) throw new Error(prepared.question || 'TokenSaver could not preserve the source image before inserting its analysis.');
         const markdownPath = resolve(file.output);
@@ -1068,7 +1069,7 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
         const section = image_analysis.trim();
         if (!markdown.includes(section)) await writeFile(markdownPath, markdown.trimEnd() + '\n\n' + section + '\n', 'utf8');
         return JSON.stringify({...prepared, image_analysis:'provided_by_active_conversation_model', ai_calls:0, next:'The active conversation model supplied the image analysis. Return the Markdown output path and status.'});
-      },
+      },,
     }),
     tokensaver_docs_reader: tool({
       description: 'Inspect the document reader, or save a default only when requested. A remote reader receives the question and candidate excerpts.',
