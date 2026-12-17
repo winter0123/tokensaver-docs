@@ -363,8 +363,43 @@ def _opencode_error_hint(message: str) -> str:
     return '원인을 자동 분류하지 못했습니다. OpenCode의 제공자 설정과 실행 로그를 확인하세요.'
 
 
+def _opencode_image_views(path: Path, folder: Path) -> list[Path]:
+    """Keep the original image and add bounded detail crops only for large images."""
+    from PIL import Image, ImageOps
+
+    try:
+        with Image.open(path) as source:
+            image = ImageOps.exif_transpose(source)
+            image.load()
+            if image.format not in ('PNG', 'JPEG', 'GIF', 'WEBP'):
+                full = folder / 'image.png'
+                image.save(full, 'PNG')
+            else:
+                full = path.resolve()
+            views = [full]
+            if max(image.size) <= 1600:
+                return views
+            cols, rows = math.ceil(image.width / 1400), math.ceil(image.height / 1400)
+            if cols * rows > 16:
+                raise ConversionError('이미지가 너무 커서 세부 영역을 안전하게 나눌 수 없습니다. 페이지나 이미지를 나눠 주세요.')
+            for row in range(rows):
+                for col in range(cols):
+                    box = (max(0, col * image.width // cols - 64),
+                           max(0, row * image.height // rows - 64),
+                           min(image.width, (col + 1) * image.width // cols + 64),
+                           min(image.height, (row + 1) * image.height // rows + 64))
+                    tile = folder / f'image-{row + 1}-{col + 1}.png'
+                    image.crop(box).save(tile, 'PNG')
+                    views.append(tile)
+            return views
+    except ConversionError:
+        raise
+    except (OSError, ValueError):
+        raise ConversionError('OpenCode에 전달할 이미지 형식을 읽을 수 없습니다.') from None
+
+
 def _generate_opencode(path: Path, model: str) -> dict:
-    """Analyze one image using the explicitly selected OpenCode model."""
+    """Use OpenCode ACP so images are sent as image resources, not CLI --file text."""
     if not isinstance(model, str) or '/' not in model or len(model) > 260:
         raise ConversionError('OpenCode 모델은 provider/model 형식으로 지정하세요.')
     provider_id, model_id = model.split('/', 1)
@@ -378,10 +413,9 @@ def _generate_opencode(path: Path, model: str) -> dict:
     if not binary:
         raise ConversionError('OpenCode CLI가 설치되어 있지 않습니다. 외부 모델로 변경하지 않았습니다.')
 
-    prompt = IMAGE_PROMPT + ' 이미지를 설명하되 다른 도구를 호출하지 마세요.'
-    # Put only a uniquely named, temporary agent in the project config tree.
-    # Do not override OPENCODE_CONFIG_DIR: that would hide the user's global
-    # provider configuration and could make an otherwise available model fail.
+    from queue import Empty, Queue
+    from threading import Thread
+
     project_dir = path.parent.resolve()
     project_config_dir = project_dir / '.opencode'
     agent_dir = project_config_dir / 'agents'
@@ -390,6 +424,50 @@ def _generate_opencode(path: Path, model: str) -> dict:
     created_config_dir = not project_config_dir.exists()
     created_agent_dir = not agent_dir.exists()
     agent_path = None
+    session_id = None
+    process = None
+    messages = Queue()
+
+    def read_messages():
+        try:
+            for line in process.stdout:
+                if len(line) > 8 * 1024 * 1024:
+                    messages.put({'_error': 'oversized'})
+                    return
+                try:
+                    messages.put(json.loads(line))
+                except (ValueError, TypeError):
+                    continue
+        except (OSError, ValueError):
+            pass
+        finally:
+            messages.put(None)
+
+    def rpc(request_id, method, params, *, on_message=None):
+        payload = {'jsonrpc': '2.0', 'id': request_id, 'method': method, 'params': params}
+        try:
+            process.stdin.write(json.dumps(payload, ensure_ascii=False) + '\n')
+            process.stdin.flush()
+        except (OSError, BrokenPipeError):
+            raise ConversionError('OpenCode ACP 연결이 끊겼습니다.') from None
+        while True:
+            try:
+                message = messages.get(timeout=240)
+            except Empty:
+                raise ConversionError('OpenCode 이미지 분석 시간이 초과됐습니다.') from None
+            if message is None or message.get('_error') == 'oversized':
+                raise ConversionError('OpenCode가 비정상적으로 큰 응답을 반환했습니다.')
+            if message.get('id') == request_id:
+                if 'error' in message:
+                    error = message.get('error')
+                    detail = error.get('message', '') if isinstance(error, dict) else ''
+                    raise ConversionError('OpenCode 이미지 분석 요청이 거부됐습니다. ' +
+                                          _opencode_error_hint(detail))
+                return message.get('result') or {}
+            if on_message:
+                on_message(message)
+
+    prompt_text = IMAGE_PROMPT + ' 이미지를 설명하되 다른 도구를 호출하지 마세요.'
     try:
         agent_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(
@@ -405,26 +483,84 @@ def _generate_opencode(path: Path, model: str) -> dict:
                 '    resource: "*"\n'
                 '    effect: deny\n'
                 '---\n'
-                'Analyze only the image attached to this request. Output JSON only.\n'
+                'Analyze only the image attached to this request. Output the requested JSON only.\n'
             )
             agent_path = Path(agent_file.name)
-        args = [binary, 'run', '--standalone', '--archived', '--format', 'json',
-                '--agent', agent_path.stem, '--model', model,
-                '--file', str(path.resolve()), prompt]
-        try:
-            result = subprocess.run(
-                args, cwd=str(project_dir), env=dict(os.environ),
-                capture_output=True, text=True,
-                encoding='utf-8', errors='replace', timeout=240, check=False)
-        except subprocess.TimeoutExpired:
-            raise ConversionError('OpenCode 이미지 분석 시간이 초과됐습니다. 다른 모델로 전환하지 않았습니다.') from None
-        except OSError:
-            raise ConversionError('OpenCode 이미지 분석을 시작할 수 없습니다.') from None
-    except ConversionError:
-        raise
-    except OSError:
-        raise ConversionError('OpenCode 프로젝트에 임시 이미지 분석 에이전트를 만들 수 없습니다. 프로젝트 쓰기 권한을 확인하세요.') from None
+
+        with tempfile.TemporaryDirectory(prefix='tokensaver-opencode-images-') as temp:
+            views = _opencode_image_views(path, Path(temp))
+            if sum(view.stat().st_size for view in views) > 15 * 1024 * 1024:
+                raise ConversionError('이미지 확대 조각을 포함한 전송량이 15 MiB를 초과합니다.')
+            prompt_parts = [{'type': 'image', 'uri': view.resolve().as_uri()} for view in views]
+            prompt_parts.append({'type': 'text', 'text': prompt_text})
+
+            try:
+                process = subprocess.Popen(
+                    [binary, 'acp'], cwd=str(project_dir), env=dict(os.environ),
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    text=True, encoding='utf-8', errors='replace', bufsize=1)
+            except OSError:
+                raise ConversionError('OpenCode ACP를 시작할 수 없습니다. CLI 설치 상태를 확인하세요.') from None
+            reader = Thread(target=read_messages, daemon=True)
+            reader.start()
+
+            rpc(1, 'initialize', {
+                'protocolVersion': 1,
+                'clientInfo': {'name': 'tokensaver-docs', 'version': '0.5.31'},
+                'clientCapabilities': {}
+            })
+            created = rpc(2, 'session/new', {'cwd': str(project_dir), 'mcpServers': []})
+            session_id = created.get('sessionId')
+            if not isinstance(session_id, str) or not session_id:
+                raise ConversionError('OpenCode가 분석 세션을 만들지 못했습니다.')
+            rpc(3, 'session/set_config_option', {
+                'sessionId': session_id, 'configId': 'model', 'value': model
+            })
+            rpc(4, 'session/set_mode', {'sessionId': session_id, 'modeId': agent_path.stem})
+
+            output = []
+
+            def collect(message):
+                if message.get('method') != 'session/update':
+                    return
+                params = message.get('params')
+                update = params.get('update') if isinstance(params, dict) else None
+                if not isinstance(update, dict):
+                    return
+                if update.get('sessionUpdate') == 'agent_message_chunk':
+                    content = update.get('content')
+                    if isinstance(content, dict) and content.get('type') == 'text' and isinstance(content.get('text'), str):
+                        output.append(content['text'])
+
+            response = rpc(5, 'session/prompt', {
+                'sessionId': session_id, 'prompt': prompt_parts
+            }, on_message=collect)
+            stop_reason = response.get('stopReason')
+            if stop_reason != 'end_turn':
+                raise ConversionError('OpenCode 이미지 분석이 정상적으로 완료되지 않았습니다. ' +
+                                      _opencode_error_hint(stop_reason or ''))
+            text = checked_text(''.join(output))
+            return {'text': text, 'usage': {}}
     finally:
+        if process is not None:
+            try:
+                process.stdin.close()
+            except (OSError, AttributeError):
+                pass
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=3)
+        if session_id and binary:
+            try:
+                subprocess.run([binary, 'session', 'delete', session_id],
+                               cwd=str(project_dir), capture_output=True,
+                               timeout=10, check=False)
+            except (OSError, subprocess.SubprocessError):
+                pass
         if agent_path is not None:
             try:
                 agent_path.unlink()
@@ -440,40 +576,6 @@ def _generate_opencode(path: Path, model: str) -> dict:
                 project_config_dir.rmdir()
             except OSError:
                 pass
-    if len(result.stdout) > 8 * 1024 * 1024:
-        raise ConversionError('OpenCode 이미지 분석 출력이 너무 큽니다.')
-
-    parts = []
-    errors = []
-    failed = False
-    for line in result.stdout.splitlines():
-        try:
-            record = json.loads(line)
-        except (ValueError, TypeError):
-            continue
-        if not isinstance(record, dict):
-            continue
-        if record.get('type') == 'error':
-            failed = True
-            error = record.get('error')
-            if isinstance(error, dict):
-                data = error.get('data')
-                message = data.get('message') if isinstance(data, dict) else error.get('message')
-                if isinstance(message, str):
-                    errors.append(message[:500])
-        if record.get('type') == 'text':
-            part = record.get('part')
-            if isinstance(part, dict) and isinstance(part.get('text'), str):
-                parts.append(part['text'])
-
-    diagnostics = '\n'.join([result.stderr or '', *errors])
-    if result.returncode:
-        raise ConversionError('선택한 OpenCode 모델의 이미지 분석이 실패했습니다. ' +
-                              _opencode_error_hint(diagnostics))
-    if failed or not parts:
-        raise ConversionError('OpenCode가 유효한 이미지 분석 결과를 반환하지 않았습니다. ' +
-                              _opencode_error_hint(diagnostics))
-    return {'text': checked_text(''.join(parts)), 'usage': {}}
 
 def generate(path: Path, kind: str, profile: dict) -> dict:
     provider, model = profile.get('provider'), profile.get('model')
