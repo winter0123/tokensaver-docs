@@ -619,6 +619,10 @@ export function pagedOpenCodeModels(response, {query='',limit=20,offset=0} = {})
 // service-first selector instead of allowing a hand-written model shortlist.
 export function markPendingImageAnalysis(request, result) {
   if (!request?.conversion || result?.image_analysis !== 'pending_authorized_model') return false;
+  // needs_review is only an intermediate state while the user selects and
+  // authorizes an image model. Keep the conversion alive across that wizard.
+  request.pending = true;
+  request.completed = false;
   if (!request.uiMode && !request.uiModel && !request.profile) {
     request.uiMode = 'analyze';
     request.uiRuntime = null;
@@ -1383,7 +1387,12 @@ export default {
           }
           if (name === 'tokensaver_docs_prepare' && request.conversion) {
             request.incompatible = parsed?.status === 'model_incompatible';
-            if (['ready','needs_review'].includes(parsed?.status)) {
+            if (parsed?.image_analysis === 'pending_authorized_model') {
+              // The native wizard still has work to do: model selection,
+              // transfer disclosure and the authorized analysis call.
+              request.pending = true;
+              request.completed = false;
+            } else if (['ready','needs_review'].includes(parsed?.status)) {
               request.pending = false;
               request.completed = true;
               delete request.profile;
