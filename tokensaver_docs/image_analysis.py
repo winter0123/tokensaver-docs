@@ -41,14 +41,21 @@ def analyze_image(asset, profile, store, on_call=None):
             if not isinstance(parsed, dict) or set(parsed) != {'image_text', 'image_description'}:
                 raise ValueError()
             image_text, description = parsed['image_text'], parsed['image_description']
-            if not all(isinstance(value, str) and value.strip() and len(value) <= 1_000_000
+            if not all(isinstance(value, str) and len(value) <= 1_000_000
                        for value in (image_text, description)):
                 raise ValueError()
             image_text, description = image_text.strip(), description.strip()
+            if not image_text and not description:
+                raise ValueError()
         except (ValueError, KeyError, TypeError):
-            raise providers.ConversionError('이미지 분석 결과에 글자 또는 설명이 없습니다. 다시 시도하세요.') from None
+            raise providers.ConversionError('이미지 분석 결과에 유효한 텍스트나 설명이 없습니다. 다시 시도하세요.') from None
+        sections = []
+        if image_text:
+            sections.append(image_text)
+        if description:
+            sections.append(f'**이미지 설명**\\n\\n{description}')
         return {'image_text': image_text, 'image_description': description,
-                'text': f'**이미지 속 글자**\n\n{image_text}\n\n**이미지 설명**\n\n{description}',
+                'text': '\\n\\n'.join(sections),
                 'provider': profile['provider'], 'model': profile['model'], 'usage': result.get('usage', {})}
 
     if store is None:
