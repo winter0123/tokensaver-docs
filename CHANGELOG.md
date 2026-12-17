@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.31 — image analysis renewal
+
+- Keep OpenCode image conversions pending until model authorization and image analysis finish; preserve attachments and selected model across follow-ups.
+- Send images through OpenCode ACP image content blocks using the configured provider/model and the actual project configuration.
+- Preserve image text layout, allow text-only or description-only results, and avoid reusing stale image-analysis cache entries.
+- Add cross-platform regression coverage for ACP transport, session cleanup, model selection, and conversion continuation.
+
 ## 0.5.30 — release candidate
 
 - Repackage the merged 0.5.29 OpenCode image-conversion state fix as a fresh, consistently versioned distribution.
