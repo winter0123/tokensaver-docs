@@ -104,7 +104,7 @@ class OpenCodeACPImageTests(unittest.TestCase):
             model_requests = [request for request in process.requests if request['method'] == 'session/set_config_option']
             self.assertEqual(model_requests[0]['params']['value'], 'openrouter/example/vision')
             self.assertEqual([request['method'] for request in process.requests], [
-                'initialize', 'session/new', 'session/set_config_option', 'session/set_mode', 'session/prompt', 'session/close'
+                'initialize', 'session/new', 'session/set_config_option', 'session/set_mode', 'session/prompt', 'session/delete'
             ])
 
     def test_large_image_adds_bounded_detail_tiles(self):
