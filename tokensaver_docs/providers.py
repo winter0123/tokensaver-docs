@@ -552,11 +552,6 @@ def _generate_opencode(path: Path, model: str, project_dir: str | Path | None = 
                 rpc(6, 'session/delete', {'sessionId': session_id}, timeout=5)
             except ConversionError:
                 pass
-        if process is not None and session_id and process.poll() is None:
-            try:
-                rpc(6, 'session/close', {'sessionId': session_id})
-            except ConversionError:
-                pass
         if process is not None:
             try:
                 process.stdin.close()
