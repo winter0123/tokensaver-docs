@@ -27,8 +27,7 @@ class ImageAnalysisTests(unittest.TestCase):
             self.assertEqual(record, reused)
             self.assertEqual(len(calls), 1)
             self.assertEqual(generate.call_count, 1)
-            self.assertIn('**이미지 속 글자**\n\n확인되는 글자 없음', record['text'])
-            self.assertIn('**이미지 설명**\n\n빨간 사각형.', record['text'])
+            self.assertEqual(record['text'], '확인되는 글자 없음\n\n**이미지 설명**\n\n빨간 사각형.')
             self.assertEqual(record['usage']['input_tokens'], 7)
 
     def test_fenced_or_prefaced_json_is_parsed_without_losing_layout(self):
@@ -59,17 +58,17 @@ class ImageAnalysisTests(unittest.TestCase):
                 record, cached = analyze_image(asset, {'provider': 'opencode', 'model': 'openrouter/vision'}, None)
             self.assertFalse(cached)
             self.assertEqual(record['image_text'], '')
-            self.assertEqual(record['text'], '**이미지 설명**\\n\\n파란색 물체가 보입니다.')
+            self.assertEqual(record['text'], '**이미지 설명**\n\n파란색 물체가 보입니다.')
 
     def test_text_only_image_does_not_require_redundant_description(self):
         with tempfile.TemporaryDirectory() as temp:
             asset = Path(temp) / 'text.png'
             Image.new('RGB', (8, 8), 'white').save(asset)
-            output = json.dumps({'image_text': '# 안내\\n\\n환불은 7일 이내 가능합니다.', 'image_description': ''}, ensure_ascii=False)
+            output = json.dumps({'image_text': '# 안내\n\n환불은 7일 이내 가능합니다.', 'image_description': ''}, ensure_ascii=False)
             with patch('tokensaver_docs.image_analysis.providers.generate',
                        return_value={'text': output, 'usage': {}}):
                 record, _ = analyze_image(asset, {'provider': 'opencode', 'model': 'openrouter/vision'}, None)
-            self.assertEqual(record['text'], '# 안내\\n\\n환불은 7일 이내 가능합니다.')
+            self.assertEqual(record['text'], '# 안내\n\n환불은 7일 이내 가능합니다.')
 
     def test_missing_invalid_or_partial_output_is_not_cached(self):
         with tempfile.TemporaryDirectory() as temp:
