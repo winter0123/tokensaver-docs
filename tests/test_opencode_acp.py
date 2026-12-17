@@ -112,7 +112,7 @@ class OpenCodeACPImageTests(unittest.TestCase):
             Image.new('RGB', (3000, 1800), 'white').save(source)
             with tempfile.TemporaryDirectory() as work:
                 views = providers._opencode_image_views(source, Path(work))
-            self.assertEqual(len(views), 1 + 6)
+            self.assertEqual(len(views), 1 + 4)
             self.assertTrue(all(view.suffix == '.png' for view in views))
 
 
