@@ -15,7 +15,21 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-const {documentQuestionSources} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const {documentQuestionSources, pagedOpenCodeModels} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const opencodeModels = pagedOpenCodeModels({data:[
+  {providerID:'opencode',id:'native-vision',capabilities:{input:['text','image']}},
+  {providerID:'openrouter',id:'anthropic/claude-sonnet-vision',capabilities:{input:['text','image']}},
+  {providerID:'openrouter',id:'openai/gpt-vision',capabilities:{input_modalities:['text','image']}},
+  {providerID:'openrouter',id:'text-only',capabilities:{input:['text']}},
+]});
+assert.deepEqual(opencodeModels.models.map(model=>model.provider+'/'+model.id),[
+  'openrouter/anthropic/claude-sonnet-vision',
+  'openrouter/openai/gpt-vision',
+  'opencode/native-vision'
+]);
+assert.equal(pagedOpenCodeModels([
+  {providerID:'openrouter',id:'array-vision',inputModalities:['image']}
+]).total,1);
 const path = join(tmpdir(), '내 계약서.pdf');
 const other = join(tmpdir(), 'other.pdf');
 assert.deepEqual(documentQuestionSources('위약금은 얼마야?', [{url: pathToFileURL(path).href}]), [path]);
