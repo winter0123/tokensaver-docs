@@ -631,6 +631,26 @@ export function markPendingImageAnalysis(request, result) {
   return true;
 }
 
+export function updatePrepareSessionState(request, result) {
+  if (!request?.conversion) return false;
+  request.incompatible = result?.status === 'model_incompatible';
+  if (result?.image_analysis === 'pending_authorized_model') {
+    // needs_review is an intermediate result until model authorization and
+    // image analysis finish. Do not mark this conversion as completed.
+    request.pending = true;
+    request.completed = false;
+  } else if (['ready','needs_review'].includes(result?.status)) {
+    request.pending = false;
+    request.completed = true;
+    delete request.profile;
+    delete request.defaultConfirmation;
+  } else {
+    request.pending = true;
+    request.completed = false;
+  }
+  return true;
+}
+
 export function normalizeImageWizardQuestion(input, request) {
   if (!request?.conversion || request.uiMode !== 'analyze' ||
       !Array.isArray(input?.questions) || !input.questions.length) return null;
@@ -1385,23 +1405,7 @@ export default {
               ? {...parsed.next,file:resolveSessionPath(parsed.next.file,projectDirectory)} : null;
             searchingDocument.contextFiles = contextEvidencePaths(input.source, parsed, projectDirectory);
           }
-          if (name === 'tokensaver_docs_prepare' && request.conversion) {
-            request.incompatible = parsed?.status === 'model_incompatible';
-            if (parsed?.image_analysis === 'pending_authorized_model') {
-              // The native wizard still has work to do: model selection,
-              // transfer disclosure and the authorized analysis call.
-              request.pending = true;
-              request.completed = false;
-            } else if (['ready','needs_review'].includes(parsed?.status)) {
-              request.pending = false;
-              request.completed = true;
-              delete request.profile;
-              delete request.defaultConfirmation;
-            } else {
-              request.pending = true;
-              request.completed = false;
-            }
-          }
+          if (name === 'tokensaver_docs_prepare') updatePrepareSessionState(request, parsed);
           if (name === 'tokensaver_docs_setup_model') {
             if (parsed?.status === 'selection_ready') {
               request.profile = parsed.profile;
