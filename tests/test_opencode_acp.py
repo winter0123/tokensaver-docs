@@ -99,7 +99,7 @@ class OpenCodeACPImageTests(unittest.TestCase):
             self.assertEqual(len(image_blocks), 1)
             self.assertEqual(image_blocks[0]['mimeType'], 'image/png')
             decoded = base64.b64decode(image_blocks[0]['data'])
-            self.assertTrue(decoded.startswith(b'\\x89PNG\\r\\n\\x1a\\n'))
+            self.assertTrue(decoded.startswith(b'\x89PNG\r\n\x1a\n'))
             self.assertEqual(cleanup.call_count, 1)
             model_requests = [request for request in process.requests if request['method'] == 'session/set_model']
             self.assertEqual(model_requests[0]['params']['modelId'], 'openrouter/example/vision')
