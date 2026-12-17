@@ -37,10 +37,10 @@ class ImageAnalysisTests(unittest.TestCase):
             asset = root / 'image.png'
             Image.new('RGB', (8, 8)).save(asset)
             profile = {'provider': 'opencode', 'model': 'openrouter/vision-model'}
-            output = '분석 결과입니다.\\n```json\\n' + json.dumps({
-                'image_text': '제목\\n\\n| 날짜 | 기사 |\\n|---|---|\\n| 12월 1일 | 환불 안내 |',
+            output = '분석 결과입니다.\n```json\n' + json.dumps({
+                'image_text': '제목\n\n| 날짜 | 기사 |\n|---|---|\n| 12월 1일 | 환불 안내 |',
                 'image_description': '여러 기사 카드가 세로로 배치된 화면.'
-            }, ensure_ascii=False) + '\\n```'
+            }, ensure_ascii=False) + '\n```'
             with patch('tokensaver_docs.image_analysis.providers.generate',
                        return_value={'text': output, 'usage': {}}):
                 record, cached = analyze_image(asset, profile, None)
