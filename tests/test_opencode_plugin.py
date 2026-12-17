@@ -15,7 +15,13 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-const {documentQuestionSources, pagedOpenCodeModels} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const {documentQuestionSources, pagedOpenCodeModels, markPendingImageAnalysis} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const pendingRequest={conversion:true,pending:false,completed:true};
+assert.equal(markPendingImageAnalysis(pendingRequest,{image_analysis:'pending_authorized_model'}),true);
+assert.equal(pendingRequest.pending,true,'image model selection must keep the conversion pending');
+assert.equal(pendingRequest.completed,false,'pending model selection is not a completed conversion');
+const unrelatedRequest={conversion:false,pending:false};
+assert.equal(markPendingImageAnalysis(unrelatedRequest,{image_analysis:'pending_authorized_model'}),false);
 const opencodeModels = pagedOpenCodeModels({data:[
   {providerID:'opencode',id:'native-vision',capabilities:{input:['text','image']}},
   {providerID:'openrouter',id:'anthropic/claude-sonnet-vision',capabilities:{input:['text','image']}},
