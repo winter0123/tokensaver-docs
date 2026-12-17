@@ -651,6 +651,12 @@ export function updatePrepareSessionState(request, result) {
   return true;
 }
 
+export function isImageAnalysisFollowUp(previous, text) {
+  return Boolean(previous?.conversion && previous?.pending &&
+    typeof text === 'string' &&
+    /(?:이미지|사진|글자|텍스트|내용|설명|표|차트).{0,24}(?:까지|도|을|를|에)?\s*(?:다\s*)?(?:넣|포함|추출|분석|설명|정리|추가)|(?:다\s*)?(?:설명|글자|텍스트|내용)(?:까지|도)?\s*(?:다\s*)?(?:넣어|포함해|추출해|분석해|추가해)/i.test(text.trim()));
+}
+
 export function normalizeImageWizardQuestion(input, request) {
   if (!request?.conversion || request.uiMode !== 'analyze' ||
       !Array.isArray(input?.questions) || !input.questions.length) return null;
@@ -1557,8 +1563,7 @@ export default {
       // Short natural-language follow-ups such as "설명까지 다 넣어줘" are
       // part of the active image conversion, not a new unrelated prompt.
       // Preserve the selected model, one-time consent and original attachment.
-      const imageAnalysisFollowUp = previous?.conversion && previous?.pending &&
-        /(?:이미지|사진|글자|텍스트|내용|설명|표|차트).{0,24}(?:까지|도|을|를|에)?\s*(?:다\s*)?(?:넣|포함|추출|분석|설명|정리|추가)|(?:다\s*)?(?:설명|글자|텍스트|내용)(?:까지|도)?\s*(?:다\s*)?(?:넣어|포함해|추출해|분석해|추가해)/i.test(text.trim());
+      const imageAnalysisFollowUp = isImageAnalysisFollowUp(previous,text);
       const continuing = previous?.pending && !conversion &&
         (choiceReply(text,previous) || imageAnalysisFollowUp);
       const active = conversion || continuing;
