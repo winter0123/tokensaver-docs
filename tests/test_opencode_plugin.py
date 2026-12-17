@@ -15,7 +15,37 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-const {documentQuestionSources} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const {documentQuestionSources, pagedOpenCodeModels, markPendingImageAnalysis, updatePrepareSessionState, isImageAnalysisFollowUp} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const pendingRequest={conversion:true,pending:false,completed:true};
+assert.equal(markPendingImageAnalysis(pendingRequest,{image_analysis:'pending_authorized_model'}),true);
+assert.equal(pendingRequest.pending,true,'image model selection must keep the conversion pending');
+assert.equal(pendingRequest.completed,false,'pending model selection is not a completed conversion');
+assert.equal(updatePrepareSessionState(pendingRequest,{status:'needs_review',image_analysis:'pending_authorized_model'}),true);
+assert.equal(pendingRequest.pending,true,'needs_review with pending image analysis must remain resumable');
+assert.equal(pendingRequest.completed,false,'model selection must not close the conversion session');
+assert.equal(isImageAnalysisFollowUp(pendingRequest,'설명까지 다 넣어줘'),true,
+  'the exact follow-up from the user must continue after needs_review');
+assert.equal(isImageAnalysisFollowUp({...pendingRequest,pending:false},'설명까지 다 넣어줘'),false);
+const completedRequest={conversion:true,pending:true,profile:{provider:'opencode',model:'x'}};
+updatePrepareSessionState(completedRequest,{status:'ready'});
+assert.equal(completedRequest.pending,false);
+assert.equal(completedRequest.completed,true);
+const unrelatedRequest={conversion:false,pending:false};
+assert.equal(markPendingImageAnalysis(unrelatedRequest,{image_analysis:'pending_authorized_model'}),false);
+const opencodeModels = pagedOpenCodeModels({data:[
+  {providerID:'opencode',id:'native-vision',capabilities:{input:['text','image']}},
+  {providerID:'openrouter',id:'anthropic/claude-sonnet-vision',capabilities:{input:['text','image']}},
+  {providerID:'openrouter',id:'openai/gpt-vision',capabilities:{input_modalities:['text','image']}},
+  {providerID:'openrouter',id:'text-only',capabilities:{input:['text']}},
+]});
+assert.deepEqual(opencodeModels.models.map(model=>model.provider+'/'+model.id),[
+  'opencode/native-vision',
+  'openrouter/anthropic/claude-sonnet-vision',
+  'openrouter/openai/gpt-vision'
+]);
+assert.equal(pagedOpenCodeModels([
+  {providerID:'openrouter',id:'array-vision',inputModalities:['image']}
+]).total,1);
 const path = join(tmpdir(), '내 계약서.pdf');
 const other = join(tmpdir(), 'other.pdf');
 assert.deepEqual(documentQuestionSources('위약금은 얼마야?', [{url: pathToFileURL(path).href}]), [path]);
@@ -46,6 +76,40 @@ assert.match(event.system[0].text,/tokensaver_docs_context/);
 assert.ok(event.system[0].text.includes(JSON.stringify([path])));
 await assert.rejects(before({tool:'read',sessionID:'new',input:{filePath:path}}),/tokensaver_docs_context/);
 
+"""
+        result = subprocess.run(['node', '--input-type=module', '-e', script],
+                                env=os.environ, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_short_image_analysis_followup_keeps_conversion_session(self):
+        script = r"""
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+const {default: plugin} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const hooks = new Map();
+await plugin.setup({
+  location:{directory:process.cwd()},
+  session:{hook:async (name, fn) => hooks.set(name, fn)},
+  skill:{transform:async () => {}},
+  tool:{transform:async () => {},hook:async () => {}},
+});
+const sessionID='image-followup';
+await hooks.get('prompt')({sessionID,messageID:'first',prompt:{
+  text:'news.png 이미지 설명까지 포함해서 md파일로 변환해줘',
+  files:[{path:'/tmp/news.png'}]
+}});
+const initial={sessionID,system:[]};
+await hooks.get('context')(initial);
+assert.ok(initial.system.some(item=>/tokensaver_docs_prepare immediately/.test(item.text)));
+await hooks.get('prompt')({sessionID,messageID:'second',prompt:{
+  text:'설명까지 다 넣어줘',
+  files:[]
+}});
+const continued={sessionID,system:[]};
+await hooks.get('context')(continued);
+assert.ok(continued.system.some(item=>/tokensaver_docs_prepare immediately/.test(item.text)),
+  'short image-analysis follow-up must retain the active conversion');
+assert.ok(continued.system.some(item=>/Image-to-Markdown requests include both/.test(item.text)));
 """
         result = subprocess.run(['node', '--input-type=module', '-e', script],
                                 env=os.environ, capture_output=True, text=True, timeout=30)

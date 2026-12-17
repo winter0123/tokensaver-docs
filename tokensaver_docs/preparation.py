@@ -171,6 +171,11 @@ def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
         configured = load_profiles() if transcribe_images else {}
         profiles = {'image': configured['image']} if configured.get('image') else {}
         options = {'transcribe_images': transcribe_images}
+    if project and profiles.get('image', {}).get('provider') == 'opencode':
+        project_root = Path(project).resolve()
+        if not project_root.is_dir():
+            raise ValueError('OpenCode 프로젝트 디렉터리를 찾을 수 없습니다.')
+        profiles['image'] = {**profiles['image'], 'project_dir': str(project_root)}
     transcribe_images = mode == 'analyze' if strict else transcribe_images
     source_root = source_path if source_path.is_dir() else source_path.parent
     html_output_to_source = not output_explicit or Path(output).resolve() == source_root.resolve()

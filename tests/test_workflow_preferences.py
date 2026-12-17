@@ -179,33 +179,25 @@ class WorkflowPreferencesTests(unittest.TestCase):
         self.assertEqual(convert.call_args.kwargs['profiles']['image'],
                          {'provider':'opencode','model':'anthropic/test-vision'})
 
-    def test_opencode_cli_image_generation_uses_exact_model_and_rejects_errors(self):
+    def test_opencode_image_generation_uses_acp_with_exact_model_and_project(self):
         from tokensaver_docs import providers
-        from unittest.mock import Mock
         with tempfile.TemporaryDirectory() as folder:
             image=Path(folder)/'frame.png'
             from PIL import Image
             Image.new('RGB',(2,2)).save(image)
-            sample = json.dumps({'type':'text', 'part':{'type':'text', 'text':json.dumps({'image_text':'A','image_description':'B'})}}) + '\n'
-            with patch.object(providers.shutil,'which',return_value='/usr/bin/opencode'), \
-                 patch.object(providers.subprocess,'run',return_value=Mock(
-                     returncode=0,stdout=sample,stderr='')) as cli:
-                result=providers.generate(image,'image',
-                                          {'provider':'opencode','model':'anthropic/model-vl'})
-            self.assertIn('image_description',result['text'])
-            args=cli.call_args.args[0]
-            self.assertEqual(args[:6],['/usr/bin/opencode','run','--standalone','--archived',
-                                        '--format','json'])
-            self.assertEqual(args[args.index('--model')+1],'anthropic/model-vl')
-            self.assertTrue(args[args.index('--agent')+1].startswith('tokensaver-vision-'))
-            self.assertEqual(args[args.index('--file')+1],str(image.resolve()))
-            with patch.object(providers.shutil,'which',return_value='/usr/bin/opencode'), \
-                 patch.object(providers.subprocess,'run',return_value=Mock(
-                     returncode=1,stdout='',stderr='SECRET-API-KEY')):
-                with self.assertRaisesRegex(providers.ConversionError,
-                                            '선택한 OpenCode 모델'):
-                    providers.generate(image,'image',
-                                       {'provider':'opencode','model':'anthropic/model-vl'})
+            project=Path(folder)/'project'
+            project.mkdir()
+            expected={'text':'{"image_text":"A","image_description":"B"}','usage':{}}
+            with patch.object(providers, '_generate_opencode', return_value=expected) as acp:
+                result=providers.generate(image,'image',{
+                    'provider':'opencode','model':'anthropic/model-vl','project_dir':str(project)
+                })
+            self.assertEqual(result,expected)
+            acp.assert_called_once_with(image,'anthropic/model-vl',str(project))
+            with patch.object(providers, '_generate_opencode',
+                              side_effect=providers.ConversionError('ACP request failed')):
+                with self.assertRaisesRegex(providers.ConversionError,'ACP request failed'):
+                    providers.generate(image,'image',{'provider':'opencode','model':'anthropic/model-vl'})
 
     def test_local_catalog_never_claims_vision_from_model_name(self):
         from tokensaver_docs import providers

@@ -566,15 +566,27 @@ export function requireSelectedImageService(request, provider) {
 // OpenCode providers. This is the host's live model inventory (not the
 // conversion engine's model catalog). Do not assume all entries can accept
 // image files or can be invoked by TokenSaver's Python subprocess.
+function hasImageInputCapability(model) {
+  const candidates = [
+    model?.capabilities?.input,
+    model?.capabilities?.input_modalities,
+    model?.capabilities?.inputModalities,
+    model?.inputModalities,
+    model?.input_modalities,
+  ];
+  return candidates.some(values => Array.isArray(values) &&
+    values.some(value => typeof value === 'string' && ['image','images'].includes(value.toLowerCase())));
+}
+
 export function pagedOpenCodeModels(response, {query='',limit=20,offset=0} = {}) {
-  const models = Array.isArray(response?.data) ? response.data : [];
+  const models = Array.isArray(response) ? response : Array.isArray(response?.data) ? response.data : [];
   const safeQuery = typeof query === 'string' ? query.slice(0,100).toLowerCase() : '';
   const size = Number.isInteger(limit) ? Math.min(40,Math.max(1,limit)) : 20;
   const start = Number.isInteger(offset) ? Math.max(0,offset) : 0;
   const entries = models.filter(m =>
     m && m.enabled !== false && (!m.type || m.type === 'chat') &&
     typeof m.providerID === 'string' && typeof m.id === 'string' &&
-    Array.isArray(m.capabilities?.input) && m.capabilities.input.includes('image'))
+    hasImageInputCapability(m))
     .map(m => ({
       provider: m.providerID,
       id: m.id,
@@ -607,12 +619,42 @@ export function pagedOpenCodeModels(response, {query='',limit=20,offset=0} = {})
 // service-first selector instead of allowing a hand-written model shortlist.
 export function markPendingImageAnalysis(request, result) {
   if (!request?.conversion || result?.image_analysis !== 'pending_authorized_model') return false;
+  // needs_review is only an intermediate state while the user selects and
+  // authorizes an image model. Keep the conversion alive across that wizard.
+  request.pending = true;
+  request.completed = false;
   if (!request.uiMode && !request.uiModel && !request.profile) {
     request.uiMode = 'analyze';
     request.uiRuntime = null;
     request.catalogModels = null;
   }
   return true;
+}
+
+export function updatePrepareSessionState(request, result) {
+  if (!request?.conversion) return false;
+  request.incompatible = result?.status === 'model_incompatible';
+  if (result?.image_analysis === 'pending_authorized_model') {
+    // needs_review is an intermediate result until model authorization and
+    // image analysis finish. Do not mark this conversion as completed.
+    request.pending = true;
+    request.completed = false;
+  } else if (['ready','needs_review'].includes(result?.status)) {
+    request.pending = false;
+    request.completed = true;
+    delete request.profile;
+    delete request.defaultConfirmation;
+  } else {
+    request.pending = true;
+    request.completed = false;
+  }
+  return true;
+}
+
+export function isImageAnalysisFollowUp(previous, text) {
+  return Boolean(previous?.conversion && previous?.pending &&
+    typeof text === 'string' &&
+    /(?:이미지|사진|글자|텍스트|내용|설명|표|차트).{0,24}(?:까지|도|을|를|에)?\s*(?:다\s*)?(?:넣|포함|추출|분석|설명|정리|추가)|(?:다\s*)?(?:설명|글자|텍스트|내용)(?:까지|도)?\s*(?:다\s*)?(?:넣어|포함해|추출해|분석해|추가해)/i.test(text.trim()));
 }
 
 export function normalizeImageWizardQuestion(input, request) {
@@ -1369,18 +1411,7 @@ export default {
               ? {...parsed.next,file:resolveSessionPath(parsed.next.file,projectDirectory)} : null;
             searchingDocument.contextFiles = contextEvidencePaths(input.source, parsed, projectDirectory);
           }
-          if (name === 'tokensaver_docs_prepare' && request.conversion) {
-            request.incompatible = parsed?.status === 'model_incompatible';
-            if (['ready','needs_review'].includes(parsed?.status)) {
-              request.pending = false;
-              request.completed = true;
-              delete request.profile;
-              delete request.defaultConfirmation;
-            } else {
-              request.pending = true;
-              request.completed = false;
-            }
-          }
+          if (name === 'tokensaver_docs_prepare') updatePrepareSessionState(request, parsed);
           if (name === 'tokensaver_docs_setup_model') {
             if (parsed?.status === 'selection_ready') {
               request.profile = parsed.profile;
@@ -1529,7 +1560,12 @@ export default {
       }
       const audio = isAudioMarkdownRequest(prompt);
       const conversion = audio || isMarkdownConversionRequest(prompt);
-      const continuing = previous?.pending && !conversion && choiceReply(text,previous);
+      // Short natural-language follow-ups such as "설명까지 다 넣어줘" are
+      // part of the active image conversion, not a new unrelated prompt.
+      // Preserve the selected model, one-time consent and original attachment.
+      const imageAnalysisFollowUp = isImageAnalysisFollowUp(previous,text);
+      const continuing = previous?.pending && !conversion &&
+        (choiceReply(text,previous) || imageAnalysisFollowUp);
       const active = conversion || continuing;
       const previousSources = [...(previous?.documents ?? [])].filter(([, state]) => state.status === 'ready').map(([path]) => path);
       const sources = active ? [] : documentQuestionSources(text, prompt?.files, previousSources);
@@ -1602,7 +1638,7 @@ export default {
         audioSource:continuing ? previous?.audioSource : undefined,
         audioDeclined:continuing ? previous?.audioDeclined : undefined,
         audioRequestedSource:audio ? await requestedAudioSource(event.prompt) : continuing ? previous?.audioRequestedSource : undefined,
-        files:event.prompt?.files ?? [],
+        files:event.prompt?.files?.length ? event.prompt.files : previous?.files ?? [],
         profile:continuing ? previous?.profile : undefined,
         uiMode:continuing && previous?.incompatible && exactChoice(text) === 'select_model' ? 'analyze' : continuing ? previous?.uiMode : undefined,
         uiModel:continuing ? previous?.uiModel : undefined,

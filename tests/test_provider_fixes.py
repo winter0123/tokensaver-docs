@@ -68,68 +68,23 @@ class ProviderFixTests(unittest.TestCase):
     self.assertIn('image_text',prompt)
     self.assertIn('image_description',prompt)
 
- def test_opencode_uses_selected_model_project_context_and_private_diagnostics(self):
-  from tokensaver_docs.providers import ConversionError
-  with tempfile.TemporaryDirectory() as folder:
-   path=Path(folder)/'news.png';path.write_bytes(b'image')
-   output=json.dumps({'type':'text','part':{'text':'{"image_text":"headline","image_description":"news page"}'}})
-   completed=subprocess.CompletedProcess([],0,output,'')
-   def run_opencode(args, **kwargs):
-    agent_name=args[args.index('--agent')+1]
-    agent_file=Path(kwargs['cwd'])/'.opencode'/'agents'/(agent_name+'.md')
-    self.assertTrue(agent_file.is_file())
-    self.assertIn('effect: deny',agent_file.read_text(encoding='utf-8'))
-    self.assertEqual(kwargs['env'].get('OPENCODE_CONFIG_DIR'),os.environ.get('OPENCODE_CONFIG_DIR'))
-    return completed
-   with (
-    patch('tokensaver_docs.providers.shutil.which',return_value='/usr/bin/opencode'),
-    patch('tokensaver_docs.providers.subprocess.run',side_effect=run_opencode) as run,
-   ):
-    result=generate(path,'image',{'provider':'opencode','model':'deepseek/deepseek-v4.1-flash-free'})
-   self.assertIn('headline',result['text'])
-   args=run.call_args.args[0]
-   self.assertIn('--model',args)
-   self.assertEqual(args[args.index('--model')+1],'deepseek/deepseek-v4.1-flash-free')
-   self.assertEqual(Path(run.call_args.kwargs['cwd']).resolve(),path.parent.resolve())
-   self.assertIn('--file',args)
-   self.assertEqual(args[args.index('--file')+1],str(path.resolve()))
-   self.assertFalse(list((path.parent/'.opencode'/'agents').glob('tokensaver-vision-*.md')))
-   failed=subprocess.CompletedProcess([],1,'','401 Unauthorized: private credential detail')
-   with (
-    patch('tokensaver_docs.providers.shutil.which',return_value='/usr/bin/opencode'),
-    patch('tokensaver_docs.providers.subprocess.run',return_value=failed),
-   ):
-    with self.assertRaisesRegex(ConversionError,'인증 또는 계정 권한 오류'):
-     generate(path,'image',{'provider':'opencode','model':'deepseek/deepseek-v4.1-flash-free'})
-
-
  def test_opencode_classifies_image_engine_rejection_without_leaking_details(self):
-  from tokensaver_docs.providers import ConversionError
+  from tokensaver_docs.providers import ConversionError, _opencode_error_hint
   message='Upstream request failed: [invalid_request_error] image input is not available on this engine (request_id: gw-private-request-id) api_key=private-value'
-  outputs=[
-   subprocess.CompletedProcess([],1,'',message),
-   subprocess.CompletedProcess([],1,json.dumps({
-    'type':'error','error':{'data':{'message':message}}
-   }),''),
-  ]
+  error=_opencode_error_hint(message)
+  self.assertIn('이미지 입력을 거부했습니다',error)
+  self.assertIn('파일 첨부 문제로 단정할 수 없습니다',error)
+  self.assertNotIn('gw-private-request-id',error)
+  self.assertNotIn('private-value',error)
   with tempfile.TemporaryDirectory() as folder:
    path=Path(folder)/'news.png';Image.new('RGB',(32,32),'white').save(path)
-   for completed in outputs:
-    with self.subTest(stdout=bool(completed.stdout)), \
-      patch('tokensaver_docs.providers.shutil.which',return_value='/usr/bin/opencode'), \
-      patch('tokensaver_docs.providers.subprocess.run',return_value=completed) as run:
-     with self.assertRaises(ConversionError) as caught:
-      generate(path,'image',{'provider':'opencode','model':'deepseek/deepseek-v4.1-flash-free'})
-     error=str(caught.exception)
-     self.assertIn('이미지 입력을 거부했습니다',error)
-     self.assertIn('파일 첨부 문제로 단정할 수 없습니다',error)
-     self.assertNotIn('gw-private-request-id',error)
-     self.assertNotIn('private-value',error)
-     self.assertEqual(run.call_count,1)
-     args=run.call_args.args[0]
-     self.assertEqual(args[args.index('--model')+1],'deepseek/deepseek-v4.1-flash-free')
-     self.assertEqual(args[args.index('--file')+1],str(path.resolve()))
-     self.assertFalse(list((path.parent/'.opencode'/'agents').glob('tokensaver-vision-*.md')))
+   with patch('tokensaver_docs.providers._generate_opencode',
+              side_effect=ConversionError(error)) as acp:
+    with self.assertRaises(ConversionError) as caught:
+     generate(path,'image',{'provider':'opencode','model':'deepseek/deepseek-v4.1-flash-free'})
+   self.assertEqual(str(caught.exception),error)
+   acp.assert_called_once_with(path,'deepseek/deepseek-v4.1-flash-free',None)
+
 
 
 @unittest.skipUnless(os.environ.get('TOKENSAVER_OPENCODE_LIVE_TEST') == '1',
