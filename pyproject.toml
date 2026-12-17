@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tokensaver-docs"
-# v0.5.29: Fix OpenCode image conversion request state when prompt message IDs are omitted.
-version = "0.5.29"
+# v0.5.30: Repackage the merged OpenCode image-conversion state fix.
+version = "0.5.30"
 description = "TokenSaver Docs: prepare documents once and retrieve bounded evidence for AI coding agents"
 readme = "README.md"
 license = "MIT"
