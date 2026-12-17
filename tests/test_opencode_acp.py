@@ -32,7 +32,9 @@ class _Stdin:
         method = request['method']
         self.process.requests.append(request)
         result = {}
-        if method == 'session/new':
+        if method == 'initialize':
+            result = {'agentCapabilities': {'promptCapabilities': {'image': True}}}
+        elif method == 'session/new':
             result = {'sessionId': 'test-session'}
         elif method == 'session/prompt':
             prompt = request['params']['prompt']
@@ -102,7 +104,7 @@ class OpenCodeACPImageTests(unittest.TestCase):
             model_requests = [request for request in process.requests if request['method'] == 'session/set_model']
             self.assertEqual(model_requests[0]['params']['modelId'], 'openrouter/example/vision')
             self.assertEqual([request['method'] for request in process.requests], [
-                'initialize', 'session/new', 'session/set_model', 'session/set_mode', 'session/prompt'
+                'initialize', 'session/new', 'session/set_model', 'session/set_mode', 'session/prompt', 'session/close'
             ])
 
     def test_large_image_adds_bounded_detail_tiles(self):
