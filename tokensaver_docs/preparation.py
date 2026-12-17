@@ -155,11 +155,6 @@ def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
                 return _model_choice('model_support_unknown', '선택한 모델의 이미지 지원 여부를 확인할 수 없어요. 확인 가능한 모델로 바꾸거나 [이미지]로 표시하고 계속할 수 있어요.', **metadata)
             if selected['provider'] == 'openrouter' and report['price'] != 'free' and not saved_selection:
                 return _model_choice('model_price_unverified', '선택한 모델의 무료 이용 조건이 확인되지 않아 이미지 전송을 중단했어요. 무료 이미지 모델로 바꾸거나 [이미지]로 표시하고 계속할 수 있어요.', **metadata)
-        if selected and selected.get('provider') == 'opencode' and project:
-            project_root = Path(project).resolve()
-            if not project_root.is_dir():
-                raise ValueError('OpenCode 프로젝트 디렉터리를 찾을 수 없습니다.')
-            selected = {**selected, 'project_dir': str(project_root)}
         save_before_analysis = automatic and has_images and mode == 'analyze' and bool(selected)
         profiles = {'image': selected} if mode == 'analyze' and selected else {}
         options = {'image_mode': mode}
@@ -176,6 +171,11 @@ def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
         configured = load_profiles() if transcribe_images else {}
         profiles = {'image': configured['image']} if configured.get('image') else {}
         options = {'transcribe_images': transcribe_images}
+    if project and profiles.get('image', {}).get('provider') == 'opencode':
+        project_root = Path(project).resolve()
+        if not project_root.is_dir():
+            raise ValueError('OpenCode 프로젝트 디렉터리를 찾을 수 없습니다.')
+        profiles['image'] = {**profiles['image'], 'project_dir': str(project_root)}
     transcribe_images = mode == 'analyze' if strict else transcribe_images
     source_root = source_path if source_path.is_dir() else source_path.parent
     html_output_to_source = not output_explicit or Path(output).resolve() == source_root.resolve()
