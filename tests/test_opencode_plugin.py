@@ -109,7 +109,7 @@ const continued={sessionID,system:[]};
 await hooks.get('context')(continued);
 assert.ok(continued.system.some(item=>/tokensaver_docs_prepare immediately/.test(item.text)),
   'short image-analysis follow-up must retain the active conversion');
-assert.ok(continued.system.some(item=>/Image-to-Markdown requests include both/.test(item.text)));
+assert.ok(continued.system.some(item=>/inspect it directly with that model/.test(item.text)));
 """
         result = subprocess.run(['node', '--input-type=module', '-e', script],
                                 env=os.environ, capture_output=True, text=True, timeout=30)
