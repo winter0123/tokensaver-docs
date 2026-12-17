@@ -546,7 +546,7 @@ def _generate_opencode(path: Path, model: str) -> dict:
     finally:
         if process is not None and session_id and process.poll() is None:
             try:
-                rpc(6, 'session/close', {'sessionId': session_id})
+                rpc(6, 'session/delete', {'sessionId': session_id})
             except ConversionError:
                 pass
         if process is not None and session_id and process.poll() is None:
