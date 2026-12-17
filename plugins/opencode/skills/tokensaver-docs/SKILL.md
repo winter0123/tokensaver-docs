@@ -5,9 +5,9 @@ description: Find answers and cite Markdown lines from local PDF, DOCX, XLSX, HT
 
 Call `prepare_documents` (OpenCode: `tokensaver_docs_prepare`, CLI: `prepare INPUT`) first for every file-to-Markdown conversion. HTML/HTM Markdown is saved beside its source file by default, with extracted images in the shared sibling `images/` folder. If an output directory is explicitly supplied, it is respected. Use only the returned output path.
 
-**Image-to-Markdown means image preservation AND image-content extraction by default.** When the request names an image or a document containing images, do not silently settle for preserve-only output and do not ask later whether the user wants the extracted text added. The first preparation may preserve the original image and report `pending_authorized_model`; treat that as an intermediate state, not a completed conversion. Continue the image setup workflow below, then rerun preparation on the same source with `image_mode=analyze` and the selected exact model. Do not report completion until the final Markdown contains the original image reference and the extracted image text/description at the corresponding location. For tables visible in screenshots, retain row/column structure as a Markdown table where legible. If the image has no readable text, include a concise visual description instead.
+**Image-to-Markdown uses the active conversation model first when the image is available to that model.** For a standalone image attached or otherwise visible in the current conversation, inspect it directly with the current model; do not show a separate model picker or start another model session. Preserve the original image through `tokensaver_docs_prepare` and pass Markdown-formatted OCR plus a concise visual description in its `image_analysis` argument. The plugin inserts the supplied analysis after the preserved image reference. Keep readable tables as Markdown tables, preserve reading order, and mark illegible text rather than guessing.
 
-Do not use the chat model's native vision as an untracked fallback. Use the TokenSaver-selected image model so the result is reproducible, cacheable, and governed by the user's explicit destination choice. If analysis fails, preserve the original image and report the exact failure; never claim that content was extracted.
+Use the separate image-model selection workflow below only when the active conversation model cannot inspect the source image. Never silently switch models. Embedded images inside a local document that the current conversation has not exposed are not considered analyzed; preserve them and use the explicit fallback workflow. Do not report completion until the Markdown contains both the original image reference and its analysis.
 
 For text-only files, prepare once and finish. For image-containing files, follow the image workflow below. Never ask a second question such as "Should I add the text to the Markdown?" The request to convert to Markdown already includes that work. Respect a requested converter or output directory; ask for the source only if it is missing or ambiguous.
 
@@ -19,7 +19,7 @@ If a TokenSaver document tool or its runtime fails, report the exact error and s
 
 ## Image model setup for image-to-Markdown conversion
 
-Whenever a conversion contains images and no approved image model is already configured, use the existing service and model selector as part of the conversion. This is required to complete the user's image-to-Markdown request; it is not an optional follow-up. Do not ask whether to extract image contents.
+Use the separate service/model selector only when the active conversation model cannot inspect the source image. If it can inspect the image, use the current-model path above and do not show a picker. Never silently substitute another model.
 
 Use the existing service and model selector:
 
