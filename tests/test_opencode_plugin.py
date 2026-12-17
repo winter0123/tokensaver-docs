@@ -363,9 +363,10 @@ await plugin.setup({
 });
 const prepare = tools.get('tokensaver_docs_prepare');
 assert.equal(prepare.description, legacy.tool.tokensaver_docs_prepare.description);
-assert.match(prepare.description, /Call first for file-to-Markdown requests/);
-assert.match(prepare.description, /shared preferences/);
-assert.match(prepare.description, /authorized provider/);
+assert.match(prepare.description, /active conversation model/);
+assert.match(prepare.description, /image_analysis/);
+assert.match(prepare.description, /Do not select or invoke a separate model/);
+assert.ok(prepare.input.properties.image_analysis, 'active-model image analysis is an explicit tool input');
 const setupModel = tools.get('tokensaver_docs_setup_model');
 assert.equal(setupModel.description, legacy.tool.tokensaver_docs_setup_model.description);
 assert.match(setupModel.description, /If a question fails or is cancelled, stop and ask the user; never infer defer, model or confirmation arguments/);
@@ -384,9 +385,10 @@ await promptHook({sessionID:'test',messageID:'user-1',prompt:{text:'photo.png ì‚
 await contextHook(conversion);
 assert.equal(conversion.system.length, 1);
 assert.match(conversion.system[0].text, /call tokensaver_docs_prepare immediately/);
-assert.match(conversion.system[0].text, /Image-to-Markdown requests include both the original image reference and extracted image text/);
-assert.match(conversion.system[0].text, /pending_authorized_model/);
-assert.match(conversion.system[0].text, /Never ask whether to add extracted contents/);
+assert.match(conversion.system[0].text, /inspect it directly with that model/);
+assert.match(conversion.system[0].text, /image_analysis argument/);
+assert.match(conversion.system[0].text, /If the current model cannot inspect the image/);
+assert.doesNotMatch(conversion.system[0].text, /never use untracked native chat vision/);
 for (const mode of [{transcribe_images:true},{image_mode:'analyze'}]) {
   const retry = await prepare.execute({source:'photo.png',...mode},{sessionID:'test'});
   assert.equal(JSON.parse(retry.content).status, 'choice_required');
