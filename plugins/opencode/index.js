@@ -136,6 +136,15 @@ function setSessionRequest(sessionID, request) {
   setSessionState(requestBySession, sessionID, request);
 }
 
+export function insertImageAnalysisAfterReference(markdown, analysis) {
+  if (typeof markdown !== 'string' || typeof analysis !== 'string' || !analysis.trim())
+    throw new TypeError('Markdown and non-empty image analysis are required.');
+  const imageLine = /^[^\r\n]*!\[[^\]]*\]\([^\)\r\n]*\)[^\r\n]*$/m;
+  if (!imageLine.test(markdown))
+    throw new Error('Could not locate the source image reference in the generated Markdown; analysis was not inserted.');
+  return markdown.replace(imageLine, line => line + '\n\n' + analysis.trim()).replace(/\n*$/, '\n');
+}
+
 const conversionInstruction = 'For conversion, call tokensaver_docs_prepare immediately with the named source and any requested output directory. HTML/HTM Markdown is saved beside the source by default; respect an explicitly requested output directory. Use only the output path returned by the tool. For a standalone image visible to the active conversation model, inspect it directly with that model and pass Markdown OCR plus a concise visual description in the tool image_analysis argument; do not select or invoke a separate model. Preserve the original image and include the analysis in the Markdown. If the current model cannot inspect the image, or an embedded image is not available in the conversation, follow the tokensaver-docs Skill fallback service/model selection and destination disclosure workflow. Never silently switch models or claim uninspected images were analyzed. If preparation reports model_incompatible, display its choices and continue with the selected model or save-path. Ask only when the source path is missing, ambiguous or inaccessible. Respect an explicitly chosen alternative converter.';
 const audioConversionInstruction = 'For this explicit local audio conversion request, use tokensaver_docs_setup_audio to ask the user to select tiny, base, or small, then show the returned exact download size and wait for the user’s explicit download confirmation. After setup, call tokensaver_docs_convert_audio to ask for separate explicit local transcription consent. Convert only the single audio file the user named, with the configured local whisper.cpp profile; never use an external provider or process folders. If any question is unanswered, declined, or canceled, stop without downloading or transcribing.';
 const selectedModelApprovalInstruction = 'The exact image model is already configured. Ask exactly one native question naming that provider/model and explaining that this conversion sends the image to that service. A completed affirmative answer grants permission for this conversion only. Then call tokensaver_docs_prepare once with image_mode analyze and the exact selected model. Do not reopen model selection, call setup_model, save persistent external-image permission, or ask for another approval. If declined or canceled, stop without sending the image. Local-only processing never requires external-transfer approval.';
@@ -1067,7 +1076,7 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
         const markdownPath = resolve(file.output);
         const markdown = await readFile(markdownPath, 'utf8');
         const section = image_analysis.trim();
-        if (!markdown.includes(section)) await writeFile(markdownPath, markdown.trimEnd() + '\n\n' + section + '\n', 'utf8');
+        if (!markdown.includes(section)) await writeFile(markdownPath, insertImageAnalysisAfterReference(markdown, section), 'utf8');
         return JSON.stringify({...prepared, image_analysis:'provided_by_active_conversation_model', ai_calls:0, next:'The active conversation model supplied the image analysis. Return the Markdown output path and status.'});
       },
     }),
