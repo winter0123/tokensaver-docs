@@ -13,7 +13,7 @@ def _parse_image_result(value):
     if raw.startswith('```'):
         lines = raw.splitlines()
         if len(lines) >= 3 and lines[-1].strip() == '```':
-            candidates.insert(0, '\\n'.join(lines[1:-1]).strip())
+            candidates.insert(0, '\n'.join(lines[1:-1]).strip())
     for candidate in candidates:
         try:
             return json.loads(candidate)
