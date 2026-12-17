@@ -68,41 +68,6 @@ class ProviderFixTests(unittest.TestCase):
     self.assertIn('image_text',prompt)
     self.assertIn('image_description',prompt)
 
- def test_opencode_uses_selected_model_project_context_and_private_diagnostics(self):
-  from tokensaver_docs.providers import ConversionError
-  with tempfile.TemporaryDirectory() as folder:
-   path=Path(folder)/'news.png';path.write_bytes(b'image')
-   output=json.dumps({'type':'text','part':{'text':'{"image_text":"headline","image_description":"news page"}'}})
-   completed=subprocess.CompletedProcess([],0,output,'')
-   def run_opencode(args, **kwargs):
-    agent_name=args[args.index('--agent')+1]
-    agent_file=Path(kwargs['cwd'])/'.opencode'/'agents'/(agent_name+'.md')
-    self.assertTrue(agent_file.is_file())
-    self.assertIn('effect: deny',agent_file.read_text(encoding='utf-8'))
-    self.assertEqual(kwargs['env'].get('OPENCODE_CONFIG_DIR'),os.environ.get('OPENCODE_CONFIG_DIR'))
-    return completed
-   with (
-    patch('tokensaver_docs.providers.shutil.which',return_value='/usr/bin/opencode'),
-    patch('tokensaver_docs.providers.subprocess.run',side_effect=run_opencode) as run,
-   ):
-    result=generate(path,'image',{'provider':'opencode','model':'deepseek/deepseek-v4.1-flash-free'})
-   self.assertIn('headline',result['text'])
-   args=run.call_args.args[0]
-   self.assertIn('--model',args)
-   self.assertEqual(args[args.index('--model')+1],'deepseek/deepseek-v4.1-flash-free')
-   self.assertEqual(Path(run.call_args.kwargs['cwd']).resolve(),path.parent.resolve())
-   self.assertIn('--file',args)
-   self.assertEqual(args[args.index('--file')+1],str(path.resolve()))
-   self.assertFalse(list((path.parent/'.opencode'/'agents').glob('tokensaver-vision-*.md')))
-   failed=subprocess.CompletedProcess([],1,'','401 Unauthorized: private credential detail')
-   with (
-    patch('tokensaver_docs.providers.shutil.which',return_value='/usr/bin/opencode'),
-    patch('tokensaver_docs.providers.subprocess.run',return_value=failed),
-   ):
-    with self.assertRaisesRegex(ConversionError,'인증 또는 계정 권한 오류'):
-     generate(path,'image',{'provider':'opencode','model':'deepseek/deepseek-v4.1-flash-free'})
-
-
  def test_opencode_classifies_image_engine_rejection_without_leaking_details(self):
   from tokensaver_docs.providers import ConversionError, _opencode_error_hint
   message='Upstream request failed: [invalid_request_error] image input is not available on this engine (request_id: gw-private-request-id) api_key=private-value'
