@@ -1452,8 +1452,8 @@ export default {
       });
       add('tokensaver_docs_prepare', {source:string,output:string,transcribe_images:boolean,
         image_mode:{type:'string',enum:['analyze','preserve','placeholder','save-path']},
-        model_provider:{type:'string',enum:['openrouter','codex','claude']},model:string,
-        allow_unverified_model:boolean}, ['source'], legacy.tool.tokensaver_docs_prepare.execute);
+        model_provider:{type:'string',enum:['openrouter','codex','claude','opencode']},model:string,
+        allow_unverified_model:boolean,image_analysis:string}, ['source'], legacy.tool.tokensaver_docs_prepare.execute);
       add('tokensaver_docs_setup_model', {provider:{type:'string',enum:['openrouter','codex','claude']},
         model:string,defer:boolean,save_as_default:boolean,confirmed:boolean}, [], legacy.tool.tokensaver_docs_setup_model.execute);
       add('tokensaver_docs_reader', {runtime:{type:'string',enum:['local','codex','claude','opencode']}, model:string}, [], legacy.tool.tokensaver_docs_reader.execute);
