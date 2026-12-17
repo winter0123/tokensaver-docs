@@ -352,9 +352,11 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 const {default: plugin, TokenSaverDocsPlugin, insertImageAnalysisAfterReference} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
 const legacy = await TokenSaverDocsPlugin();
-const imageMarkdown = '# Report\n\n![source](./photo.png)\n\nFollowing paragraph.';
-const insertedImageMarkdown = insertImageAnalysisAfterReference(imageMarkdown, '## OCR\nRecognized text');
-assert.match(insertedImageMarkdown, /!\[source\]\(\.\/photo\.png\)\n\n## OCR\nRecognized text\n\nFollowing paragraph\./);
+const NL = String.fromCharCode(10);
+const imageMarkdown = ['# Report', '', '![source](./photo.png)', '', 'Following paragraph.'].join(NL);
+const insertedImageMarkdown = insertImageAnalysisAfterReference(imageMarkdown, ['## OCR', 'Recognized text'].join(NL));
+assert.ok(insertedImageMarkdown.includes(['![source](./photo.png)', '', '## OCR', 'Recognized text', '', 'Following paragraph.'].join(NL)));
+
 assert.throws(() => insertImageAnalysisAfterReference('# Report\n\nNo image here.', 'OCR'), /Could not locate the source image reference/);
 
 let mcpRegistrationCalls = 0, hook, contextHook, promptHook, skill;
