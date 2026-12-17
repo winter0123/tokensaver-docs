@@ -85,13 +85,22 @@ class _Process:
 class OpenCodeACPImageTests(unittest.TestCase):
     def test_sends_image_as_acp_image_block_and_sets_exact_model(self):
         with tempfile.TemporaryDirectory() as temp:
-            image = Path(temp) / 'receipt.jpg'
+            project = Path(temp) / 'project'
+            attachments = Path(temp) / 'attachments'
+            project.mkdir()
+            attachments.mkdir()
+            image = attachments / 'receipt.jpg'
             Image.new('RGB', (32, 24), 'white').save(image, 'JPEG')
             process = _Process()
             with patch.object(providers.shutil, 'which', return_value='/usr/bin/opencode'), \
-                 patch.object(providers.subprocess, 'Popen', return_value=process):
-                result = providers._generate_opencode(image, 'openrouter/example/vision')
+                 patch.object(providers.subprocess, 'Popen', return_value=process) as spawn:
+                result = providers._generate_opencode(
+                    image, 'openrouter/example/vision', project_dir=project
+                )
 
+            self.assertEqual(spawn.call_args.kwargs['cwd'], str(project.resolve()))
+            self.assertFalse((project / '.opencode').exists(),
+                             'temporary agent configuration must be removed')
             self.assertIn('"image_text":"영수증"', result['text'])
             self.assertEqual(process.prompt[-1]['type'], 'text')
             image_blocks = [part for part in process.prompt if part.get('type') == 'image']
@@ -99,10 +108,12 @@ class OpenCodeACPImageTests(unittest.TestCase):
             self.assertEqual(image_blocks[0]['mimeType'], 'image/png')
             decoded = base64.b64decode(image_blocks[0]['data'])
             self.assertTrue(decoded.startswith(b'\x89PNG\r\n\x1a\n'))
-            model_requests = [request for request in process.requests if request['method'] == 'session/set_config_option']
+            model_requests = [request for request in process.requests
+                              if request['method'] == 'session/set_config_option']
             self.assertEqual(model_requests[0]['params']['value'], 'openrouter/example/vision')
             self.assertEqual([request['method'] for request in process.requests], [
-                'initialize', 'session/new', 'session/set_config_option', 'session/set_mode', 'session/prompt', 'session/delete'
+                'initialize', 'session/new', 'session/set_config_option',
+                'session/set_mode', 'session/prompt', 'session/delete'
             ])
 
     def test_large_image_adds_bounded_detail_tiles(self):
