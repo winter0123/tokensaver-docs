@@ -11,14 +11,14 @@ from tokensaver_docs.shared_cache import UnitStore
 
 
 class ImageAnalysisTests(unittest.TestCase):
-    def test_result_contains_text_and_description_and_is_reused(self):
+    def test_text_and_description_are_reused_without_second_model_call(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             asset = root / 'image.png'
             Image.new('RGB', (8, 8), 'red').save(asset)
             profile = {'provider': 'openrouter', 'model': 'chosen:free'}
             store = UnitStore(root)
-            with patch('tokensaver_docs.image_analysis.providers.generate', return_value={'text': json.dumps({'image_text': '확인되는 글자 없음', 'image_description': '빨간 사각형.'}), 'usage': {'input_tokens': 7}}) as generate:
+            with patch('tokensaver_docs.image_analysis.providers.generate', return_value={'text': json.dumps({'image_text': '환불 안내', 'image_description': '빨간 사각형.'}), 'usage': {'input_tokens': 7}}) as generate:
                 calls = []
                 record, cached = analyze_image(asset, profile, store, on_call=lambda: calls.append(1))
                 reused, cached_again = analyze_image(asset, None, store, on_call=lambda: calls.append(1))
