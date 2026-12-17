@@ -6,6 +6,29 @@ import json
 from . import providers
 
 
+def _parse_image_result(value):
+    raw = providers.checked_text(value)
+    decoder = json.JSONDecoder()
+    candidates = [raw]
+    if raw.startswith('```'):
+        lines = raw.splitlines()
+        if len(lines) >= 3 and lines[-1].strip() == '```':
+            candidates.insert(0, '\\n'.join(lines[1:-1]).strip())
+    for candidate in candidates:
+        try:
+            return json.loads(candidate)
+        except (ValueError, TypeError):
+            pass
+        start = candidate.find('{')
+        if start >= 0:
+            try:
+                parsed, _ = decoder.raw_decode(candidate[start:])
+                return parsed
+            except (ValueError, TypeError):
+                pass
+    raise ValueError('Image model did not return a JSON object')
+
+
 def analyze_image(asset, profile, store, on_call=None):
     def produce():
         if not profile:
@@ -14,7 +37,7 @@ def analyze_image(asset, profile, store, on_call=None):
             on_call()
         result = providers.generate(asset, 'image', profile)
         try:
-            parsed = json.loads(providers.checked_text(result.get('text')))
+            parsed = _parse_image_result(result.get('text'))
             if not isinstance(parsed, dict) or set(parsed) != {'image_text', 'image_description'}:
                 raise ValueError()
             image_text, description = parsed['image_text'], parsed['image_description']
