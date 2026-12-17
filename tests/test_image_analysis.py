@@ -31,6 +31,24 @@ class ImageAnalysisTests(unittest.TestCase):
             self.assertIn('**이미지 설명**\n\n빨간 사각형.', record['text'])
             self.assertEqual(record['usage']['input_tokens'], 7)
 
+    def test_fenced_or_prefaced_json_is_parsed_without_losing_layout(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            asset = root / 'image.png'
+            Image.new('RGB', (8, 8)).save(asset)
+            profile = {'provider': 'opencode', 'model': 'openrouter/vision-model'}
+            output = '분석 결과입니다.\\n```json\\n' + json.dumps({
+                'image_text': '제목\\n\\n| 날짜 | 기사 |\\n|---|---|\\n| 12월 1일 | 환불 안내 |',
+                'image_description': '여러 기사 카드가 세로로 배치된 화면.'
+            }, ensure_ascii=False) + '\\n```'
+            with patch('tokensaver_docs.image_analysis.providers.generate',
+                       return_value={'text': output, 'usage': {}}):
+                record, cached = analyze_image(asset, profile, None)
+            self.assertFalse(cached)
+            self.assertIn('| 날짜 | 기사 |', record['image_text'])
+            self.assertIn('12월 1일', record['image_text'])
+            self.assertIn('기사 카드가 세로로 배치', record['image_description'])
+
     def test_missing_invalid_or_partial_output_is_not_cached(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
