@@ -366,14 +366,14 @@ def _opencode_image_views(path: Path, folder: Path) -> list[Path]:
 
     try:
         with Image.open(path) as source:
-            image = ImageOps.exif_transpose(source).convert('RGB')
+            image = ImageOps.exif_transpose(source).convert('RGBA')
             image.load()
             full = folder / 'image.png'
             image.save(full, 'PNG', optimize=False)
             views = [full]
             if max(image.size) <= 1600:
                 return views
-            cols, rows = math.ceil(image.width / 1400), math.ceil(image.height / 1400)
+            cols, rows = math.ceil(image.width / 1600), math.ceil(image.height / 1600)
             if cols * rows > 16:
                 raise ConversionError('이미지가 너무 커서 세부 영역을 안전하게 나눌 수 없습니다. 페이지나 이미지를 나눠 주세요.')
             for row in range(rows):
