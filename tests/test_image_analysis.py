@@ -49,6 +49,28 @@ class ImageAnalysisTests(unittest.TestCase):
             self.assertIn('12월 1일', record['image_text'])
             self.assertIn('기사 카드가 세로로 배치', record['image_description'])
 
+    def test_textless_image_is_valid_and_description_only_is_not_prefixed_with_empty_text(self):
+        with tempfile.TemporaryDirectory() as temp:
+            asset = Path(temp) / 'photo.png'
+            Image.new('RGB', (8, 8), 'blue').save(asset)
+            output = json.dumps({'image_text': '', 'image_description': '파란색 물체가 보입니다.'}, ensure_ascii=False)
+            with patch('tokensaver_docs.image_analysis.providers.generate',
+                       return_value={'text': output, 'usage': {}}):
+                record, cached = analyze_image(asset, {'provider': 'opencode', 'model': 'openrouter/vision'}, None)
+            self.assertFalse(cached)
+            self.assertEqual(record['image_text'], '')
+            self.assertEqual(record['text'], '**이미지 설명**\\n\\n파란색 물체가 보입니다.')
+
+    def test_text_only_image_does_not_require_redundant_description(self):
+        with tempfile.TemporaryDirectory() as temp:
+            asset = Path(temp) / 'text.png'
+            Image.new('RGB', (8, 8), 'white').save(asset)
+            output = json.dumps({'image_text': '# 안내\\n\\n환불은 7일 이내 가능합니다.', 'image_description': ''}, ensure_ascii=False)
+            with patch('tokensaver_docs.image_analysis.providers.generate',
+                       return_value={'text': output, 'usage': {}}):
+                record, _ = analyze_image(asset, {'provider': 'opencode', 'model': 'openrouter/vision'}, None)
+            self.assertEqual(record['text'], '# 안내\\n\\n환불은 7일 이내 가능합니다.')
+
     def test_missing_invalid_or_partial_output_is_not_cached(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -57,7 +79,7 @@ class ImageAnalysisTests(unittest.TestCase):
             store = UnitStore(root)
             with self.assertRaises(ProviderRequired):
                 analyze_image(asset, None, store)
-            for output in ('not json', '{}', '{"image_text":"x","image_description":""}', '{"image_text":[],"image_description":"photo"}'):
+            for output in ('not json', '{}', '{"image_text":"","image_description":""}', '{"image_text":[],"image_description":"photo"}', '{"image_text":"text"}'):
                 with patch('tokensaver_docs.image_analysis.providers.generate', return_value={'text': output}):
                     with self.assertRaises(ConversionError):
                         analyze_image(asset, {'provider':'openrouter','model':'selected:free'}, store)
