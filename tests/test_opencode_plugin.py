@@ -39,9 +39,9 @@ const opencodeModels = pagedOpenCodeModels({data:[
   {providerID:'openrouter',id:'text-only',capabilities:{input:['text']}},
 ]});
 assert.deepEqual(opencodeModels.models.map(model=>model.provider+'/'+model.id),[
+  'opencode/native-vision',
   'openrouter/anthropic/claude-sonnet-vision',
-  'openrouter/openai/gpt-vision',
-  'opencode/native-vision'
+  'openrouter/openai/gpt-vision'
 ]);
 assert.equal(pagedOpenCodeModels([
   {providerID:'openrouter',id:'array-vision',inputModalities:['image']}
