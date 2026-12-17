@@ -436,7 +436,7 @@ def _generate_opencode(path: Path, model: str) -> dict:
         finally:
             messages.put(None)
 
-    def rpc(request_id, method, params, *, on_message=None):
+    def rpc(request_id, method, params, *, on_message=None, timeout=240):
         payload = {'jsonrpc': '2.0', 'id': request_id, 'method': method, 'params': params}
         try:
             process.stdin.write(json.dumps(payload, ensure_ascii=False) + '\n')
@@ -445,7 +445,7 @@ def _generate_opencode(path: Path, model: str) -> dict:
             raise ConversionError('OpenCode ACP 연결이 끊겼습니다.') from None
         while True:
             try:
-                message = messages.get(timeout=240)
+                message = messages.get(timeout=timeout)
             except Empty:
                 raise ConversionError('OpenCode 이미지 분석 시간이 초과됐습니다.') from None
             if message is None or message.get('_error') == 'oversized':
@@ -546,7 +546,7 @@ def _generate_opencode(path: Path, model: str) -> dict:
     finally:
         if process is not None and session_id and process.poll() is None:
             try:
-                rpc(6, 'session/delete', {'sessionId': session_id})
+                rpc(6, 'session/delete', {'sessionId': session_id}, timeout=5)
             except ConversionError:
                 pass
         if process is not None and session_id and process.poll() is None:
