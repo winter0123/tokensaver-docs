@@ -392,7 +392,7 @@ def _opencode_image_views(path: Path, folder: Path) -> list[Path]:
         raise ConversionError('OpenCode에 전달할 이미지 형식을 읽을 수 없습니다.') from None
 
 
-def _generate_opencode(path: Path, model: str) -> dict:
+def _generate_opencode(path: Path, model: str, project_dir: str | Path | None = None) -> dict:
     """Use OpenCode ACP so images are sent as image resources, not CLI --file text."""
     if not isinstance(model, str) or '/' not in model or len(model) > 260:
         raise ConversionError('OpenCode 모델은 provider/model 형식으로 지정하세요.')
@@ -410,7 +410,9 @@ def _generate_opencode(path: Path, model: str) -> dict:
     from queue import Empty, Queue
     from threading import Thread
 
-    project_dir = path.parent.resolve()
+    project_dir = Path(project_dir).resolve() if project_dir is not None else path.parent.resolve()
+    if not project_dir.is_dir():
+        raise ConversionError('OpenCode 프로젝트 디렉터리를 찾을 수 없습니다.')
     project_config_dir = project_dir / '.opencode'
     agent_dir = project_config_dir / 'agents'
     if project_config_dir.is_symlink() or agent_dir.is_symlink():
@@ -590,7 +592,7 @@ def generate(path: Path, kind: str, profile: dict) -> dict:
     if provider == 'opencode':
         if kind != 'image':
             raise ConversionError('OpenCode CLI 이미지 연결은 이미지 입력만 지원합니다.')
-        return _generate_opencode(path, model)
+        return _generate_opencode(path, model, profile.get('project_dir'))
     if provider == 'local':
         if kind != 'image':
             raise ConversionError('로컬 OpenAI 호환 연결은 이미지 입력만 지원합니다.')
