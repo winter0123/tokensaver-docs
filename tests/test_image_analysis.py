@@ -27,7 +27,7 @@ class ImageAnalysisTests(unittest.TestCase):
             self.assertEqual(record, reused)
             self.assertEqual(len(calls), 1)
             self.assertEqual(generate.call_count, 1)
-            self.assertEqual(record['text'], '확인되는 글자 없음\n\n**이미지 설명**\n\n빨간 사각형.')
+            self.assertEqual(record['text'], '환불 안내\n\n**이미지 설명**\n\n빨간 사각형.')
             self.assertEqual(record['usage']['input_tokens'], 7)
 
     def test_fenced_or_prefaced_json_is_parsed_without_losing_layout(self):
