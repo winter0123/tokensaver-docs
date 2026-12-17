@@ -1069,7 +1069,7 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
         const section = image_analysis.trim();
         if (!markdown.includes(section)) await writeFile(markdownPath, markdown.trimEnd() + '\n\n' + section + '\n', 'utf8');
         return JSON.stringify({...prepared, image_analysis:'provided_by_active_conversation_model', ai_calls:0, next:'The active conversation model supplied the image analysis. Return the Markdown output path and status.'});
-      },,
+      },
     }),
     tokensaver_docs_reader: tool({
       description: 'Inspect the document reader, or save a default only when requested. A remote reader receives the question and candidate excerpts.',
