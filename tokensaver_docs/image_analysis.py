@@ -53,9 +53,9 @@ def analyze_image(asset, profile, store, on_call=None):
         if image_text:
             sections.append(image_text)
         if description:
-            sections.append(f'**이미지 설명**\\n\\n{description}')
+            sections.append(f'**이미지 설명**\n\n{description}')
         return {'image_text': image_text, 'image_description': description,
-                'text': '\\n\\n'.join(sections),
+                'text': '\n\n'.join(sections),
                 'provider': profile['provider'], 'model': profile['model'], 'usage': result.get('usage', {})}
 
     if store is None:
