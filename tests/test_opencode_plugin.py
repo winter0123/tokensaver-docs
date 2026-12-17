@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-const {documentQuestionSources, pagedOpenCodeModels, markPendingImageAnalysis, updatePrepareSessionState} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const {documentQuestionSources, pagedOpenCodeModels, markPendingImageAnalysis, updatePrepareSessionState, isImageAnalysisFollowUp} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
 const pendingRequest={conversion:true,pending:false,completed:true};
 assert.equal(markPendingImageAnalysis(pendingRequest,{image_analysis:'pending_authorized_model'}),true);
 assert.equal(pendingRequest.pending,true,'image model selection must keep the conversion pending');
@@ -23,6 +23,13 @@ assert.equal(pendingRequest.completed,false,'pending model selection is not a co
 assert.equal(updatePrepareSessionState(pendingRequest,{status:'needs_review',image_analysis:'pending_authorized_model'}),true);
 assert.equal(pendingRequest.pending,true,'needs_review with pending image analysis must remain resumable');
 assert.equal(pendingRequest.completed,false,'model selection must not close the conversion session');
+assert.equal(isImageAnalysisFollowUp(pendingRequest,'설명까지 다 넣어줘'),true,
+  'the exact follow-up from the user must continue after needs_review');
+assert.equal(isImageAnalysisFollowUp({...pendingRequest,pending:false},'설명까지 다 넣어줘'),false);
+const completedRequest={conversion:true,pending:true,profile:{provider:'opencode',model:'x'}};
+updatePrepareSessionState(completedRequest,{status:'ready'});
+assert.equal(completedRequest.pending,false);
+assert.equal(completedRequest.completed,true);
 const unrelatedRequest={conversion:false,pending:false};
 assert.equal(markPendingImageAnalysis(unrelatedRequest,{image_analysis:'pending_authorized_model'}),false);
 const opencodeModels = pagedOpenCodeModels({data:[
