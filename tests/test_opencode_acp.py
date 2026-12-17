@@ -89,8 +89,7 @@ class OpenCodeACPImageTests(unittest.TestCase):
             Image.new('RGB', (32, 24), 'white').save(image, 'JPEG')
             process = _Process()
             with patch.object(providers.shutil, 'which', return_value='/usr/bin/opencode'), \
-                 patch.object(providers.subprocess, 'Popen', return_value=process), \
-                 patch.object(providers.subprocess, 'run') as cleanup:
+                 patch.object(providers.subprocess, 'Popen', return_value=process):
                 result = providers._generate_opencode(image, 'openrouter/example/vision')
 
             self.assertIn('"image_text":"영수증"', result['text'])
