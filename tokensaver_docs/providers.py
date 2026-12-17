@@ -369,13 +369,10 @@ def _opencode_image_views(path: Path, folder: Path) -> list[Path]:
 
     try:
         with Image.open(path) as source:
-            image = ImageOps.exif_transpose(source)
+            image = ImageOps.exif_transpose(source).convert('RGB')
             image.load()
-            if image.format not in ('PNG', 'JPEG', 'GIF', 'WEBP'):
-                full = folder / 'image.png'
-                image.save(full, 'PNG')
-            else:
-                full = path.resolve()
+            full = folder / 'image.png'
+            image.save(full, 'PNG', optimize=False)
             views = [full]
             if max(image.size) <= 1600:
                 return views
@@ -491,7 +488,12 @@ def _generate_opencode(path: Path, model: str) -> dict:
             views = _opencode_image_views(path, Path(temp))
             if sum(view.stat().st_size for view in views) > 15 * 1024 * 1024:
                 raise ConversionError('이미지 확대 조각을 포함한 전송량이 15 MiB를 초과합니다.')
-            prompt_parts = [{'type': 'image', 'uri': view.resolve().as_uri()} for view in views]
+            prompt_parts = []
+            for view in views:
+                prompt_parts.append({
+                    'type': 'image', 'mimeType': 'image/png',
+                    'data': base64.b64encode(view.read_bytes()).decode('ascii')
+                })
             prompt_parts.append({'type': 'text', 'text': prompt_text})
 
             try:
@@ -513,8 +515,8 @@ def _generate_opencode(path: Path, model: str) -> dict:
             session_id = created.get('sessionId')
             if not isinstance(session_id, str) or not session_id:
                 raise ConversionError('OpenCode가 분석 세션을 만들지 못했습니다.')
-            rpc(3, 'session/set_config_option', {
-                'sessionId': session_id, 'configId': 'model', 'value': model
+            rpc(3, 'session/set_model', {
+                'sessionId': session_id, 'modelId': model
             })
             rpc(4, 'session/set_mode', {'sessionId': session_id, 'modeId': agent_path.stem})
 
