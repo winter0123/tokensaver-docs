@@ -506,11 +506,15 @@ def _generate_opencode(path: Path, model: str) -> dict:
             reader = Thread(target=read_messages, daemon=True)
             reader.start()
 
-            rpc(1, 'initialize', {
+            initialized = rpc(1, 'initialize', {
                 'protocolVersion': 1,
                 'clientInfo': {'name': 'tokensaver-docs', 'version': '0.5.31'},
                 'clientCapabilities': {}
             })
+            image_capability = (initialized.get('agentCapabilities', {})
+                                .get('promptCapabilities', {}).get('image'))
+            if image_capability is not True:
+                raise ConversionError('현재 OpenCode ACP가 이미지 첨부를 지원한다고 알리지 않았습니다. CLI 파일 경로로 우회하지 않았습니다.')
             created = rpc(2, 'session/new', {'cwd': str(project_dir), 'mcpServers': []})
             session_id = created.get('sessionId')
             if not isinstance(session_id, str) or not session_id:
@@ -544,6 +548,11 @@ def _generate_opencode(path: Path, model: str) -> dict:
             text = checked_text(''.join(output))
             return {'text': text, 'usage': {}}
     finally:
+        if process is not None and session_id and process.poll() is None:
+            try:
+                rpc(6, 'session/close', {'sessionId': session_id})
+            except ConversionError:
+                pass
         if process is not None:
             try:
                 process.stdin.close()
@@ -556,13 +565,6 @@ def _generate_opencode(path: Path, model: str) -> dict:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=3)
-        if session_id and binary:
-            try:
-                subprocess.run([binary, 'session', 'delete', session_id],
-                               cwd=str(project_dir), capture_output=True,
-                               timeout=10, check=False)
-            except (OSError, subprocess.SubprocessError):
-                pass
         if agent_path is not None:
             try:
                 agent_path.unlink()
