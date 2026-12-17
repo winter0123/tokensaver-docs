@@ -65,6 +65,40 @@ await assert.rejects(before({tool:'read',sessionID:'new',input:{filePath:path}})
                                 env=os.environ, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_short_image_analysis_followup_keeps_conversion_session(self):
+        script = r"""
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+const {default: plugin} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const hooks = new Map();
+await plugin.setup({
+  location:{directory:process.cwd()},
+  session:{hook:async (name, fn) => hooks.set(name, fn)},
+  skill:{transform:async () => {}},
+  tool:{transform:async () => {},hook:async () => {}},
+});
+const sessionID='image-followup';
+await hooks.get('prompt')({sessionID,messageID:'first',prompt:{
+  text:'news.png 이미지 설명까지 포함해서 md파일로 변환해줘',
+  files:[{path:'/tmp/news.png'}]
+}});
+const initial={sessionID,system:[]};
+await hooks.get('context')(initial);
+assert.ok(initial.system.some(item=>/tokensaver_docs_prepare immediately/.test(item.text)));
+await hooks.get('prompt')({sessionID,messageID:'second',prompt:{
+  text:'설명까지 다 넣어줘',
+  files:[]
+}});
+const continued={sessionID,system:[]};
+await hooks.get('context')(continued);
+assert.ok(continued.system.some(item=>/tokensaver_docs_prepare immediately/.test(item.text)),
+  'short image-analysis follow-up must retain the active conversion');
+assert.ok(continued.system.some(item=>/Image-to-Markdown requests include both/.test(item.text)));
+"""
+        result = subprocess.run(['node', '--input-type=module', '-e', script],
+                                env=os.environ, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_inline_attachment_supplies_bounded_evidence_without_project_archive(self):
         script = r"""
 import assert from 'node:assert/strict';
