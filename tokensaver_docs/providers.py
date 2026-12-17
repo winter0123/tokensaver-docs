@@ -515,8 +515,8 @@ def _generate_opencode(path: Path, model: str) -> dict:
             session_id = created.get('sessionId')
             if not isinstance(session_id, str) or not session_id:
                 raise ConversionError('OpenCode가 분석 세션을 만들지 못했습니다.')
-            rpc(3, 'session/set_model', {
-                'sessionId': session_id, 'modelId': model
+            rpc(3, 'session/set_config_option', {
+                'sessionId': session_id, 'configId': 'model', 'value': model
             })
             rpc(4, 'session/set_mode', {'sessionId': session_id, 'modeId': agent_path.stem})
 
