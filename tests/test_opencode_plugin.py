@@ -34,7 +34,10 @@ const analyzedRequest={conversion:true,profile:{provider:'openrouter',model:'vis
   uiModel:{provider:'openrouter',model:'vision'},uiRuntime:{runtime:'api'},
   uiConsent:{provider:'openrouter',model:'vision'},catalogModels:[{id:'vision'}],
   defaultConfirmation:{provider:'openrouter',model:'vision'},preferencesSaved:true};
-assert.equal(beginCurrentConversationImageAnalysis({conversion:true,uiMode:'analyze'}),true);
+const enteringRequest={conversion:true,uiMode:'analyze',completed:true,imageAnalysisResult:{files:[]}};
+assert.equal(beginCurrentConversationImageAnalysis(enteringRequest),true);
+assert.equal(enteringRequest.completed,false);
+assert.equal(enteringRequest.imageAnalysisResult,undefined);
 assert.equal(isCurrentConversationImageAnalysis({image_analysis:'## OCR\\nRecognized text'}),true);
 assert.equal(isCurrentConversationImageAnalysis({image_analysis:'  '}),false);
 assert.equal(updatePrepareSessionState(analyzedRequest,{
