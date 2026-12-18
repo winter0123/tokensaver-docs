@@ -691,6 +691,17 @@ export function currentConversationAnalysisStopResult(request) {
   };
 }
 
+export function failCurrentConversationImageAnalysis(request, error) {
+  if (!request?.conversion) return false;
+  if (request.imageAnalysisMode !== 'current-conversation')
+    beginCurrentConversationImageAnalysis(request);
+  request.imageAnalysisError = typeof error === 'string' && error.trim()
+    ? error : error?.message || 'TokenSaver could not insert the supplied image analysis.';
+  request.pending = false;
+  request.completed = false;
+  return true;
+}
+
 export function updatePrepareSessionState(request, result) {
   if (!request?.conversion) return false;
   request.incompatible = result?.status === 'model_incompatible';
@@ -1457,8 +1468,12 @@ export default {
             if (project) callInput = {...callInput, project};
             const found = await resolveProjectSource(callInput.source, project);
             if (found.status !== 'ready' && found.status !== 'source_not_found' &&
-                found.status !== 'project_required')
+                found.status !== 'project_required') {
+              if (currentModelAnalysis) failCurrentConversationImageAnalysis(request,
+                found.reason || found.message || 'The source image could not be accessed.');
+              if (sessionID) setSessionRequest(sessionID,request);
               return { content: JSON.stringify(found) };
+            }
             if (found.status === 'ready') {
               // The native binary runs in the service's cwd. Use the exact
               // project-resolved path; do not move results to another project.
@@ -1477,10 +1492,7 @@ export default {
             result = await execute(callInput);
           } catch (error) {
             if (currentModelAnalysis) {
-              request.imageAnalysisMode = 'current-conversation';
-              request.imageAnalysisError = error?.message || String(error);
-              request.pending = false;
-              request.completed = false;
+              failCurrentConversationImageAnalysis(request,error);
               if (sessionID) setSessionRequest(sessionID,request);
             }
             throw error;
@@ -1518,11 +1530,9 @@ export default {
           const parsed = parseResult(result);
           if (name === 'tokensaver_docs_prepare') {
             if (currentModelAnalysis && parsed?.image_analysis !== 'provided_by_active_conversation_model') {
-              request.imageAnalysisMode = 'current-conversation';
-              request.imageAnalysisError = parsed?.error || parsed?.question ||
-                'Preparation did not confirm that the supplied image analysis was inserted.';
-              request.pending = false;
-              request.completed = false;
+              failCurrentConversationImageAnalysis(request,
+                parsed?.error || parsed?.question ||
+                'Preparation did not confirm that the supplied image analysis was inserted.');
             } else {
               markPendingImageAnalysis(request, parsed);
               updatePrepareSessionState(request, parsed);
