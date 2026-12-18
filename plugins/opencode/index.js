@@ -684,6 +684,7 @@ export function updatePrepareSessionState(request, result) {
       })) : [],
     };
     delete request.profile;
+    delete request.uiMode;
     delete request.uiModel;
     delete request.uiConsent;
     delete request.uiPersistentConsent;
@@ -691,6 +692,8 @@ export function updatePrepareSessionState(request, result) {
     delete request.catalogModels;
     delete request.catalogEndpoint;
     delete request.catalogPage;
+    delete request.catalogNetworkPolicy;
+    delete request.preferencesSaved;
     delete request.defaultConfirmation;
     return true;
   }
@@ -1296,6 +1299,10 @@ export default {
           const currentModelAnalysis = suppliedCurrentModelAnalysis &&
             request.imageAnalysisMode !== 'current-conversation';
           let projectDirectory = request.directory;
+          if (currentModelAnalysis && (!sessionID || !request.conversion ||
+              typeof request.text !== 'string' || !request.text.trim())) {
+            return {content:choiceError('A real image-to-Markdown request is required before inserting current-conversation image analysis.')};
+          }
           if (mustStopAfterCurrentConversationAnalysis(request,name,input)) {
             return {content:JSON.stringify({
               status:request.completed ? 'already_completed' : 'analysis_already_supplied',
