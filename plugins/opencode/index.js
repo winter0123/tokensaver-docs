@@ -640,6 +640,11 @@ export function markPendingImageAnalysis(request, result) {
   return true;
 }
 
+export function isBlockedAfterCurrentModelAnalysis(request, toolName) {
+  return request?.imageAnalysisProvided === true &&
+    /(?:setup_model|list_image_models|opencode_models|free_models|save_model)/.test(String(toolName));
+}
+
 export function updatePrepareSessionState(request, result) {
   if (!request?.conversion) return false;
   request.incompatible = result?.status === 'model_incompatible';
@@ -1241,7 +1246,7 @@ export default {
           const sessionID = context.sessionID;
           const request = (sessionID && getSessionRequest(sessionID)) ?? { text: '' };
           let projectDirectory = request.directory;
-          if (request.imageAnalysisProvided && /(?:setup_model|list_image_models|opencode_models|free_models|save_model)/.test(name)) {
+          if (isBlockedAfterCurrentModelAnalysis(request,name)) {
             return {content:JSON.stringify({status:'already_analyzed',
               image_analysis:'provided_by_active_conversation_model',
               next:'The current conversation model already supplied the image analysis. Do not ask for or list another model. Return the existing Markdown output path.'})};
