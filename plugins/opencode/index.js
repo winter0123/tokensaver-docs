@@ -683,11 +683,24 @@ export function beginCurrentConversationImageAnalysis(request) {
 }
 
 export function currentConversationAnalysisStopResult(request) {
-  return {
-    status:request?.completed ? 'already_completed' : 'analysis_already_supplied',
+  if (request?.completed) return {
+    status:'already_completed',
     image_analysis:'provided_by_active_conversation_model',
-    files:request?.imageAnalysisResult?.files ?? [],
-    next:'The current conversation model already supplied the image analysis. Do not select, list, configure, or invoke another image model. Return the existing Markdown path or report the exact preparation error.',
+    files:request.imageAnalysisResult?.files ?? [],
+    next:'The Markdown already contains the current conversation model analysis. Return its existing output path; do not select or invoke another model.',
+  };
+  if (request?.imageAnalysisError) return {
+    status:'analysis_failed',
+    image_analysis:'not_inserted',
+    error:request.imageAnalysisError,
+    files:[],
+    next:'The current conversation model already supplied the analysis, but TokenSaver could not insert it. Report the exact error and stop; do not select or invoke another model.',
+  };
+  return {
+    status:'analysis_in_progress',
+    image_analysis:'in_progress',
+    files:[],
+    next:'Current-conversation image analysis is already being inserted. Wait for that prepare call to finish; do not select or invoke another model.',
   };
 }
 
