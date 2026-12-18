@@ -3,7 +3,7 @@ name: tokensaver-docs
 description: Find answers and cite Markdown lines from local PDF, DOCX, XLSX, HTML or Markdown. Use after saving requested research reports and to archive their sources. Also convert local files, including images and audio, to Markdown.
 ---
 
-Call `prepare_documents` (OpenCode: `tokensaver_docs_prepare`, CLI: `prepare INPUT`) first for every file-to-Markdown conversion. HTML/HTM Markdown is saved beside its source file by default, with extracted images in the shared sibling `images/` folder. If an output directory is explicitly supplied, it is respected. Use only the returned output path.
+For image-to-Markdown, inspect any standalone image visible in the active conversation model FIRST; use the current model directly before calling `prepare_documents`. For image-to-Markdown, inspect a standalone image with the active conversation model BEFORE calling `prepare_documents` (OpenCode: `tokensaver_docs_prepare`, CLI: `prepare INPUT`). For image-to-Markdown requests, inspect the image with the active conversation model BEFORE calling `tokensaver_docs_prepare`. Do not show any model/service selection question when that model can inspect the image. Only use the separate service/model selector when the active conversation model explicitly cannot inspect the source image. For text-only files, call it first. HTML/HTM Markdown is saved beside its source file by default, with extracted images in the shared sibling `images/` folder. If an output directory is explicitly supplied, it is respected. Use only the returned output path.
 
 **Image-to-Markdown uses the active conversation model first when the image is available to that model.** For a standalone image attached or otherwise visible in the current conversation, inspect it directly with the current model; do not show a separate model picker or start another model session. Preserve the original image through `tokensaver_docs_prepare` and pass Markdown-formatted OCR plus a concise visual description in its `image_analysis` argument. The plugin inserts the supplied analysis after the preserved image reference. Keep readable tables as Markdown tables, preserve reading order, and mark illegible text rather than guessing.
 
@@ -92,8 +92,10 @@ bytes merely to enumerate models.
 The OpenCode question tool may display a built-in "Type your own answer"
 fallback, but the user should not HAVE to use it to choose a listed model.
 Do not treat an arbitrary free-text model/service name as an option selection.
-The service-picker stage is mandatory: never show the currently active chat
-model provider's models just because they are easiest to enumerate.
+The service-picker stage is mandatory ONLY for fallback conversions where the
+active conversation model cannot inspect the image. Never show this picker or
+enumerate other providers' models for an image already analyzed by the current
+conversation model.
 Keep form selection, page navigation and optional search sufficient for normal
 operation. The plugin and the native runtime own the conversion; never
 write custom shell scripts or read raw HTML/Base64 to work around a failure.

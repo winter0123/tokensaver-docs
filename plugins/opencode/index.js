@@ -145,7 +145,7 @@ export function insertImageAnalysisAfterReference(markdown, analysis) {
   return markdown.replace(imageLine, line => line + '\n\n' + analysis.trim()).replace(/\n*$/, '\n');
 }
 
-const conversionInstruction = 'For conversion, call tokensaver_docs_prepare immediately with the named source and any requested output directory. HTML/HTM Markdown is saved beside the source by default; respect an explicitly requested output directory. Use only the output path returned by the tool. For a standalone image visible to the active conversation model, inspect it directly with that model and pass Markdown OCR plus a concise visual description in the tool image_analysis argument; do not select or invoke a separate model. Preserve the original image and include the analysis in the Markdown. If the current model cannot inspect the image, or an embedded image is not available in the conversation, follow the tokensaver-docs Skill fallback service/model selection and destination disclosure workflow. Never silently switch models or claim uninspected images were analyzed. If preparation reports model_incompatible, display its choices and continue with the selected model or save-path. Ask only when the source path is missing, ambiguous or inaccessible. Respect an explicitly chosen alternative converter.';
+const conversionInstruction = 'For an image-to-Markdown request, inspect any standalone image visible in the active conversation model FIRST. Do not call tokensaver_docs_prepare, show a question, select a model, or invoke another model before this inspection. Then inspect it directly with the current conversation model before calling tokensaver_docs_prepare. Then call tokensaver_docs_prepare exactly once with the source path and the image_analysis argument containing Markdown OCR plus a concise visual description. Do NOT pass image_mode, transcribe_images, model_provider, or model; the supplied image_analysis selects the current-conversation path and must bypass every separate-model setup or consent flow. After a successful result marked provided_by_active_conversation_model, return its Markdown path and stop without any more tools. If the current conversation model cannot inspect the image, do not invent image_analysis; use the explicit fallback workflow in the Skill. For text-only files, call tokensaver_docs_prepare immediately. Preserve the original image and include its analysis in Markdown. HTML/HTM Markdown is saved beside the source by default; respect an explicitly requested output directory. Use only the output path returned by the tool. Ask only when the source path is missing, ambiguous or inaccessible. Respect an explicitly chosen alternative converter.';
 const audioConversionInstruction = 'For this explicit local audio conversion request, use tokensaver_docs_setup_audio to ask the user to select tiny, base, or small, then show the returned exact download size and wait for the user’s explicit download confirmation. After setup, call tokensaver_docs_convert_audio to ask for separate explicit local transcription consent. Convert only the single audio file the user named, with the configured local whisper.cpp profile; never use an external provider or process folders. If any question is unanswered, declined, or canceled, stop without downloading or transcribing.';
 const selectedModelApprovalInstruction = 'The exact image model is already configured. Ask exactly one native question naming that provider/model and explaining that this conversion sends the image to that service. A completed affirmative answer grants permission for this conversion only. Then call tokensaver_docs_prepare once with image_mode analyze and the exact selected model. Do not reopen model selection, call setup_model, save persistent external-image permission, or ask for another approval. If declined or canceled, stop without sending the image. Local-only processing never requires external-transfer approval.';
 const completedConversionInstruction = 'Preparation is complete. Return the reported Markdown paths and status to the user. Do not call any more tools or reread the result.';
@@ -640,9 +640,98 @@ export function markPendingImageAnalysis(request, result) {
   return true;
 }
 
+const IMAGE_MODEL_SELECTION_TOOLS = new Set([
+  'tokensaver_docs_setup_model',
+  'tokensaver_docs_list_image_models',
+  'tokensaver_docs_opencode_models',
+  'tokensaver_docs_free_models',
+  'tokensaver_docs_configure_provider',
+  'tokensaver_docs_convert_with_provider',
+]);
+
+export function isCurrentConversationImageAnalysis(input) {
+  return typeof input?.image_analysis === 'string' && input.image_analysis.trim().length > 0;
+}
+
+export function isImageModelSelectionTool(name, input = {}) {
+  if (IMAGE_MODEL_SELECTION_TOOLS.has(name)) return true;
+  if (name === 'tokensaver_docs_preferences')
+    return input.set_mode !== undefined || input.provider !== undefined ||
+      input.model !== undefined || input.endpoint !== undefined ||
+      input.allow_external_images !== undefined;
+  return name === 'tokensaver_docs_prepare';
+}
+
+export function mustStopAfterCurrentConversationAnalysis(request, name, input = {}) {
+  return request?.imageAnalysisMode === 'current-conversation' &&
+    isImageModelSelectionTool(name, input);
+}
+
+export function beginCurrentConversationImageAnalysis(request) {
+  if (!request?.conversion) return false;
+  request.imageAnalysisMode = 'current-conversation';
+  request.pending = false;
+  request.completed = false;
+  request.imageAnalysisError = null;
+  delete request.imageAnalysisResult;
+  for (const key of [
+    'profile','uiMode','uiModel','uiConsent','uiPersistentConsent','uiRuntime',
+    'catalogModels','catalogEndpoint','catalogPage','catalogNetworkPolicy',
+    'preferencesSaved','defaultConfirmation',
+  ]) delete request[key];
+  return true;
+}
+
+export function currentConversationAnalysisStopResult(request) {
+  if (request?.completed) return {
+    status:'already_completed',
+    image_analysis:'provided_by_active_conversation_model',
+    files:request.imageAnalysisResult?.files ?? [],
+    next:'The Markdown already contains the current conversation model analysis. Return its existing output path; do not select or invoke another model.',
+  };
+  if (request?.imageAnalysisError) return {
+    status:'analysis_failed',
+    image_analysis:'not_inserted',
+    error:request.imageAnalysisError,
+    files:[],
+    next:'The current conversation model already supplied the analysis, but TokenSaver could not insert it. Report the exact error and stop; do not select or invoke another model.',
+  };
+  return {
+    status:'analysis_in_progress',
+    image_analysis:'in_progress',
+    files:[],
+    next:'Current-conversation image analysis is already being inserted. Wait for that prepare call to finish; do not select or invoke another model.',
+  };
+}
+
+export function failCurrentConversationImageAnalysis(request, error) {
+  if (!request?.conversion) return false;
+  if (request.imageAnalysisMode !== 'current-conversation')
+    beginCurrentConversationImageAnalysis(request);
+  request.imageAnalysisError = typeof error === 'string' && error.trim()
+    ? error : error?.message || 'TokenSaver could not insert the supplied image analysis.';
+  request.pending = false;
+  request.completed = false;
+  return true;
+}
+
 export function updatePrepareSessionState(request, result) {
   if (!request?.conversion) return false;
   request.incompatible = result?.status === 'model_incompatible';
+  if (result?.image_analysis === 'provided_by_active_conversation_model') {
+    beginCurrentConversationImageAnalysis(request);
+    request.imageAnalysisError = null;
+    request.completed = true;
+    request.imageAnalysisResult = {
+      status: result.status,
+      total: result.total,
+      files: Array.isArray(result.files) ? result.files.map(file => ({
+        source:file.source, output:file.output, status:file.status,
+        ai_calls:file.ai_calls,
+      })) : [],
+    };
+    return true;
+  }
   if (result?.image_analysis === 'pending_authorized_model') {
     // needs_review is an intermediate result until model authorization and
     // image analysis finish. Do not mark this conversion as completed.
@@ -1061,7 +1150,7 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
   },
   tool: {
     tokensaver_docs_prepare: tool({
-      description: 'Prepare supported local documents and images as Markdown. When the active conversation model can inspect a standalone image, analyze it directly and pass Markdown OCR/description in image_analysis; TokenSaver preserves the source and inserts that analysis after the image reference. Do not select or invoke a separate model for this path. Use the separate model workflow only when the current model cannot inspect the image.',
+      description: 'Prepare supported local documents and images as Markdown. For a standalone image already inspected by the active conversation model, pass its Markdown OCR/description in image_analysis and omit image_mode, transcribe_images, model_provider, and model. This path preserves the source and inserts the supplied analysis after the image reference. Do not select or invoke a separate model for this path; it bypasses all separate-model setup and consent. Use the separate model workflow only when the current model cannot inspect the image.',
       args: { source: tool.schema.string(), output: tool.schema.string().optional(), transcribe_images: tool.schema.boolean().optional(), image_mode: tool.schema.enum(['analyze','preserve','placeholder','save-path']).optional(), model_provider: tool.schema.enum(['openrouter','codex','claude','opencode']).optional(), model: tool.schema.string().optional(), allow_unverified_model: tool.schema.boolean().optional(), image_analysis: tool.schema.string().optional() },
       execute: async ({source,output,transcribe_images,image_mode,model_provider,model,allow_unverified_model,project,image_analysis}, env) => {
         const commonArgs = ['prepare',source,...(project ? ['--project',project] : []),...(output ? ['--output',output] : []),...(transcribe_images === undefined ? [] : [transcribe_images ? '--transcribe-images' : '--skip-image-transcription'])];
@@ -1240,7 +1329,19 @@ export default {
         execute: async (input, context) => {
           const sessionID = context.sessionID;
           const request = (sessionID && getSessionRequest(sessionID)) ?? { text: '' };
+          const suppliedCurrentModelAnalysis = name === 'tokensaver_docs_prepare' &&
+            isCurrentConversationImageAnalysis(input);
+          const currentModelAnalysis = suppliedCurrentModelAnalysis &&
+            request.imageAnalysisMode !== 'current-conversation';
           let projectDirectory = request.directory;
+          if (currentModelAnalysis && (!sessionID || !request.conversion ||
+              typeof request.text !== 'string' || !request.text.trim())) {
+            return {content:choiceError('A real image-to-Markdown request is required before inserting current-conversation image analysis.')};
+          }
+          if (mustStopAfterCurrentConversationAnalysis(request,name,input)) {
+            return {content:JSON.stringify(currentConversationAnalysisStopResult(request))};
+          }
+          if (currentModelAnalysis) beginCurrentConversationImageAnalysis(request);
           const searchingDocument = name === 'tokensaver_docs_context' && findDocument(request, input.source);
           if (searchingDocument) {
             if (searchingDocument.attempts >= 2 || searchingDocument.status === 'ready') {
@@ -1268,7 +1369,7 @@ export default {
           // Prevent an agent from skipping the user's chosen service.
           // No image-model catalog network request is performed before this
           // check, including requests to private local endpoints.
-          const serviceGate = requireSelectedImageService(request,
+          const serviceGate = currentModelAnalysis ? null : requireSelectedImageService(request,
             name === 'tokensaver_docs_list_image_models' ? input.provider :
             name === 'tokensaver_docs_setup_model' ? input.provider :
             name === 'tokensaver_docs_preferences' && input.set_mode === 'analyze' ? null :
@@ -1316,12 +1417,16 @@ export default {
               return { content: JSON.stringify({status:'consent_declined',next:'Stop without further audio tools.'}) };
             return { content: await convertAudio(request,input) };
           }
-          let selected = request.profile;
+          let selected = currentModelAnalysis ? null : request.profile;
           let callInput = input;
+          if (currentModelAnalysis) {
+            const {image_mode,model_provider,model,allow_unverified_model,transcribe_images,...currentModelInput} = input;
+            callInput = currentModelInput;
+          }
           if (name === 'tokensaver_docs_read' && request.directory && typeof input.file === 'string') {
             callInput = {...input,file:resolveSessionPath(input.file,request.directory)};
           }
-          if (name === 'tokensaver_docs_prepare' && (input.image_mode === 'analyze' || input.transcribe_images === true)) {
+          if (!currentModelAnalysis && name === 'tokensaver_docs_prepare' && (input.image_mode === 'analyze' || input.transcribe_images === true)) {
             if (!sessionID || !request.conversion ||
                 typeof request.text !== 'string' || !request.text.trim())
               return { content: choiceError('A real image-to-Markdown request is required before image analysis.') };
@@ -1346,7 +1451,8 @@ export default {
               return { content: choiceError('Use the model awaiting default-save confirmation.') };
             callInput = { ...input, provider: request.defaultConfirmation.provider, model: request.defaultConfirmation.model };
           }
-          const blocked = explicitChoiceError(name,callInput,{...request,profile:selected});
+          const blocked = currentModelAnalysis ? null :
+            explicitChoiceError(name,callInput,{...request,profile:selected});
           if (blocked) {
             if (name === 'tokensaver_docs_prepare' && request.conversion) request.pending = true;
             if (name === 'tokensaver_docs_setup_model' && request.conversion && input.save_as_default && input.confirmed &&
@@ -1375,8 +1481,12 @@ export default {
             if (project) callInput = {...callInput, project};
             const found = await resolveProjectSource(callInput.source, project);
             if (found.status !== 'ready' && found.status !== 'source_not_found' &&
-                found.status !== 'project_required')
+                found.status !== 'project_required') {
+              if (currentModelAnalysis) failCurrentConversationImageAnalysis(request,
+                found.reason || found.message || 'The source image could not be accessed.');
+              if (sessionID) setSessionRequest(sessionID,request);
               return { content: JSON.stringify(found) };
+            }
             if (found.status === 'ready') {
               // The native binary runs in the service's cwd. Use the exact
               // project-resolved path; do not move results to another project.
@@ -1390,7 +1500,16 @@ export default {
           }
           if (name === 'tokensaver_docs_context' && callInput.max_tokens === undefined)
             callInput={...callInput,max_tokens:requestsWholeDocumentSummary(request.text) ? 1000 : 300};
-          let result = await execute(callInput);
+          let result;
+          try {
+            result = await execute(callInput);
+          } catch (error) {
+            if (currentModelAnalysis) {
+              failCurrentConversationImageAnalysis(request,error);
+              if (sessionID) setSessionRequest(sessionID,request);
+            }
+            throw error;
+          }
           if (name === 'tokensaver_docs_context') {
             const evidence=parseResult(result);
             if (evidence?.status === 'ready') result=JSON.stringify(labelContextEvidence(evidence));
@@ -1422,7 +1541,17 @@ export default {
           if (name === 'tokensaver_docs_search_research' && research &&
               resolve(input.project) === resolve(research.directory)) research.searched = true;
           const parsed = parseResult(result);
-          if (name === 'tokensaver_docs_prepare') markPendingImageAnalysis(request, parsed);
+          if (name === 'tokensaver_docs_prepare') {
+            if (currentModelAnalysis && parsed?.image_analysis !== 'provided_by_active_conversation_model') {
+              failCurrentConversationImageAnalysis(request,
+                parsed?.error || parsed?.question ||
+                'Preparation did not confirm that the supplied image analysis was inserted.');
+            } else {
+              markPendingImageAnalysis(request, parsed);
+              updatePrepareSessionState(request, parsed);
+              if (currentModelAnalysis) request.imageAnalysisError = null;
+            }
+          }
           if (name === 'tokensaver_docs_list_image_models' && request?.conversion && Array.isArray(parsed?.models)) {
             request.catalogModels=parsed.models.map(model=>({...model,provider:input.provider}));
             request.catalogEndpoint=parsed.endpoint || input.endpoint || null;
@@ -1435,7 +1564,7 @@ export default {
               ? {...parsed.next,file:resolveSessionPath(parsed.next.file,projectDirectory)} : null;
             searchingDocument.contextFiles = contextEvidencePaths(input.source, parsed, projectDirectory);
           }
-          if (name === 'tokensaver_docs_prepare') updatePrepareSessionState(request, parsed);
+          if (name === 'tokensaver_docs_prepare' && !currentModelAnalysis) updatePrepareSessionState(request, parsed);
           if (name === 'tokensaver_docs_setup_model') {
             if (parsed?.status === 'selection_ready') {
               request.profile = parsed.profile;
@@ -1490,6 +1619,9 @@ export default {
           offset:{type:'integer',minimum:0}},required:[]},
         options:{codemode:false},
         execute:async (input,context) => {
+          const request=context?.sessionID && getSessionRequest(context.sessionID);
+          if (mustStopAfterCurrentConversationAnalysis(request,'tokensaver_docs_opencode_models',input))
+            return {content:JSON.stringify(currentConversationAnalysisStopResult(request))};
           if (!ctx.model?.list) return {content:JSON.stringify({status:'unavailable',reason:'OpenCode model catalog API unavailable'})};
           try {
             const response=await ctx.model.list();
@@ -1542,6 +1674,10 @@ export default {
         }
         if (request.completed) {
           event.system.push({type:'text',text:completedConversionInstruction});
+          return;
+        }
+        if (request.imageAnalysisMode === 'current-conversation' && request.imageAnalysisError) {
+          event.system.push({type:'text',text:'The current conversation model already supplied the image analysis, but TokenSaver preparation failed: ' + request.imageAnalysisError + '. Report this exact error and stop. Do not ask the user to choose another image model or call any image-model setup/catalog tool.'});
           return;
         }
         event.system.push({type:'text',text:request.audio ? audioConversionInstruction : conversionInstruction});

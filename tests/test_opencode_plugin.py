@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-const {documentQuestionSources, pagedOpenCodeModels, markPendingImageAnalysis, updatePrepareSessionState, isImageAnalysisFollowUp} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const {documentQuestionSources, pagedOpenCodeModels, markPendingImageAnalysis, updatePrepareSessionState, isImageAnalysisFollowUp, isCurrentConversationImageAnalysis, isImageModelSelectionTool, mustStopAfterCurrentConversationAnalysis, beginCurrentConversationImageAnalysis, currentConversationAnalysisStopResult, failCurrentConversationImageAnalysis} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
 const pendingRequest={conversion:true,pending:false,completed:true};
 assert.equal(markPendingImageAnalysis(pendingRequest,{image_analysis:'pending_authorized_model'}),true);
 assert.equal(pendingRequest.pending,true,'image model selection must keep the conversion pending');
@@ -30,6 +30,49 @@ const completedRequest={conversion:true,pending:true,profile:{provider:'opencode
 updatePrepareSessionState(completedRequest,{status:'ready'});
 assert.equal(completedRequest.pending,false);
 assert.equal(completedRequest.completed,true);
+const analyzedRequest={conversion:true,profile:{provider:'openrouter',model:'vision'},uiMode:'analyze',
+  uiModel:{provider:'openrouter',model:'vision'},uiRuntime:{runtime:'api'},
+  uiConsent:{provider:'openrouter',model:'vision'},catalogModels:[{id:'vision'}],
+  defaultConfirmation:{provider:'openrouter',model:'vision'},preferencesSaved:true};
+const enteringRequest={conversion:true,uiMode:'analyze',completed:true,imageAnalysisResult:{files:[]}};
+assert.equal(beginCurrentConversationImageAnalysis(enteringRequest),true);
+assert.equal(enteringRequest.completed,false);
+assert.equal(enteringRequest.imageAnalysisResult,undefined);
+assert.equal(isCurrentConversationImageAnalysis({image_analysis:'## OCR\\nRecognized text'}),true);
+assert.equal(isCurrentConversationImageAnalysis({image_analysis:'  '}),false);
+assert.equal(updatePrepareSessionState(analyzedRequest,{
+  status:'ready',image_analysis:'provided_by_active_conversation_model',
+  files:[{source:'news.png',output:'/tmp/news.md',status:'완료',ai_calls:0}],total:1
+}),true);
+assert.equal(analyzedRequest.imageAnalysisMode,'current-conversation');
+assert.equal(analyzedRequest.completed,true);
+assert.equal(analyzedRequest.pending,false);
+for (const key of ['profile','uiMode','uiModel','uiRuntime','uiConsent','catalogModels','defaultConfirmation','preferencesSaved'])
+  assert.equal(analyzedRequest[key],undefined, 'current-model route must clear stale fallback state: '+key);
+assert.equal(currentConversationAnalysisStopResult(analyzedRequest).status,'already_completed');
+const failedRequest={conversion:true,profile:{provider:'openrouter',model:'vision'},uiMode:'analyze'};
+assert.equal(failCurrentConversationImageAnalysis(failedRequest,'source image missing'),true);
+assert.equal(failedRequest.imageAnalysisMode,'current-conversation');
+assert.equal(failedRequest.imageAnalysisError,'source image missing');
+assert.equal(failedRequest.pending,false);
+assert.equal(failedRequest.completed,false);
+assert.equal(failedRequest.profile,undefined);
+assert.equal(currentConversationAnalysisStopResult(failedRequest).status,'analysis_failed');
+const inProgressRequest={conversion:true,imageAnalysisMode:'current-conversation',completed:false};
+assert.equal(currentConversationAnalysisStopResult(inProgressRequest).status,'analysis_in_progress');
+assert.deepEqual(analyzedRequest.imageAnalysisResult.files,[{
+  source:'news.png',output:'/tmp/news.md',status:'완료',ai_calls:0
+}]);
+assert.equal(mustStopAfterCurrentConversationAnalysis(analyzedRequest,'tokensaver_docs_list_image_models'),true);
+assert.equal(mustStopAfterCurrentConversationAnalysis(analyzedRequest,'tokensaver_docs_setup_model'),true);
+assert.equal(mustStopAfterCurrentConversationAnalysis(analyzedRequest,'tokensaver_docs_opencode_models'),true);
+assert.equal(mustStopAfterCurrentConversationAnalysis(analyzedRequest,'tokensaver_docs_preferences',{set_mode:'analyze'}),true);
+assert.equal(mustStopAfterCurrentConversationAnalysis(analyzedRequest,'tokensaver_docs_prepare'),true);
+assert.equal(mustStopAfterCurrentConversationAnalysis(analyzedRequest,'tokensaver_docs_context'),false,
+  'document context remains available after conversion');
+assert.equal(isImageModelSelectionTool('tokensaver_docs_list_image_models'),true);
+assert.equal(mustStopAfterCurrentConversationAnalysis({conversion:true},'tokensaver_docs_list_image_models'),false,
+  'fallback selection remains available before current-model analysis');
 const unrelatedRequest={conversion:false,pending:false};
 assert.equal(markPendingImageAnalysis(unrelatedRequest,{image_analysis:'pending_authorized_model'}),false);
 const opencodeModels = pagedOpenCodeModels({data:[
@@ -100,16 +143,16 @@ await hooks.get('prompt')({sessionID,messageID:'first',prompt:{
 }});
 const initial={sessionID,system:[]};
 await hooks.get('context')(initial);
-assert.ok(initial.system.some(item=>/tokensaver_docs_prepare immediately/.test(item.text)));
+assert.ok(initial.system.some(item=>/inspect any standalone image visible in the active conversation model FIRST/.test(item.text)));
 await hooks.get('prompt')({sessionID,messageID:'second',prompt:{
   text:'설명까지 다 넣어줘',
   files:[]
 }});
 const continued={sessionID,system:[]};
 await hooks.get('context')(continued);
-assert.ok(continued.system.some(item=>/tokensaver_docs_prepare immediately/.test(item.text)),
+assert.ok(continued.system.some(item=>/inspect any standalone image visible in the active conversation model FIRST/.test(item.text)),
   'short image-analysis follow-up must retain the active conversion');
-assert.ok(continued.system.some(item=>/inspect it directly with that model/.test(item.text)));
+assert.ok(continued.system.some(item=>/inspect it directly with the current conversation model/.test(item.text)));
 """
         result = subprocess.run(['node', '--input-type=module', '-e', script],
                                 env=os.environ, capture_output=True, text=True, timeout=30)
@@ -347,7 +390,7 @@ console.log('PASS: UI selection, explicit scoped consent, and deny-by-default');
     def test_v2_registers_native_tools_without_mcp_and_read_hook(self):
         script = '''
 import { pathToFileURL } from 'node:url';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 const {default: plugin, TokenSaverDocsPlugin, insertImageAnalysisAfterReference} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
@@ -359,9 +402,10 @@ assert.ok(insertedImageMarkdown.includes(['![source](./photo.png)', '', '## OCR'
 
 assert.throws(() => insertImageAnalysisAfterReference(['# Report', '', 'No image here.'].join(NL), 'OCR'), /Could not locate the source image reference/);
 
-let mcpRegistrationCalls = 0, hook, contextHook, promptHook, skill;
+let mcpRegistrationCalls = 0, modelListCalls = 0, hook, contextHook, promptHook, skill;
 const tools = new Map();
 await plugin.setup({
+  model:{list:async()=>{modelListCalls++;return []; }},
   // The OpenCode package must stay native-plugin-only even if a host exposes MCP APIs.
   mcp:{transform: async () => {mcpRegistrationCalls += 1;}},
   skill:{transform: async fn => fn({add: definition => {skill = definition}})},
@@ -391,23 +435,69 @@ const conversion = {sessionID:'test',messages:[{info:{role:'user'},parts:[{type:
 await promptHook({sessionID:'test',messageID:'user-1',prompt:{text:'photo.png 사진의 글자와 설명을 MD로 정리해줘',files:[]}});
 await contextHook(conversion);
 assert.equal(conversion.system.length, 1);
-assert.match(conversion.system[0].text, /call tokensaver_docs_prepare immediately/);
-assert.match(conversion.system[0].text, /inspect it directly with that model/);
+assert.match(conversion.system[0].text, /inspect any standalone image visible in the active conversation model FIRST/);
+assert.match(conversion.system[0].text, /Do not call tokensaver_docs_prepare, show a question, select a model, or invoke another model before this inspection/);
+assert.match(conversion.system[0].text, /inspect it directly with the current conversation model/);
 assert.match(conversion.system[0].text, /image_analysis argument/);
-assert.match(conversion.system[0].text, /If the current model cannot inspect the image/);
+assert.match(skill.content, /BEFORE calling `tokensaver_docs_prepare`/);
+assert.match(skill.content, /Do not show any model\/service selection question/);
+assert.match(skill.content, /Only use the separate service\/model selector when the active conversation model explicitly cannot inspect/);
+assert.match(conversion.system[0].text, /Only use the separate service\/model selector when the active conversation model explicitly cannot inspect the source image/);
 assert.doesNotMatch(conversion.system[0].text, /never use untracked native chat vision/);
+
+// Current-conversation analysis is a distinct execution route: it must ignore
+// saved image profiles, bypass consent/model selection, preserve the PNG, and
+// block every image-model catalog/setup tool after the analysis is inserted.
+const currentSource=join(process.env.XDG_CONFIG_HOME,'news.png');
+const currentOutput=join(process.env.XDG_CONFIG_HOME,'current-model-output');
+await writeFile(currentSource,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5WQAAAAASUVORK5CYII=','base64'));
+await promptHook({sessionID:'active-model-analysis',prompt:{
+  text:'Convert news.png to Markdown with image text and description.',
+  files:[{type:'file',url:'file://'+currentSource,mime:'image/png'}]
+}});
+const currentModelResult=await prepare.execute({
+  source:currentSource,output:currentOutput,image_mode:'analyze',
+  image_analysis:'## OCR\\n\\nRecognized headline text.'
+},{sessionID:'active-model-analysis',directory:process.env.XDG_CONFIG_HOME});
+const currentPrepared=JSON.parse(currentModelResult.content);
+assert.equal(currentPrepared.image_analysis,'provided_by_active_conversation_model');
+assert.equal(currentPrepared.ai_calls,0);
+assert.ok(currentPrepared.files?.[0]?.output);
+const generatedMarkdown=await readFile(currentPrepared.files[0].output,'utf8');
+assert.match(generatedMarkdown,/news\\.png/);
+assert.match(generatedMarkdown,/Recognized headline text/);
+const openCodeModels=tools.get('tokensaver_docs_opencode_models');
+const afterAnalysis=JSON.parse((await openCodeModels.execute({}, {sessionID:'active-model-analysis'})).content);
+assert.equal(afterAnalysis.status,'already_completed');
+const afterCatalog=JSON.parse((await tools.get('tokensaver_docs_list_image_models').execute(
+  {provider:'openrouter'},{sessionID:'active-model-analysis'})).content);
+assert.equal(afterCatalog.status,'already_completed');
+const afterSetup=JSON.parse((await setupModel.execute({}, {sessionID:'active-model-analysis'})).content);
+assert.equal(afterSetup.status,'already_completed');
+const afterPreferences=JSON.parse((await tools.get('tokensaver_docs_preferences').execute(
+  {set_mode:'analyze'},{sessionID:'active-model-analysis'})).content);
+assert.equal(afterPreferences.status,'already_completed');
+const afterPrepare=JSON.parse((await prepare.execute(
+  {source:currentSource,image_mode:'analyze'},{sessionID:'active-model-analysis'})).content);
+assert.equal(afterPrepare.status,'already_completed');
+const duplicateAnalysis=JSON.parse((await prepare.execute({
+  source:currentSource,image_analysis:'## OCR\\nDuplicate analysis.'
+},{sessionID:'active-model-analysis'})).content);
+assert.equal(duplicateAnalysis.status,'already_completed',
+  'a completed current-model analysis must be one-shot, even if a duplicate prepare includes image_analysis');
+assert.equal(modelListCalls,0,'current-model analysis must never enumerate OpenCode models');
 for (const mode of [{transcribe_images:true},{image_mode:'analyze'}]) {
   const retry = await prepare.execute({source:'photo.png',...mode},{sessionID:'test'});
   assert.equal(JSON.parse(retry.content).status, 'choice_required');
 }
 // OpenCode 2.5.1 may omit messageID from prompt-hook events. A real prompt
-// still establishes a conversion request and must reach normal model/service
-// selection rather than being rejected as a missing user request.
+// still establishes a conversion request and must reach the normal current-model-first
+// image workflow rather than being rejected as a missing user request.
 await promptHook({sessionID:'missing-message-id',
   prompt:{text:'photo.png 사진의 글자와 설명을 MD로 정리해줘',files:[]}});
 const missingIdContext={sessionID:'missing-message-id',messages:[],system:[]};
 await contextHook(missingIdContext);
-assert.match(missingIdContext.system[0].text,/call tokensaver_docs_prepare immediately/);
+assert.match(missingIdContext.system[0].text,/inspect any standalone image visible in the active conversation model FIRST/);
 const missingIdAnalyze=await prepare.execute(
   {source:'photo.png',image_mode:'analyze'},
   {sessionID:'missing-message-id'});
