@@ -100,16 +100,16 @@ await hooks.get('prompt')({sessionID,messageID:'first',prompt:{
 }});
 const initial={sessionID,system:[]};
 await hooks.get('context')(initial);
-assert.ok(initial.system.some(item=>/tokensaver_docs_prepare immediately/.test(item.text)));
+assert.ok(initial.system.some(item=>/inspect any standalone image visible in the active conversation model FIRST/.test(item.text)));
 await hooks.get('prompt')({sessionID,messageID:'second',prompt:{
   text:'설명까지 다 넣어줘',
   files:[]
 }});
 const continued={sessionID,system:[]};
 await hooks.get('context')(continued);
-assert.ok(continued.system.some(item=>/tokensaver_docs_prepare immediately/.test(item.text)),
+assert.ok(continued.system.some(item=>/inspect any standalone image visible in the active conversation model FIRST/.test(item.text)),
   'short image-analysis follow-up must retain the active conversion');
-assert.ok(continued.system.some(item=>/inspect it directly with that model/.test(item.text)));
+assert.ok(continued.system.some(item=>/inspect it directly with the current conversation model/.test(item.text)));
 """
         result = subprocess.run(['node', '--input-type=module', '-e', script],
                                 env=os.environ, capture_output=True, text=True, timeout=30)
@@ -391,10 +391,14 @@ const conversion = {sessionID:'test',messages:[{info:{role:'user'},parts:[{type:
 await promptHook({sessionID:'test',messageID:'user-1',prompt:{text:'photo.png 사진의 글자와 설명을 MD로 정리해줘',files:[]}});
 await contextHook(conversion);
 assert.equal(conversion.system.length, 1);
-assert.match(conversion.system[0].text, /call tokensaver_docs_prepare immediately/);
-assert.match(conversion.system[0].text, /inspect it directly with that model/);
+assert.match(conversion.system[0].text, /inspect any standalone image visible in the active conversation model FIRST/);
+assert.match(conversion.system[0].text, /Do not call tokensaver_docs_prepare, show a question, select a model, or invoke another model before this inspection/);
+assert.match(conversion.system[0].text, /inspect it directly with the current conversation model/);
 assert.match(conversion.system[0].text, /image_analysis argument/);
-assert.match(conversion.system[0].text, /If the current model cannot inspect the image/);
+assert.match(skill.content, /BEFORE calling `tokensaver_docs_prepare`/);
+assert.match(skill.content, /Do not show any model\/service selection question/);
+assert.match(skill.content, /Only use the separate service\/model selector when the active conversation model explicitly cannot inspect/);
+assert.match(conversion.system[0].text, /Only use the separate service\/model selector when the active conversation model explicitly cannot inspect the source image/);
 assert.doesNotMatch(conversion.system[0].text, /never use untracked native chat vision/);
 for (const mode of [{transcribe_images:true},{image_mode:'analyze'}]) {
   const retry = await prepare.execute({source:'photo.png',...mode},{sessionID:'test'});
