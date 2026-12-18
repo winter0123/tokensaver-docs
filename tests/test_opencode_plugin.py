@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-const {documentQuestionSources, pagedOpenCodeModels, markPendingImageAnalysis, updatePrepareSessionState, isImageAnalysisFollowUp, isCurrentConversationImageAnalysis, isImageModelSelectionTool, mustStopAfterCurrentConversationAnalysis} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const {documentQuestionSources, pagedOpenCodeModels, markPendingImageAnalysis, updatePrepareSessionState, isImageAnalysisFollowUp, isCurrentConversationImageAnalysis, isImageModelSelectionTool, mustStopAfterCurrentConversationAnalysis, beginCurrentConversationImageAnalysis, currentConversationAnalysisStopResult} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
 const pendingRequest={conversion:true,pending:false,completed:true};
 assert.equal(markPendingImageAnalysis(pendingRequest,{image_analysis:'pending_authorized_model'}),true);
 assert.equal(pendingRequest.pending,true,'image model selection must keep the conversion pending');
@@ -30,7 +30,11 @@ const completedRequest={conversion:true,pending:true,profile:{provider:'opencode
 updatePrepareSessionState(completedRequest,{status:'ready'});
 assert.equal(completedRequest.pending,false);
 assert.equal(completedRequest.completed,true);
-const analyzedRequest={conversion:true};
+const analyzedRequest={conversion:true,profile:{provider:'openrouter',model:'vision'},uiMode:'analyze',
+  uiModel:{provider:'openrouter',model:'vision'},uiRuntime:{runtime:'api'},
+  uiConsent:{provider:'openrouter',model:'vision'},catalogModels:[{id:'vision'}],
+  defaultConfirmation:{provider:'openrouter',model:'vision'},preferencesSaved:true};
+assert.equal(beginCurrentConversationImageAnalysis({conversion:true,uiMode:'analyze'}),true);
 assert.equal(isCurrentConversationImageAnalysis({image_analysis:'## OCR\\nRecognized text'}),true);
 assert.equal(isCurrentConversationImageAnalysis({image_analysis:'  '}),false);
 assert.equal(updatePrepareSessionState(analyzedRequest,{
@@ -40,6 +44,9 @@ assert.equal(updatePrepareSessionState(analyzedRequest,{
 assert.equal(analyzedRequest.imageAnalysisMode,'current-conversation');
 assert.equal(analyzedRequest.completed,true);
 assert.equal(analyzedRequest.pending,false);
+for (const key of ['profile','uiMode','uiModel','uiRuntime','uiConsent','catalogModels','defaultConfirmation','preferencesSaved'])
+  assert.equal(analyzedRequest[key],undefined, 'current-model route must clear stale fallback state: '+key);
+assert.equal(currentConversationAnalysisStopResult(analyzedRequest).status,'already_completed');
 assert.deepEqual(analyzedRequest.imageAnalysisResult.files,[{
   source:'news.png',output:'/tmp/news.md',status:'완료',ai_calls:0
 }]);
