@@ -667,13 +667,33 @@ export function mustStopAfterCurrentConversationAnalysis(request, name, input = 
     isImageModelSelectionTool(name, input);
 }
 
+export function beginCurrentConversationImageAnalysis(request) {
+  if (!request?.conversion) return false;
+  request.imageAnalysisMode = 'current-conversation';
+  request.pending = false;
+  for (const key of [
+    'profile','uiMode','uiModel','uiConsent','uiPersistentConsent','uiRuntime',
+    'catalogModels','catalogEndpoint','catalogPage','catalogNetworkPolicy',
+    'preferencesSaved','defaultConfirmation',
+  ]) delete request[key];
+  return true;
+}
+
+export function currentConversationAnalysisStopResult(request) {
+  return {
+    status:request?.completed ? 'already_completed' : 'analysis_already_supplied',
+    image_analysis:'provided_by_active_conversation_model',
+    files:request?.imageAnalysisResult?.files ?? [],
+    next:'The current conversation model already supplied the image analysis. Do not select, list, configure, or invoke another image model. Return the existing Markdown path or report the exact preparation error.',
+  };
+}
+
 export function updatePrepareSessionState(request, result) {
   if (!request?.conversion) return false;
   request.incompatible = result?.status === 'model_incompatible';
   if (result?.image_analysis === 'provided_by_active_conversation_model') {
-    request.imageAnalysisMode = 'current-conversation';
+    beginCurrentConversationImageAnalysis(request);
     request.imageAnalysisError = null;
-    request.pending = false;
     request.completed = true;
     request.imageAnalysisResult = {
       status: result.status,
@@ -683,18 +703,6 @@ export function updatePrepareSessionState(request, result) {
         ai_calls:file.ai_calls,
       })) : [],
     };
-    delete request.profile;
-    delete request.uiMode;
-    delete request.uiModel;
-    delete request.uiConsent;
-    delete request.uiPersistentConsent;
-    delete request.uiRuntime;
-    delete request.catalogModels;
-    delete request.catalogEndpoint;
-    delete request.catalogPage;
-    delete request.catalogNetworkPolicy;
-    delete request.preferencesSaved;
-    delete request.defaultConfirmation;
     return true;
   }
   if (result?.image_analysis === 'pending_authorized_model') {
@@ -1304,28 +1312,9 @@ export default {
             return {content:choiceError('A real image-to-Markdown request is required before inserting current-conversation image analysis.')};
           }
           if (mustStopAfterCurrentConversationAnalysis(request,name,input)) {
-            return {content:JSON.stringify({
-              status:request.completed ? 'already_completed' : 'analysis_already_supplied',
-              image_analysis:'provided_by_active_conversation_model',
-              files:request.imageAnalysisResult?.files ?? [],
-              next:'The current conversation model already supplied the image analysis. Do not select, list, configure, or invoke another image model. Return the existing Markdown path or report the exact preparation error.',
-            })};
+            return {content:JSON.stringify(currentConversationAnalysisStopResult(request))};
           }
-          if (currentModelAnalysis) {
-            request.imageAnalysisMode = 'current-conversation';
-            request.pending = false;
-            delete request.profile;
-            delete request.uiMode;
-            delete request.uiModel;
-            delete request.uiConsent;
-            delete request.uiPersistentConsent;
-            delete request.uiRuntime;
-            delete request.catalogModels;
-            delete request.catalogEndpoint;
-            delete request.catalogPage;
-            delete request.preferencesSaved;
-            delete request.defaultConfirmation;
-          }
+          if (currentModelAnalysis) beginCurrentConversationImageAnalysis(request);
           const searchingDocument = name === 'tokensaver_docs_context' && findDocument(request, input.source);
           if (searchingDocument) {
             if (searchingDocument.attempts >= 2 || searchingDocument.status === 'ready') {
@@ -1606,12 +1595,7 @@ export default {
         execute:async (input,context) => {
           const request=context?.sessionID && getSessionRequest(context.sessionID);
           if (mustStopAfterCurrentConversationAnalysis(request,'tokensaver_docs_opencode_models',input))
-            return {content:JSON.stringify({
-              status:request.completed ? 'already_completed' : 'analysis_already_supplied',
-              image_analysis:'provided_by_active_conversation_model',
-              files:request.imageAnalysisResult?.files ?? [],
-              next:'The current conversation model already supplied the image analysis. Do not list or select another model. Return the existing Markdown path or report the exact preparation error.',
-            })};
+            return {content:JSON.stringify(currentConversationAnalysisStopResult(request))};
           if (!ctx.model?.list) return {content:JSON.stringify({status:'unavailable',reason:'OpenCode model catalog API unavailable'})};
           try {
             const response=await ctx.model.list();
