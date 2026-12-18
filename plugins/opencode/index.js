@@ -145,7 +145,7 @@ export function insertImageAnalysisAfterReference(markdown, analysis) {
   return markdown.replace(imageLine, line => line + '\n\n' + analysis.trim()).replace(/\n*$/, '\n');
 }
 
-const conversionInstruction = 'For conversion, inspect any standalone image visible in the active conversation with the current conversation model FIRST. Do not call tokensaver_docs_prepare, show a question, select a model, or invoke another model before this inspection. Then call tokensaver_docs_prepare exactly once with the named source, any requested output directory, image_mode analyze, and the Markdown OCR plus concise visual description in image_analysis. Preserve the original image and include the analysis in the Markdown. For text-only files, call tokensaver_docs_prepare immediately. HTML/HTM Markdown is saved beside the source by default; respect an explicitly requested output directory. Use only the output path returned by the tool. If the current model cannot inspect the image, or an embedded image is not available in the conversation, follow the tokensaver-docs Skill fallback service/model selection and destination disclosure workflow. Never silently switch models or claim uninspected images were analyzed. If preparation reports model_incompatible, display its choices and continue with the selected model or save-path. Ask only when the source path is missing, ambiguous or inaccessible. Respect an explicitly chosen alternative converter.';
+const conversionInstruction = 'For conversion, inspect any standalone image visible in the active conversation with the current conversation model FIRST. Do not call tokensaver_docs_prepare, show a question, select a model, or invoke another model before this inspection. Then call tokensaver_docs_prepare exactly once with the named source, any requested output directory, image_mode analyze, and the Markdown OCR plus concise visual description in image_analysis. Preserve the original image and include the analysis in the Markdown. For text-only files, call tokensaver_docs_prepare immediately. HTML/HTM Markdown is saved beside the source by default; respect an explicitly requested output directory. Use only the output path returned by the tool. If the current model cannot inspect the image, or an embedded image is not available in the conversation, follow the tokensaver-docs Skill fallback service/model selection and destination disclosure workflow. Never silently switch models or claim uninspected images were analyzed. If the prepare result contains `image_analysis: provided_by_active_conversation_model`, the image analysis is complete: return the Markdown path and stop. Do not call any image-model catalog, setup, preferences, provider, or selection tool afterward. Only show the fallback selector before analysis when the current conversation model explicitly cannot inspect the image. Ask only when the source path is missing, ambiguous or inaccessible. Respect an explicitly chosen alternative converter.';
 const audioConversionInstruction = 'For this explicit local audio conversion request, use tokensaver_docs_setup_audio to ask the user to select tiny, base, or small, then show the returned exact download size and wait for the user’s explicit download confirmation. After setup, call tokensaver_docs_convert_audio to ask for separate explicit local transcription consent. Convert only the single audio file the user named, with the configured local whisper.cpp profile; never use an external provider or process folders. If any question is unanswered, declined, or canceled, stop without downloading or transcribing.';
 const selectedModelApprovalInstruction = 'The exact image model is already configured. Ask exactly one native question naming that provider/model and explaining that this conversion sends the image to that service. A completed affirmative answer grants permission for this conversion only. Then call tokensaver_docs_prepare once with image_mode analyze and the exact selected model. Do not reopen model selection, call setup_model, save persistent external-image permission, or ask for another approval. If declined or canceled, stop without sending the image. Local-only processing never requires external-transfer approval.';
 const completedConversionInstruction = 'Preparation is complete. Return the reported Markdown paths and status to the user. Do not call any more tools or reread the result.';
@@ -1241,6 +1241,11 @@ export default {
           const sessionID = context.sessionID;
           const request = (sessionID && getSessionRequest(sessionID)) ?? { text: '' };
           let projectDirectory = request.directory;
+          if (request.imageAnalysisProvided && /(?:setup_model|list_image_models|opencode_models|free_models|save_model)/.test(name)) {
+            return {content:JSON.stringify({status:'already_analyzed',
+              image_analysis:'provided_by_active_conversation_model',
+              next:'The current conversation model already supplied the image analysis. Do not ask for or list another model. Return the existing Markdown output path.'})};
+          }
           const searchingDocument = name === 'tokensaver_docs_context' && findDocument(request, input.source);
           if (searchingDocument) {
             if (searchingDocument.attempts >= 2 || searchingDocument.status === 'ready') {
@@ -1422,7 +1427,14 @@ export default {
           if (name === 'tokensaver_docs_search_research' && research &&
               resolve(input.project) === resolve(research.directory)) research.searched = true;
           const parsed = parseResult(result);
-          if (name === 'tokensaver_docs_prepare') markPendingImageAnalysis(request, parsed);
+          if (name === 'tokensaver_docs_prepare') {
+            markPendingImageAnalysis(request, parsed);
+            if (parsed?.image_analysis === 'provided_by_active_conversation_model') {
+              request.imageAnalysisProvided = true;
+              request.pending = false;
+              request.completed = true;
+            }
+          }
           if (name === 'tokensaver_docs_list_image_models' && request?.conversion && Array.isArray(parsed?.models)) {
             request.catalogModels=parsed.models.map(model=>({...model,provider:input.provider}));
             request.catalogEndpoint=parsed.endpoint || input.endpoint || null;
