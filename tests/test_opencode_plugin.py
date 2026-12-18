@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-const {documentQuestionSources, pagedOpenCodeModels, markPendingImageAnalysis, updatePrepareSessionState, isImageAnalysisFollowUp} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const {documentQuestionSources, pagedOpenCodeModels, markPendingImageAnalysis, updatePrepareSessionState, isImageAnalysisFollowUp, isBlockedAfterCurrentModelAnalysis} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
 const pendingRequest={conversion:true,pending:false,completed:true};
 assert.equal(markPendingImageAnalysis(pendingRequest,{image_analysis:'pending_authorized_model'}),true);
 assert.equal(pendingRequest.pending,true,'image model selection must keep the conversion pending');
@@ -30,6 +30,15 @@ const completedRequest={conversion:true,pending:true,profile:{provider:'opencode
 updatePrepareSessionState(completedRequest,{status:'ready'});
 assert.equal(completedRequest.pending,false);
 assert.equal(completedRequest.completed,true);
+const analyzedRequest={conversion:true,imageAnalysisProvided:true};
+assert.equal(isBlockedAfterCurrentModelAnalysis(analyzedRequest,'tokensaver_docs_list_image_models'),true,
+  'a completed current-model analysis must block image model catalog calls');
+assert.equal(isBlockedAfterCurrentModelAnalysis(analyzedRequest,'tokensaver_docs_setup_model'),true,
+  'a completed current-model analysis must block model setup calls');
+assert.equal(isBlockedAfterCurrentModelAnalysis(analyzedRequest,'tokensaver_docs_prepare'),false,
+  'the completion guard must not block unrelated tools');
+assert.equal(isBlockedAfterCurrentModelAnalysis({conversion:true},'tokensaver_docs_list_image_models'),false,
+  'fallback selection remains available before current-model analysis');
 const unrelatedRequest={conversion:false,pending:false};
 assert.equal(markPendingImageAnalysis(unrelatedRequest,{image_analysis:'pending_authorized_model'}),false);
 const opencodeModels = pagedOpenCodeModels({data:[
