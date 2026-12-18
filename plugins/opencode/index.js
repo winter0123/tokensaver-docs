@@ -1291,10 +1291,12 @@ export default {
         execute: async (input, context) => {
           const sessionID = context.sessionID;
           const request = (sessionID && getSessionRequest(sessionID)) ?? { text: '' };
-          const currentModelAnalysis = name === 'tokensaver_docs_prepare' &&
+          const suppliedCurrentModelAnalysis = name === 'tokensaver_docs_prepare' &&
             isCurrentConversationImageAnalysis(input);
+          const currentModelAnalysis = suppliedCurrentModelAnalysis &&
+            request.imageAnalysisMode !== 'current-conversation';
           let projectDirectory = request.directory;
-          if (!currentModelAnalysis && mustStopAfterCurrentConversationAnalysis(request,name,input)) {
+          if (mustStopAfterCurrentConversationAnalysis(request,name,input)) {
             return {content:JSON.stringify({
               status:request.completed ? 'already_completed' : 'analysis_already_supplied',
               image_analysis:'provided_by_active_conversation_model',
