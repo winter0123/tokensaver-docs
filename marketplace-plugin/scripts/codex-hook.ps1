@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = $env:PLUGIN_ROOT
 if (-not $root) { throw 'PLUGIN_ROOT is required.' }
 $base = if ($env:TOKENSAVER_DOCS_RUNTIME_HOME) { $env:TOKENSAVER_DOCS_RUNTIME_HOME } else { Join-Path $env:LOCALAPPDATA 'tokensaver-docs\marketplace-runtime' }
-$binary = Join-Path $base 'v0.5.31\win32-x64\bin\tokensaver-docs.exe'
+$binary = Join-Path $base 'v0.5.32\win32-x64\bin\tokensaver-docs.exe'
 $json = [Console]::In.ReadToEnd()
- $event = $json | ConvertFrom-Json
+$event = $json | ConvertFrom-Json
 $cached = Test-Path -LiteralPath $binary -PathType Leaf
 $promptPattern = '(?i)(\.(md|markdown|pdf|docx?|xlsx?|html?|txt)(\b|["\s]|$)|document|attachment|policy|contract|report|refund|invoice|receipt|summari[sz]|compare|research|exception|deadline|shipping|vat|tax|then|what about|문서|첨부|정책|계약|보고서|환불|반품|영수증|요약|비교|조사|정리|예외|기한|배송|부가세|세금|그럼|그러면|그건|이건)'
 if ($event.hook_event_name -eq 'UserPromptSubmit') {
@@ -25,7 +25,6 @@ if ($event.hook_event_name -eq 'UserPromptSubmit') {
     exit 0
 }
 if (-not $cached) {
-    # Bootstrap only after the prompt looks document-related; --help has no document side effects.
     $null = & (Join-Path $root 'scripts\run.ps1') --help
 }
 $start = [System.Diagnostics.ProcessStartInfo]::new()
