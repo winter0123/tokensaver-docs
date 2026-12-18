@@ -357,7 +357,7 @@ const imageMarkdown = ['# Report', '', '![source](./photo.png)', '', 'Following 
 const insertedImageMarkdown = insertImageAnalysisAfterReference(imageMarkdown, ['## OCR', 'Recognized text'].join(NL));
 assert.ok(insertedImageMarkdown.includes(['![source](./photo.png)', '', '## OCR', 'Recognized text', '', 'Following paragraph.'].join(NL)));
 
-assert.throws(() => insertImageAnalysisAfterReference('# Report\n\nNo image here.', 'OCR'), /Could not locate the source image reference/);
+assert.throws(() => insertImageAnalysisAfterReference(['# Report', '', 'No image here.'].join(NL), 'OCR'), /Could not locate the source image reference/);
 
 let mcpRegistrationCalls = 0, hook, contextHook, promptHook, skill;
 const tools = new Map();
