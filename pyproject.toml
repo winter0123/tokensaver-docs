@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tokensaver-docs"
-# v0.5.31: Renew OpenCode image analysis transport and session flow.
-version = "0.5.31"
+# v0.5.32: Use the active conversation model for image analysis when supported.
+version = "0.5.32"
 description = "TokenSaver Docs: prepare documents once and retrieve bounded evidence for AI coding agents"
 readme = "README.md"
 license = "MIT"
