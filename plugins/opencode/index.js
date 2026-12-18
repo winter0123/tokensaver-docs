@@ -671,6 +671,9 @@ export function beginCurrentConversationImageAnalysis(request) {
   if (!request?.conversion) return false;
   request.imageAnalysisMode = 'current-conversation';
   request.pending = false;
+  request.completed = false;
+  request.imageAnalysisError = null;
+  delete request.imageAnalysisResult;
   for (const key of [
     'profile','uiMode','uiModel','uiConsent','uiPersistentConsent','uiRuntime',
     'catalogModels','catalogEndpoint','catalogPage','catalogNetworkPolicy',
