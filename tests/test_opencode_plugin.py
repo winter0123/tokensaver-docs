@@ -109,7 +109,7 @@ const continued={sessionID,system:[]};
 await hooks.get('context')(continued);
 assert.ok(continued.system.some(item=>/tokensaver_docs_prepare immediately/.test(item.text)),
   'short image-analysis follow-up must retain the active conversion');
-assert.ok(continued.system.some(item=>/Image-to-Markdown requests include both/.test(item.text)));
+assert.ok(continued.system.some(item=>/inspect it directly with that model/.test(item.text)));
 """
         result = subprocess.run(['node', '--input-type=module', '-e', script],
                                 env=os.environ, capture_output=True, text=True, timeout=30)
@@ -350,8 +350,15 @@ import { pathToFileURL } from 'node:url';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-const {default: plugin, TokenSaverDocsPlugin} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
+const {default: plugin, TokenSaverDocsPlugin, insertImageAnalysisAfterReference} = await import(pathToFileURL(process.env.TOKENSAVER_DOCS_PLUGIN));
 const legacy = await TokenSaverDocsPlugin();
+const NL = String.fromCharCode(10);
+const imageMarkdown = ['# Report', '', '![source](./photo.png)', '', 'Following paragraph.'].join(NL);
+const insertedImageMarkdown = insertImageAnalysisAfterReference(imageMarkdown, ['## OCR', 'Recognized text'].join(NL));
+assert.ok(insertedImageMarkdown.includes(['![source](./photo.png)', '', '## OCR', 'Recognized text', '', 'Following paragraph.'].join(NL)));
+
+assert.throws(() => insertImageAnalysisAfterReference(['# Report', '', 'No image here.'].join(NL), 'OCR'), /Could not locate the source image reference/);
+
 let mcpRegistrationCalls = 0, hook, contextHook, promptHook, skill;
 const tools = new Map();
 await plugin.setup({
@@ -363,9 +370,10 @@ await plugin.setup({
 });
 const prepare = tools.get('tokensaver_docs_prepare');
 assert.equal(prepare.description, legacy.tool.tokensaver_docs_prepare.description);
-assert.match(prepare.description, /Call first for file-to-Markdown requests/);
-assert.match(prepare.description, /shared preferences/);
-assert.match(prepare.description, /authorized provider/);
+assert.match(prepare.description, /active conversation model/);
+assert.match(prepare.description, /image_analysis/);
+assert.match(prepare.description, /Do not select or invoke a separate model/);
+assert.ok(prepare.input.properties.image_analysis, 'active-model image analysis is an explicit tool input');
 const setupModel = tools.get('tokensaver_docs_setup_model');
 assert.equal(setupModel.description, legacy.tool.tokensaver_docs_setup_model.description);
 assert.match(setupModel.description, /If a question fails or is cancelled, stop and ask the user; never infer defer, model or confirmation arguments/);
@@ -384,9 +392,10 @@ await promptHook({sessionID:'test',messageID:'user-1',prompt:{text:'photo.png ì‚
 await contextHook(conversion);
 assert.equal(conversion.system.length, 1);
 assert.match(conversion.system[0].text, /call tokensaver_docs_prepare immediately/);
-assert.match(conversion.system[0].text, /Image-to-Markdown requests include both the original image reference and extracted image text/);
-assert.match(conversion.system[0].text, /pending_authorized_model/);
-assert.match(conversion.system[0].text, /Never ask whether to add extracted contents/);
+assert.match(conversion.system[0].text, /inspect it directly with that model/);
+assert.match(conversion.system[0].text, /image_analysis argument/);
+assert.match(conversion.system[0].text, /If the current model cannot inspect the image/);
+assert.doesNotMatch(conversion.system[0].text, /never use untracked native chat vision/);
 for (const mode of [{transcribe_images:true},{image_mode:'analyze'}]) {
   const retry = await prepare.execute({source:'photo.png',...mode},{sessionID:'test'});
   assert.equal(JSON.parse(retry.content).status, 'choice_required');

@@ -5,7 +5,7 @@ import { ensureTokenSaverExecutable, findTokenSaverExecutable } from './runtime.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { basename, join, dirname, extname, resolve, relative, isAbsolute } from 'node:path';
-import { readFile, stat, lstat, realpath, readdir } from 'node:fs/promises';
+import { readFile, writeFile, stat, lstat, realpath, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import researchRouting from './research-routing.json' with { type: 'json' };
@@ -136,7 +136,16 @@ function setSessionRequest(sessionID, request) {
   setSessionState(requestBySession, sessionID, request);
 }
 
-const conversionInstruction = 'For conversion, call tokensaver_docs_prepare immediately with the named source and any requested output directory. HTML/HTM Markdown is saved beside the source by default; respect an explicitly requested output directory. Use only the output path returned by the tool. Image-to-Markdown requests include both the original image reference and extracted image text/description by default. If preparation reports pending_authorized_model, this is an intermediate state: follow the tokensaver-docs Skill service/model selection and destination disclosure workflow, then call tokensaver_docs_prepare again on the same source with image_mode analyze and the exact selected model. Never ask whether to add extracted contents; never use untracked native chat vision; never report completion before analysis is included. If a model is already configured, use it without repeating selection or consent. If preparation reports model_incompatible, display its choices and continue with the selected model or save-path. Ask only when the source path is missing, ambiguous or inaccessible. Respect an explicitly chosen alternative converter.';
+export function insertImageAnalysisAfterReference(markdown, analysis) {
+  if (typeof markdown !== 'string' || typeof analysis !== 'string' || !analysis.trim())
+    throw new TypeError('Markdown and non-empty image analysis are required.');
+  const imageLine = /^[^\r\n]*!\[[^\]]*\]\([^\)\r\n]*\)[^\r\n]*$/m;
+  if (!imageLine.test(markdown))
+    throw new Error('Could not locate the source image reference in the generated Markdown; analysis was not inserted.');
+  return markdown.replace(imageLine, line => line + '\n\n' + analysis.trim()).replace(/\n*$/, '\n');
+}
+
+const conversionInstruction = 'For conversion, call tokensaver_docs_prepare immediately with the named source and any requested output directory. HTML/HTM Markdown is saved beside the source by default; respect an explicitly requested output directory. Use only the output path returned by the tool. For a standalone image visible to the active conversation model, inspect it directly with that model and pass Markdown OCR plus a concise visual description in the tool image_analysis argument; do not select or invoke a separate model. Preserve the original image and include the analysis in the Markdown. If the current model cannot inspect the image, or an embedded image is not available in the conversation, follow the tokensaver-docs Skill fallback service/model selection and destination disclosure workflow. Never silently switch models or claim uninspected images were analyzed. If preparation reports model_incompatible, display its choices and continue with the selected model or save-path. Ask only when the source path is missing, ambiguous or inaccessible. Respect an explicitly chosen alternative converter.';
 const audioConversionInstruction = 'For this explicit local audio conversion request, use tokensaver_docs_setup_audio to ask the user to select tiny, base, or small, then show the returned exact download size and wait for the user’s explicit download confirmation. After setup, call tokensaver_docs_convert_audio to ask for separate explicit local transcription consent. Convert only the single audio file the user named, with the configured local whisper.cpp profile; never use an external provider or process folders. If any question is unanswered, declined, or canceled, stop without downloading or transcribing.';
 const selectedModelApprovalInstruction = 'The exact image model is already configured. Ask exactly one native question naming that provider/model and explaining that this conversion sends the image to that service. A completed affirmative answer grants permission for this conversion only. Then call tokensaver_docs_prepare once with image_mode analyze and the exact selected model. Do not reopen model selection, call setup_model, save persistent external-image permission, or ask for another approval. If declined or canceled, stop without sending the image. Local-only processing never requires external-transfer approval.';
 const completedConversionInstruction = 'Preparation is complete. Return the reported Markdown paths and status to the user. Do not call any more tools or reread the result.';
@@ -1052,9 +1061,24 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
   },
   tool: {
     tokensaver_docs_prepare: tool({
-      description: 'Prepare supported local documents and images as Markdown. Call first for file-to-Markdown requests. HTML/HTM Markdown is saved beside its source by default; an explicitly supplied output directory is respected. By default omit image mode and model so the shared preferences can be applied. Return output paths and any pending image descriptions. Use explicit options only on request, and send images only through an authorized provider.',
-      args: { source: tool.schema.string(), output: tool.schema.string().optional(), transcribe_images: tool.schema.boolean().optional(), image_mode: tool.schema.enum(['analyze','preserve','placeholder','save-path']).optional(), model_provider: tool.schema.enum(['openrouter','codex','claude','opencode']).optional(), model: tool.schema.string().optional(), allow_unverified_model: tool.schema.boolean().optional() },
-      execute: ({source,output,transcribe_images,image_mode,model_provider,model,allow_unverified_model,project}, env) => run(['prepare',source,...(project ? ['--project',project] : []),...(output ? ['--output',output] : []),...(transcribe_images === undefined ? [] : [transcribe_images ? '--transcribe-images' : '--skip-image-transcription']),...(image_mode ? ['--image-mode',image_mode] : []),...(model_provider ? ['--model-provider',model_provider] : []),...(model ? ['--model',model] : []),...(allow_unverified_model ? ['--allow-unverified-model'] : [])], env),
+      description: 'Prepare supported local documents and images as Markdown. When the active conversation model can inspect a standalone image, analyze it directly and pass Markdown OCR/description in image_analysis; TokenSaver preserves the source and inserts that analysis after the image reference. Do not select or invoke a separate model for this path. Use the separate model workflow only when the current model cannot inspect the image.',
+      args: { source: tool.schema.string(), output: tool.schema.string().optional(), transcribe_images: tool.schema.boolean().optional(), image_mode: tool.schema.enum(['analyze','preserve','placeholder','save-path']).optional(), model_provider: tool.schema.enum(['openrouter','codex','claude','opencode']).optional(), model: tool.schema.string().optional(), allow_unverified_model: tool.schema.boolean().optional(), image_analysis: tool.schema.string().optional() },
+      execute: async ({source,output,transcribe_images,image_mode,model_provider,model,allow_unverified_model,project,image_analysis}, env) => {
+        const commonArgs = ['prepare',source,...(project ? ['--project',project] : []),...(output ? ['--output',output] : []),...(transcribe_images === undefined ? [] : [transcribe_images ? '--transcribe-images' : '--skip-image-transcription'])];
+        const modelArgs = [...(model_provider ? ['--model-provider',model_provider] : []),...(model ? ['--model',model] : []),...(allow_unverified_model ? ['--allow-unverified-model'] : [])];
+        if (image_analysis === undefined) return run([...commonArgs,...(image_mode ? ['--image-mode',image_mode] : []),...modelArgs], env);
+        if (typeof image_analysis !== 'string' || !image_analysis.trim() || image_analysis.length > 100000) throw new Error('image_analysis must contain 1–100000 characters of Markdown analysis.');
+        if (!['.png','.jpg','.jpeg','.webp','.bmp','.tif','.tiff','.gif'].includes(extname(source).toLowerCase())) throw new Error('Active-model image analysis currently supports standalone image files only.');
+        if (model_provider || model || transcribe_images === false || (image_mode && image_mode !== 'preserve')) throw new Error('Do not combine active-conversation image analysis with a separate image model or another image mode.');
+        const prepared = JSON.parse(await run([...commonArgs,'--image-mode','preserve'], env));
+        const file = prepared.files?.find(item => item.output && ['완료','확인필요'].includes(item.status));
+        if (!file) throw new Error(prepared.question || 'TokenSaver could not preserve the source image before inserting its analysis.');
+        const markdownPath = resolve(file.output);
+        const markdown = await readFile(markdownPath, 'utf8');
+        const section = image_analysis.trim();
+        if (!markdown.includes(section)) await writeFile(markdownPath, insertImageAnalysisAfterReference(markdown, section), 'utf8');
+        return JSON.stringify({...prepared, image_analysis:'provided_by_active_conversation_model', ai_calls:0, next:'The active conversation model supplied the image analysis. Return the Markdown output path and status.'});
+      },
     }),
     tokensaver_docs_reader: tool({
       description: 'Inspect the document reader, or save a default only when requested. A remote reader receives the question and candidate excerpts.',
@@ -1437,8 +1461,8 @@ export default {
       });
       add('tokensaver_docs_prepare', {source:string,output:string,transcribe_images:boolean,
         image_mode:{type:'string',enum:['analyze','preserve','placeholder','save-path']},
-        model_provider:{type:'string',enum:['openrouter','codex','claude']},model:string,
-        allow_unverified_model:boolean}, ['source'], legacy.tool.tokensaver_docs_prepare.execute);
+        model_provider:{type:'string',enum:['openrouter','codex','claude','opencode']},model:string,
+        allow_unverified_model:boolean,image_analysis:string}, ['source'], legacy.tool.tokensaver_docs_prepare.execute);
       add('tokensaver_docs_setup_model', {provider:{type:'string',enum:['openrouter','codex','claude']},
         model:string,defer:boolean,save_as_default:boolean,confirmed:boolean}, [], legacy.tool.tokensaver_docs_setup_model.execute);
       add('tokensaver_docs_reader', {runtime:{type:'string',enum:['local','codex','claude','opencode']}, model:string}, [], legacy.tool.tokensaver_docs_reader.execute);
