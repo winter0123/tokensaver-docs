@@ -1306,6 +1306,7 @@ export default {
             request.imageAnalysisMode = 'current-conversation';
             request.pending = false;
             delete request.profile;
+            delete request.uiMode;
             delete request.uiModel;
             delete request.uiConsent;
             delete request.uiPersistentConsent;
@@ -1313,6 +1314,7 @@ export default {
             delete request.catalogModels;
             delete request.catalogEndpoint;
             delete request.catalogPage;
+            delete request.preferencesSaved;
             delete request.defaultConfirmation;
           }
           const searchingDocument = name === 'tokensaver_docs_context' && findDocument(request, input.source);
