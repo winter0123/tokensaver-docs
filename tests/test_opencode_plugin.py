@@ -57,7 +57,9 @@ assert.equal(failedRequest.imageAnalysisError,'source image missing');
 assert.equal(failedRequest.pending,false);
 assert.equal(failedRequest.completed,false);
 assert.equal(failedRequest.profile,undefined);
-assert.equal(currentConversationAnalysisStopResult(failedRequest).status,'analysis_already_supplied');
+assert.equal(currentConversationAnalysisStopResult(failedRequest).status,'analysis_failed');
+const inProgressRequest={conversion:true,imageAnalysisMode:'current-conversation',completed:false};
+assert.equal(currentConversationAnalysisStopResult(inProgressRequest).status,'analysis_in_progress');
 assert.deepEqual(analyzedRequest.imageAnalysisResult.files,[{
   source:'news.png',output:'/tmp/news.md',status:'완료',ai_calls:0
 }]);
