@@ -460,6 +460,11 @@ assert.equal(afterPreferences.status,'already_completed');
 const afterPrepare=JSON.parse((await prepare.execute(
   {source:currentSource,image_mode:'analyze'},{sessionID:'active-model-analysis'})).content);
 assert.equal(afterPrepare.status,'already_completed');
+const duplicateAnalysis=JSON.parse((await prepare.execute({
+  source:currentSource,image_analysis:'## OCR\\nDuplicate analysis.'
+},{sessionID:'active-model-analysis'})).content);
+assert.equal(duplicateAnalysis.status,'already_completed',
+  'a completed current-model analysis must be one-shot, even if a duplicate prepare includes image_analysis');
 assert.equal(modelListCalls,0,'current-model analysis must never enumerate OpenCode models');
 for (const mode of [{transcribe_images:true},{image_mode:'analyze'}]) {
   const retry = await prepare.execute({source:'photo.png',...mode},{sessionID:'test'});
