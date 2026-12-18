@@ -1315,11 +1315,6 @@ export default {
             delete request.catalogPage;
             delete request.defaultConfirmation;
           }
-          if (isBlockedAfterCurrentModelAnalysis(request,name)) {
-            return {content:JSON.stringify({status:'already_analyzed',
-              image_analysis:'provided_by_active_conversation_model',
-              next:'The current conversation model already supplied the image analysis. Do not ask for or list another model. Return the existing Markdown output path.'})};
-          }
           const searchingDocument = name === 'tokensaver_docs_context' && findDocument(request, input.source);
           if (searchingDocument) {
             if (searchingDocument.attempts >= 2 || searchingDocument.status === 'ready') {
