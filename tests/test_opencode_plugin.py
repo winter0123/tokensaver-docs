@@ -374,6 +374,8 @@ assert.match(prepare.description, /active conversation model/);
 assert.match(prepare.description, /image_analysis/);
 assert.match(prepare.description, /Do not select or invoke a separate model/);
 assert.ok(prepare.input.properties.image_analysis, 'active-model image analysis is an explicit tool input');
+assert.ok(prepare.input.properties.image_region, 'active-model image analysis can pass a photo crop region');
+assert.match(prepare.description, /normalized/);
 const setupModel = tools.get('tokensaver_docs_setup_model');
 assert.equal(setupModel.description, legacy.tool.tokensaver_docs_setup_model.description);
 assert.match(setupModel.description, /If a question fails or is cancelled, stop and ask the user; never infer defer, model or confirmation arguments/);

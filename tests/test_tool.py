@@ -105,6 +105,30 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(call.call_count, 1)
         self.assertIn('원문 123', (self.out / '사진.png.md').read_text())
 
+    def test_image_region_saves_only_photo_crop_and_text(self):
+        from PIL import Image
+        source = self.image()
+        source_image = Image.open(source)
+        pixels = source_image.load()
+        for y in range(40):
+            for x in range(80):
+                pixels[x, y] = (255, 0, 0) if x < 40 else (0, 0, 255)
+        source_image.save(source)
+        profile = {'image': {'provider':'openrouter','model':'example:free'}}
+        response = {'text':json.dumps({'image_text':'오른쪽 기사 제목','image_description':'왼쪽 무대 사진',
+                                       'image_region':[0,0,0.5,1]}, ensure_ascii=False)}
+        with patch('tokensaver_docs.providers.generate', return_value=response):
+            self.convert(profiles=profile, image_mode='analyze')
+        target = self.out / '사진.png.md'
+        markdown = target.read_text()
+        self.assertIn('오른쪽 기사 제목', markdown)
+        self.assertIn('![사진 영역](images/', markdown)
+        self.assertNotIn('![사진.png]', markdown)
+        image_file = self.out / 'images' / markdown.split('![사진 영역](images/',1)[1].split(')',1)[0]
+        with Image.open(image_file) as cropped:
+            self.assertEqual(cropped.size, (40, 40))
+            self.assertEqual(cropped.getpixel((10, 10)), (255, 0, 0))
+
     def test_edited_output_is_preserved(self):
         self.image()
         p = {'image': {'provider': 'codex', 'model': 'chosen'}}

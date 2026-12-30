@@ -101,6 +101,7 @@ def parser() -> argparse.ArgumentParser:
     prepare.add_argument('--model-provider', choices=('openrouter', 'codex', 'claude', 'opencode'))
     prepare.add_argument('--model', help='이번 변환에만 사용할 모델')
     prepare.add_argument('--allow-unverified-model', action='store_true', help='지원 여부가 확인되지 않은 모델 사용에 명시적 동의')
+    prepare.add_argument('--image-region', help='이미지 속 사진 영역을 0~1 정규화 좌표 JSON으로 지정')
     model_setup = sub.add_parser('setup-model', help='최초 변환 모델 선택·확인·나중에 설정')
     model_setup.add_argument('--provider', choices=('openrouter', 'codex', 'claude'))
     model_setup.add_argument('--model')
@@ -310,7 +311,8 @@ def main(argv=None) -> int:
                                  if action == 'enable' else sync(args.project), ensure_ascii=False))
         elif args.command == 'prepare':
             from .preparation import prepare_documents
-            result = prepare_documents(args.input, args.output, transcribe_images=args.transcribe_images, image_mode=args.image_mode, model_provider=args.model_provider, model=args.model, allow_unverified_model=args.allow_unverified_model, onboarding=True, project=args.project)
+            image_region = json.loads(args.image_region) if args.image_region else None
+            result = prepare_documents(args.input, args.output, transcribe_images=args.transcribe_images, image_mode=args.image_mode, model_provider=args.model_provider, model=args.model, allow_unverified_model=args.allow_unverified_model, onboarding=True, project=args.project, image_region=image_region)
             print(json.dumps(result, ensure_ascii=False))
             return 0 if result['status'] in ('ready', 'needs_review') else 2
         elif args.command == 'setup-model':

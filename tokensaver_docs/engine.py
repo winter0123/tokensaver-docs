@@ -115,13 +115,14 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
             cache_dir: Path | None = None, refresh: bool = False,
             transcribe_images: bool | None = None, source_root: Path | None = None,
             image_mode: str | None = None, image_model_key: str | None = None,
+            image_region: list[float] | None = None,
             html_output_to_source: bool = True) -> list[dict]:
     image_mode = resolve_image_mode(image_mode, transcribe_images)
     if image_mode == 'analyze' and image_model_key is None and (profile := (profiles or {}).get('image')):
         image_model_key = digest(json.dumps(profile, sort_keys=True).encode())
     if image_mode is not None:
         transcribe_images = image_mode == 'analyze'
-    if cache_dir is not None:
+    if cache_dir is not None and image_region is None:
         from .shared_cache import convert_shared
         return convert_shared(source, output, cache_dir=cache_dir, refresh=refresh,
                               profiles=profiles, vision_pages=vision_pages, chunk_seconds=chunk_seconds, transcribe_images=transcribe_images, source_root=source_root, image_mode=image_mode, image_model_key=image_model_key, html_output_to_source=html_output_to_source)
@@ -149,9 +150,9 @@ def convert(source: Path, output: Path, *, profiles: dict | None = None,
                 except (ValueError, OSError) as error:
                     results.append({'file': str(path), 'status': '실패', 'detail': str(error)})
             else:
-                results.extend(_convert_local(path, output, source_root=root, profiles=profiles, vision_pages=vision_pages, chunk_seconds=chunk_seconds, refresh=refresh, transcribe_images=transcribe_images, image_store=image_store, image_mode=image_mode, image_model_key=image_model_key))
+                results.extend(_convert_local(path, output, source_root=root, profiles=profiles, vision_pages=vision_pages, chunk_seconds=chunk_seconds, refresh=refresh, transcribe_images=transcribe_images, image_store=image_store, image_mode=image_mode, image_model_key=image_model_key, image_region=image_region))
         return results
-    return _convert_local(source, output, profiles=profiles, vision_pages=vision_pages, chunk_seconds=chunk_seconds, refresh=refresh, transcribe_images=transcribe_images, source_root=source_root, image_mode=image_mode, image_model_key=image_model_key)
+    return _convert_local(source, output, profiles=profiles, vision_pages=vision_pages, chunk_seconds=chunk_seconds, refresh=refresh, transcribe_images=transcribe_images, source_root=source_root, image_mode=image_mode, image_model_key=image_model_key, image_region=image_region)
 
 
 def format_version(path: Path) -> int:
@@ -184,11 +185,30 @@ def image_link(source: Path, output: Path, target: Path, *, path_only=False, alt
     return '![' + alt + '](' + relative + ')\n\n'
 
 
+def crop_image_region(source: Path, region: list[float], folder: Path) -> Path:
+    from PIL import Image, ImageOps
+    if (not isinstance(region, list) or len(region) != 4
+            or any(not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 <= value <= 1 for value in region)
+            or region[0] >= region[2] or region[1] >= region[3]):
+        raise ValueError('이미지 영역 좌표가 올바르지 않습니다.')
+    with Image.open(source) as original:
+        image = ImageOps.exif_transpose(original)
+        width, height = image.size
+        box = (round(region[0] * width), round(region[1] * height),
+               round(region[2] * width), round(region[3] * height))
+        if box[2] - box[0] < 2 or box[3] - box[1] < 2:
+            raise ValueError('이미지 영역이 너무 작습니다.')
+        cropped = folder / 'image-region.png'
+        image.convert('RGB').crop(box).save(cropped, format='PNG', optimize=True)
+    return cropped
+
+
 def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                    vision_pages: set[int] | None = None, chunk_seconds: int = 60,
                    source_root: Path | None = None, refresh: bool = False, unit_store=None,
                    shared_key: str | None = None, transcribe_images: bool | None = None,
-                   image_store=None, image_mode: str | None = None, image_model_key: str | None = None) -> list[dict]:
+                   image_store=None, image_mode: str | None = None, image_model_key: str | None = None,
+                   image_region: list[float] | None = None) -> list[dict]:
     if Path(source).is_symlink():
         raise ValueError('입력 심볼릭 링크는 따라가지 않습니다.')
     source, output = Path(source).resolve(), Path(output).absolute()
@@ -223,8 +243,15 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 kind = 'audio' if path.suffix.lower() in AUDIO else 'image'
                 effective = {kind: profiles[kind]} if kind in profiles else {}
                 source_image_link = ''
-                if path.suffix.lower() in IMAGES and image_mode != 'placeholder':
+                if path.suffix.lower() in IMAGES and image_mode != 'placeholder' and image_region is None:
                     source_image_link = image_link(path, output, target, path_only=image_mode == 'save-path')
+                elif path.suffix.lower() in IMAGES and image_region is not None and image_mode != 'save-path':
+                    with tempfile.TemporaryDirectory(prefix='tokensaver-docs-image-crop-') as temporary:
+                        try:
+                            cropped = crop_image_region(path, image_region, Path(temporary))
+                            source_image_link = image_link(cropped, output, target, alt='사진 영역')
+                        except (ValueError, OSError):
+                            source_image_link = image_link(path, output, target)
                 local_files = None
                 if kind == 'audio' and effective.get(kind, {}).get('provider') == 'whisper.cpp':
                     model_path, binary = providers.whisper_paths(effective[kind]['model'])
@@ -233,6 +260,8 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                 signature_data = {'source': file_hash(path), 'profiles': effective, 'pages': sorted(vision_pages) if path.suffix.lower() == '.pdf' else [], 'chunk': chunk_seconds if kind == 'audio' else None, 'version': format_version(path), 'prompt': providers.PROMPT_VERSION}
                 if kind == 'image':
                     signature_data['image_policy'] = providers.IMAGE_PROMPT_VERSION
+                    if image_region is not None:
+                        signature_data['image_region'] = image_region
                     if transcribe_images is not None:
                         signature_data['image_analysis'] = transcribe_images
                     if image_mode is not None:
@@ -267,7 +296,7 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                         part_separators.append(separator)
                 images = linked_images = untranscribed = image_errors = 0
                 image_configuration_required = False
-                if source_image_link:
+                if source_image_link and image_mode != 'analyze':
                     add_part(source_image_link)
                 with tempfile.TemporaryDirectory(prefix='tokensaver-docs-media-') as temporary:
                     folder = Path(temporary)
@@ -331,6 +360,8 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                 if kind == 'image':
                                     untranscribed += 1
                                     image_configuration_required = True
+                                    if path.suffix.lower() in IMAGES and image_mode == 'analyze':
+                                        add_part(image_link(path, output, target))
                                     if path.suffix.lower() == '.pdf' and unit_link:
                                         add_part(unit_link)
                                 failures.append('차단')
@@ -377,11 +408,25 @@ def _convert_local(source: Path, output: Path, *, profiles: dict | None = None,
                                         image_configuration_required = True
                                     else:
                                         image_errors += 1
+                                    if path.suffix.lower() in IMAGES and image_mode == 'analyze' and not unit_link:
+                                        unit_link = image_link(path, output, target)
                                 failures.append('차단' if isinstance(error, providers.ProviderRequired) else '실패')
                                 if unit_link:
                                     add_part(unit_link)
                                 continue
                         text = text.replace('**이미지 속 글자**', '').replace('**이미지 설명**', '').strip()
+                        if path.suffix.lower() in IMAGES and image_mode == 'analyze' and image_region is None:
+                            region = image_region or record['units'].get(key, {}).get('image_region')
+                            try:
+                                if region is not None:
+                                    cropped = crop_image_region(path, region, folder)
+                                    unit_link = image_link(cropped, output, target, alt='사진 영역')
+                                else:
+                                    unit_link = image_link(path, output, target)
+                                linked_images += 1
+                            except (ValueError, OSError):
+                                unit_link = image_link(path, output, target)
+                                linked_images += 1
                         part = (unit_link + text + '\n') if text else unit_link
                         if part.strip():
                             add_part(part, unit.get('separator_before', '\n'))

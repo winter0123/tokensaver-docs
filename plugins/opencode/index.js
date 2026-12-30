@@ -1061,21 +1061,30 @@ export const TokenSaverDocsPlugin = async (ctx = {}) => {
   },
   tool: {
     tokensaver_docs_prepare: tool({
-      description: 'Prepare supported local documents and images as Markdown. When the active conversation model can inspect a standalone image, analyze it directly and pass Markdown OCR/description in image_analysis; TokenSaver preserves the source and inserts that analysis after the image reference. Do not select or invoke a separate model for this path. Use the separate model workflow only when the current model cannot inspect the image.',
-      args: { source: tool.schema.string(), output: tool.schema.string().optional(), transcribe_images: tool.schema.boolean().optional(), image_mode: tool.schema.enum(['analyze','preserve','placeholder','save-path']).optional(), model_provider: tool.schema.enum(['openrouter','codex','claude','opencode']).optional(), model: tool.schema.string().optional(), allow_unverified_model: tool.schema.boolean().optional(), image_analysis: tool.schema.string().optional() },
-      execute: async ({source,output,transcribe_images,image_mode,model_provider,model,allow_unverified_model,project,image_analysis}, env) => {
+      description: 'Prepare supported local documents and images as Markdown. For a standalone image visible to the active conversation model, pass its Markdown OCR/description in image_analysis and the primary photo bounding box as normalized [left,top,right,bottom] coordinates in image_region, or omit image_region when no photo crop is clear. TokenSaver saves only that photo crop plus the extracted text. Do not select or invoke a separate model for this path.',
+      args: { source: tool.schema.string(), output: tool.schema.string().optional(), transcribe_images: tool.schema.boolean().optional(), image_mode: tool.schema.enum(['analyze','preserve','placeholder','save-path']).optional(), model_provider: tool.schema.enum(['openrouter','codex','claude','opencode']).optional(), model: tool.schema.string().optional(), allow_unverified_model: tool.schema.boolean().optional(), image_analysis: tool.schema.string().optional(), image_region: tool.schema.array(tool.schema.number()).optional() },
+      execute: async ({source,output,transcribe_images,image_mode,model_provider,model,allow_unverified_model,project,image_analysis,image_region}, env) => {
         const commonArgs = ['prepare',source,...(project ? ['--project',project] : []),...(output ? ['--output',output] : []),...(transcribe_images === undefined ? [] : [transcribe_images ? '--transcribe-images' : '--skip-image-transcription'])];
         const modelArgs = [...(model_provider ? ['--model-provider',model_provider] : []),...(model ? ['--model',model] : []),...(allow_unverified_model ? ['--allow-unverified-model'] : [])];
         if (image_analysis === undefined) return run([...commonArgs,...(image_mode ? ['--image-mode',image_mode] : []),...modelArgs], env);
         if (typeof image_analysis !== 'string' || !image_analysis.trim() || image_analysis.length > 100000) throw new Error('image_analysis must contain 1–100000 characters of Markdown analysis.');
         if (!['.png','.jpg','.jpeg','.webp','.bmp','.tif','.tiff','.gif'].includes(extname(source).toLowerCase())) throw new Error('Active-model image analysis currently supports standalone image files only.');
         if (model_provider || model || transcribe_images === false || (image_mode && image_mode !== 'preserve')) throw new Error('Do not combine active-conversation image analysis with a separate image model or another image mode.');
-        const prepared = JSON.parse(await run([...commonArgs,'--image-mode','preserve'], env));
+        let section = image_analysis.trim();
+        try {
+          const analysis = JSON.parse(section);
+          if (analysis && typeof analysis === 'object' && typeof analysis.image_text === 'string' && typeof analysis.image_description === 'string') {
+            if (image_region === undefined && analysis.image_region !== null) image_region = analysis.image_region;
+            section = [analysis.image_text.trim(), analysis.image_description.trim() ? `**이미지 설명**\n\n${analysis.image_description.trim()}` : ''].filter(Boolean).join('\n\n');
+          }
+        } catch {}
+        if (!section) throw new Error('image_analysis JSON did not contain readable image text or description.');
+        if (image_region !== undefined && (!Array.isArray(image_region) || image_region.length !== 4 || image_region.some(value => !Number.isFinite(value) || value < 0 || value > 1) || image_region[0] >= image_region[2] || image_region[1] >= image_region[3])) throw new Error('image_region must be normalized [left,top,right,bottom] coordinates.');
+        const prepared = JSON.parse(await run([...commonArgs,'--image-mode','preserve',...(image_region ? ['--image-region',JSON.stringify(image_region)] : [])], env));
         const file = prepared.files?.find(item => item.output && ['완료','확인필요'].includes(item.status));
         if (!file) throw new Error(prepared.question || 'TokenSaver could not preserve the source image before inserting its analysis.');
         const markdownPath = resolve(file.output);
         const markdown = await readFile(markdownPath, 'utf8');
-        const section = image_analysis.trim();
         if (!markdown.includes(section)) await writeFile(markdownPath, insertImageAnalysisAfterReference(markdown, section), 'utf8');
         return JSON.stringify({...prepared, image_analysis:'provided_by_active_conversation_model', ai_calls:0, next:'The active conversation model supplied the image analysis. Return the Markdown output path and status.'});
       },
@@ -1462,7 +1471,7 @@ export default {
       add('tokensaver_docs_prepare', {source:string,output:string,transcribe_images:boolean,
         image_mode:{type:'string',enum:['analyze','preserve','placeholder','save-path']},
         model_provider:{type:'string',enum:['openrouter','codex','claude','opencode']},model:string,
-        allow_unverified_model:boolean,image_analysis:string}, ['source'], legacy.tool.tokensaver_docs_prepare.execute);
+        allow_unverified_model:boolean,image_analysis:string,image_region:{type:'array',items:{type:'number'},minItems:4,maxItems:4}}, ['source'], legacy.tool.tokensaver_docs_prepare.execute);
       add('tokensaver_docs_setup_model', {provider:{type:'string',enum:['openrouter','codex','claude']},
         model:string,defer:boolean,save_as_default:boolean,confirmed:boolean}, [], legacy.tool.tokensaver_docs_setup_model.execute);
       add('tokensaver_docs_reader', {runtime:{type:'string',enum:['local','codex','claude','opencode']}, model:string}, [], legacy.tool.tokensaver_docs_reader.execute);
