@@ -27,4 +27,4 @@ jobs:
   native-build:
     uses: ./.github/workflows/plugin-build.yml
     with:
-      ref: ''
+      ref: ${{ github.event.pull_request.head.sha || github.sha }}
