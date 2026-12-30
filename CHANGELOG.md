@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.33 — image conversion and release update
+
+- Include the latest merged image-region cropping and OpenCode preview/CI fixes after v0.5.32.
+- Synchronize the Python package, Codex and Claude Code manifests, OpenCode package/runtime, and native launcher pins at 0.5.33.
+
 ## 0.5.31 — image analysis renewal
 
 - Keep OpenCode image conversions pending until model authorization and image analysis finish; preserve attachments and selected model across follow-ups.
