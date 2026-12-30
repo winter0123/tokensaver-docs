@@ -6,11 +6,18 @@ from unittest.mock import patch
 
 from PIL import Image
 from tokensaver_docs.image_analysis import analyze_image
-from tokensaver_docs.providers import ConversionError, ProviderRequired
+from tokensaver_docs.providers import ConversionError, IMAGE_PROMPT, IMAGE_PROMPT_VERSION, ProviderRequired
 from tokensaver_docs.shared_cache import UnitStore
 
 
 class ImageAnalysisTests(unittest.TestCase):
+    def test_prompt_separates_screen_text_from_visual_description(self):
+        self.assertIn('화면 UI·기사 제목·캡션·본문', IMAGE_PROMPT)
+        self.assertIn('글자가 아닌 시각 자료', IMAGE_PROMPT)
+        self.assertIn('주변 기사 문구와 섞지 말고', IMAGE_PROMPT)
+        self.assertIn('image_region', IMAGE_PROMPT)
+        self.assertEqual(IMAGE_PROMPT_VERSION, '4')
+
     def test_text_and_description_are_reused_without_second_model_call(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -29,6 +36,22 @@ class ImageAnalysisTests(unittest.TestCase):
             self.assertEqual(generate.call_count, 1)
             self.assertEqual(record['text'], '환불 안내\n\n**이미지 설명**\n\n빨간 사각형.')
             self.assertEqual(record['usage']['input_tokens'], 7)
+
+    def test_region_is_validated_and_preserved(self):
+        with tempfile.TemporaryDirectory() as temp:
+            asset = Path(temp) / 'image.png'
+            Image.new('RGB', (8, 8)).save(asset)
+            profile = {'provider':'opencode','model':'vision'}
+            output = json.dumps({'image_text':'기사 제목','image_description':'왼쪽 사진',
+                                 'image_region':[0.02,0.18,0.34,0.76]}, ensure_ascii=False)
+            with patch('tokensaver_docs.image_analysis.providers.generate', return_value={'text':output}):
+                record, _ = analyze_image(asset, profile, None)
+            self.assertEqual(record['image_region'], [0.02,0.18,0.34,0.76])
+            for region in ([0,0,1], [0.8,0,0.2,1], [0,0,1.1,1], 'all'):
+                bad = json.dumps({'image_text':'제목','image_description':'사진','image_region':region})
+                with patch('tokensaver_docs.image_analysis.providers.generate', return_value={'text':bad}):
+                    with self.assertRaises(ConversionError):
+                        analyze_image(asset, profile, None)
 
     def test_fenced_or_prefaced_json_is_parsed_without_losing_layout(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -38,13 +38,19 @@ def analyze_image(asset, profile, store, on_call=None):
         result = providers.generate(asset, 'image', profile)
         try:
             parsed = _parse_image_result(result.get('text'))
-            if not isinstance(parsed, dict) or set(parsed) != {'image_text', 'image_description'}:
+            if not isinstance(parsed, dict) or not {'image_text', 'image_description'} <= set(parsed) or set(parsed) - {'image_text', 'image_description', 'image_region'}:
                 raise ValueError()
             image_text, description = parsed['image_text'], parsed['image_description']
             if not all(isinstance(value, str) and len(value) <= 1_000_000
                        for value in (image_text, description)):
                 raise ValueError()
             image_text, description = image_text.strip(), description.strip()
+            region = parsed.get('image_region')
+            if region is not None and (not isinstance(region, list) or len(region) != 4
+                                       or any(not isinstance(value, (int, float)) or isinstance(value, bool)
+                                              or not 0 <= value <= 1 for value in region)
+                                       or region[0] >= region[2] or region[1] >= region[3]):
+                raise ValueError()
             if not image_text and not description:
                 raise ValueError()
         except (ValueError, KeyError, TypeError):
@@ -54,7 +60,7 @@ def analyze_image(asset, profile, store, on_call=None):
             sections.append(image_text)
         if description:
             sections.append(f'**이미지 설명**\n\n{description}')
-        return {'image_text': image_text, 'image_description': description,
+        return {'image_text': image_text, 'image_description': description, 'image_region': region,
                 'text': '\n\n'.join(sections),
                 'provider': profile['provider'], 'model': profile['model'], 'usage': result.get('usage', {})}
 

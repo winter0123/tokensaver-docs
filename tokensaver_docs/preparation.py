@@ -71,7 +71,8 @@ def preference_profile(settings):
 
 def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
                       image_mode=None, model_provider=None, model=None,
-                      allow_unverified_model=False, onboarding=False, project=None):
+                      allow_unverified_model=False, onboarding=False, project=None,
+                      image_region=None):
     """Create one user-facing conversion; project is retained for compatibility, archiving is explicit."""
     output_explicit = output is not None
     source_path = Path(source).resolve()
@@ -183,7 +184,7 @@ def prepare_documents(source, output=None, *, transcribe_images=_UNSET,
     if save_before_analysis and not load_state(state_root)['records']:
         # The user can open the local text and assets even if vision stops midway.
         convert(Path(source), Path(output), cache_dir=cache_root(), image_mode='preserve', html_output_to_source=html_output_to_source)
-    records = convert(Path(source), Path(output), profiles=profiles, cache_dir=cache_root(), html_output_to_source=html_output_to_source, **options)
+    records = convert(Path(source), Path(output), profiles=profiles, cache_dir=cache_root(), html_output_to_source=html_output_to_source, image_region=image_region, **options)
     status = 'no_files' if not records else 'partial' if any(r['status'] not in ('완료', '확인필요') for r in records) else 'needs_review' if any(r['status']=='확인필요' for r in records) else 'ready'
     missing_model = bool(transcribe_images and any(r.get('image_configuration_required', False) for r in records))
     has_errors = any(r.get('image_errors', False) or r['status'] in ('실패', '충돌') for r in records)
